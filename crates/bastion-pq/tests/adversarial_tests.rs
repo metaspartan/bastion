@@ -174,7 +174,7 @@ fn adv_voleith_quicksilver_every_section_forgery_and_truncation() {
     assert_eq!(pk.to_bytes().len(), 637);
     let msg = b"VOLEitH+QuickSilver adversarial section tamper coverage";
     let sig = zkp_sd_sig::sign_hedged(&sk, msg, &drbg.next_64());
-    assert_eq!(sig.len(), 39_506);
+    assert_eq!(sig.len(), 35_369);
     assert!(zkp_sd_sig::verify(&pk, msg, &sig));
 
     let section_offsets = [
@@ -182,13 +182,14 @@ fn adv_voleith_quicksilver_every_section_forgery_and_truncation() {
         64,
         128,
         192,
-        225,
-        1147,
-        1147 + 20 * 955 + 100,
-        21202,
-        21202 + 768,
-        39506 - 832,
-        39505,
+        200,
+        233,
+        1155,
+        1155 + 17 * 955 + 100,
+        18345,
+        18345 + 832,
+        35369 - 896,
+        35368,
     ];
     for pos in section_offsets {
         let mut forged = sig.clone();
@@ -197,7 +198,7 @@ fn adv_voleith_quicksilver_every_section_forgery_and_truncation() {
     }
 
     assert!(!zkp_sd_sig::verify(&pk, msg, &[]));
-    assert!(!zkp_sd_sig::verify(&pk, msg, &sig[..191]));
+    assert!(!zkp_sd_sig::verify(&pk, msg, &sig[..199]));
     assert!(!zkp_sd_sig::verify(&pk, msg, &sig[..sig.len() - 1]));
     let mut overlong = sig.clone();
     overlong.push(0x00);
@@ -208,22 +209,22 @@ fn adv_voleith_quicksilver_every_section_forgery_and_truncation() {
 
 #[cfg(feature = "plain-lwe")]
 #[test]
-fn adv_plain_lwe_15bit_14bit_packing_roundtrip_and_bit_tamper() {
+fn adv_plain_lwe_14bit_14bit_packing_roundtrip_and_bit_tamper() {
     let mut drbg = rng::BastionDrbg::from_seed([0xF6u8; 64]);
     let (pk, sk) = plain_lwe_kem::keygen_from_seed(drbg.next_64());
     let pk_raw = pk.to_bytes();
-    assert_eq!(pk_raw.len(), 61_504);
+    assert_eq!(pk_raw.len(), 53_824);
     let pk_rt = plain_lwe_kem::PlainLwePublicKey::from_bytes(&pk_raw).unwrap();
     assert_eq!(pk_rt.to_bytes(), pk_raw);
 
     let (ct, ss_enc) = plain_lwe_kem::encaps_from_seed(&pk_rt, drbg.next_64());
     let ct_raw = ct.to_bytes();
-    assert_eq!(ct_raw.len(), 28_800);
+    assert_eq!(ct_raw.len(), 27_008);
     let ct_rt = plain_lwe_kem::PlainLweCiphertext::from_bytes(&ct_raw).unwrap();
     assert_eq!(ct_rt.to_bytes(), ct_raw);
     assert_eq!(plain_lwe_kem::decaps(&sk, &ct_rt), ss_enc);
 
-    for byte_pos in [0usize, 6, 7, 14335, 28671, 28672, 28799] {
+    for byte_pos in [0usize, 6, 7, 13440, 26879, 26880, 27007] {
         let mut raw = ct_raw.clone();
         raw[byte_pos] ^= 0x01;
         let bad_ct = plain_lwe_kem::PlainLweCiphertext::from_bytes(&raw).unwrap();
@@ -360,4 +361,37 @@ fn adv_multithreaded_determinism_slh_and_voleith() {
     let s_s2 = slh_sig::sign_hedged(&s_sk2, msg, &rand);
     assert_eq!(s_s1, s_s2);
     assert!(slh_sig::verify(&s_pk1, msg, &s_s1));
+}
+
+#[test]
+fn adv_voleith_q256_full_257b_qrom_and_slh_grinding_tamper() {
+    let mut drbg = rng::BastionDrbg::from_seed([0x88u8; 64]);
+    let (z_pk, z_sk) = zkp_sd_sig::keygen_from_seed(drbg.next_64());
+    let msg = b"Full 257.5-bit QROM VOLEitH+QuickSilver over GF(2^520)";
+    let r = drbg.next_64();
+    let q_sig1 = zkp_sd_sig::sign_q256_hedged(&z_sk, msg, &r);
+    let q_sig2 = zkp_sd_sig::sign_q256_hedged(&z_sk, msg, &r);
+    assert_eq!(q_sig1.len(), 76_598);
+    assert_eq!(q_sig1, q_sig2);
+    assert!(zkp_sd_sig::verify_q256(&z_pk, msg, &q_sig1));
+    assert!(!zkp_sd_sig::verify(&z_pk, msg, &q_sig1));
+
+    for pos in [0usize, 128, 192, 200, 265, 1187, 42_000, 76_597] {
+        let mut bad = q_sig1.clone();
+        bad[pos] ^= 0x01;
+        assert!(!zkp_sd_sig::verify_q256(&z_pk, msg, &bad));
+    }
+
+    let (s_pk, s_sk) = slh_sig::keygen_from_seed(drbg.next_64());
+    let slh_sig = slh_sig::sign_hedged(&s_sk, msg, &drbg.next_64());
+    assert_eq!(slh_sig.len(), 89_840);
+    assert!(slh_sig::verify(&s_pk, msg, &slh_sig));
+
+    let mut bad_fors_ctr = slh_sig.clone();
+    bad_fors_ctr[64] ^= 0x01;
+    assert!(!slh_sig::verify(&s_pk, msg, &bad_fors_ctr));
+
+    let mut bad_wots_ctr = slh_sig.clone();
+    bad_wots_ctr[64 + 8 + 37 * 16 * 64] ^= 0x01;
+    assert!(!slh_sig::verify(&s_pk, msg, &bad_wots_ctr));
 }

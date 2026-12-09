@@ -1,9 +1,9 @@
 name: BastionPQ-512
-version: 5.2.0
+version: 6.0.0
 maturity: experimental-research-prototype
 type: hybrid-pqc-suite
 claimed-nist-level: 5+
-claimed-security: IND-CCA2 / SUF-CMA (>=512-bit classical / >=256-bit quantum/QROM across every primary suite primitive under conservative DOOM, BJMM, Regular-BJMM, and 0.2075-beta lower bounds, clearing the 10000-year Solar Dyson Sphere Margolus-Levitin 2^238.72 generic search bound by >=17.3 bits; standalone BastionZKP-SD-512 provides 264.5b quantum ISD key-recovery and 263b classical / 131.5b QROM Grover Fiat-Shamir soundness, exceeding NIST Cat 5 128b QROM)
+claimed-security: IND-CCA2 / SUF-CMA (>=512-bit classical / >=256-bit quantum/QROM across every primary suite primitive plus standalone BastionZKP-SD-512-Q256 under conservative DOOM, BJMM, Regular-BJMM, and Albrecht Primal+Dual 0.2075-beta lower bounds, clearing the 10000-year Solar Dyson Sphere Margolus-Levitin 2^238.72 generic search bound by >=17.3 bits; compact BastionZKP-SD-512 Cat5+ provides 264.5b Q ISD key-recovery and 263b C / 131.5b QROM Fiat-Shamir)
 principal-submitters:
   - Carsen Klock
 license: MIT
@@ -13,14 +13,16 @@ lattice-free-primitives:
   - BastionSig-512
   - BastionSLH-512
   - BastionZKP-SD-512
+  - BastionZKP-SD-512-Q256
 unstructured-lattice-hedged-primitives:
   - BastionKEM-512
-  - BastionPlainLWE-2048
+  - BastionPlainLWE-1920
 formal-verification:
   prover: Lean 4.36.0
   sorry-count: 0
   custom-axioms: 0
-  scope: algebraic correctness (including QuickSilver VOLEitH degree-2 completeness/soundness), combiner reductions, and parameter/physics arithmetic inequalities (does not prove asymptotic hardness of SD or LWE)
+  rust-differential-crosscheck: true
+  scope: algebraic correctness (QuickSilver VOLEitH, WOTS+C target-sum unforgeability, 14-bit rounding), combiner reductions, parameter/physics inequalities, and live Lean4-to-Rust executable differential cross-verification (does not prove asymptotic hardness of SD or LWE)
   modules:
     - BastionProofs.Combiners
     - BastionProofs.HashSignatures
@@ -30,19 +32,20 @@ formal-verification:
     - BastionProofs.CodeBased
     - BastionProofs.QuantumBounds
     - BastionProofs.FullStack
+    - BastionProofs.ExecutableSpec
 kems:
   - name: BastionKEM-512
     profile: HybridDefenseInDepth
     lattice-free: false
     structured-ring-free: true
-    length-public-key: 84101
+    length-public-key: 76421
     length-secret-key: 64
-    length-ciphertext: 73930
-    length-wire-pk-plus-ct: 158031
+    length-ciphertext: 72138
+    length-wire-pk-plus-ct: 148559
     length-shared-secret: 64
     assumptions:
       - Quasi-Cyclic Syndrome Decoding (p=180259, w=269, wr=275; conservative DOOM+BJMM 517.8b C / 258.9b Q)
-      - Unstructured Plain-LWE (n=2048, q=65536, eta=2, 15b PK / 14b CT; paranoid 0.2075-beta 297.3b Q)
+      - Unstructured Plain-LWE (n=1920, q=65536, eta=2, 14b PK / 14b CT; Primal 274.3b / Dual 272.9b paranoid 0.2075-beta)
   - name: BastionCode-512
     profile: ZeroLattice
     lattice-free: true
@@ -61,10 +64,20 @@ signatures:
     structured-ring-free: true
     length-public-key: 637
     length-secret-key: 64
-    length-signature-exact: 39506
-    length-wire-pk-plus-sig: 40143
+    length-signature-exact: 35369
+    length-wire-pk-plus-sig: 36006
     assumptions:
-      - VOLE-in-the-Head + QuickSilver over 5-Block F256 SD (n=1060, k=487, m=573, w=435, 22 trees x 4096 leaves, GF(2^264))
+      - VOLEitH + QuickSilver over 5-Block F256 SD (19 trees x depth 13 + 17b grind, GF(2^264), 131.5b QROM FS / 264.5b Q ISD)
+  - name: BastionZKP-SD-512-Q256
+    profile: ZeroLattice
+    lattice-free: true
+    structured-ring-free: true
+    length-public-key: 637
+    length-secret-key: 64
+    length-signature-exact: 76598
+    length-wire-pk-plus-sig: 77235
+    assumptions:
+      - VOLEitH + QuickSilver over 5-Block F256 SD (42 trees x depth 12 + 12b grind, GF(2^520), 257.5b QROM FS / 264.5b Q ISD)
   - name: BastionSig-512
     profile: ZeroLattice
     lattice-free: true
@@ -72,14 +85,14 @@ signatures:
     length-public-key-compact: 64
     length-public-key-full: 765
     length-secret-key: 64
-    length-signature-exact: 140954
-    length-wire-self-contained-pk-plus-sig: 141719
+    length-signature-exact: 125217
+    length-wire-self-contained-pk-plus-sig: 125982
     assumptions:
-      - Dual-Hash Stateless Hypertree (SHA3-512 + BLAKE3-512, n=64, h=72, d=12, w=128, FORS 40x14, 101440 B)
-      - VOLEitH + QuickSilver 5-Block F256 SD (39506 B)
+      - Dual-Hash Stateless Hypertree WOTS+C / FORS+C (SHA3-512 + BLAKE3-512, n=64, h=70, d=10, w=128, 89840 B)
+      - VOLEitH + QuickSilver 5-Block F256 SD (35369 B)
 implementations:
   - name: clean-rust-c99-abi
-    version: 5.2.0
+    version: 6.0.0
     zero-lattice-build-flag: cargo build -p bastion-pq --no-default-features
     supported-platforms:
       - architecture: x86_64

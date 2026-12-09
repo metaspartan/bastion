@@ -534,3 +534,68 @@ pub unsafe extern "C" fn bastion_zkpsd512_verify(
         -1
     }
 }
+
+#[no_mangle]
+pub unsafe extern "C" fn bastion_zkpsd512_q256_sign_derand(
+    sig: *mut u8,
+    siglen: *mut u64,
+    m: *const u8,
+    mlen: u64,
+    sk: *const u8,
+    opt_rand: *const u8,
+) -> i32 {
+    if sig.is_null() || siglen.is_null() || sk.is_null() || opt_rand.is_null() {
+        return -1;
+    }
+    if mlen > 0 && m.is_null() {
+        return -1;
+    }
+    let msg = if mlen == 0 {
+        &[]
+    } else {
+        slice::from_raw_parts(m, mlen as usize)
+    };
+    let mut s = [0u8; 64];
+    s.copy_from_slice(slice::from_raw_parts(sk, 64));
+    let (_, full_sk) = zkp_sd_sig::keygen_from_seed(s);
+    let mut r = [0u8; 64];
+    r.copy_from_slice(slice::from_raw_parts(opt_rand, 64));
+    let out = zkp_sd_sig::sign_q256_hedged(&full_sk, msg, &r);
+    slice::from_raw_parts_mut(sig, out.len()).copy_from_slice(&out);
+    *siglen = out.len() as u64;
+    0
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bastion_zkpsd512_q256_verify(
+    sig: *const u8,
+    siglen: u64,
+    m: *const u8,
+    mlen: u64,
+    pk: *const u8,
+) -> i32 {
+    if sig.is_null() || pk.is_null() {
+        return -1;
+    }
+    if mlen > 0 && m.is_null() {
+        return -1;
+    }
+    let pub_k = match zkp_sd_sig::ZkpSdPublicKey::from_bytes(slice::from_raw_parts(
+        pk,
+        zkp_sd_sig::ZKP_PK_BYTES,
+    )) {
+        Ok(k) => k,
+        Err(_) => return -1,
+    };
+    let msg = if mlen == 0 {
+        &[]
+    } else {
+        slice::from_raw_parts(m, mlen as usize)
+    };
+    let sig_slice = slice::from_raw_parts(sig, siglen as usize);
+    if zkp_sd_sig::verify_q256(&pub_k, msg, sig_slice) {
+        0
+    } else {
+        -1
+    }
+}

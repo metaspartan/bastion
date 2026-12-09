@@ -1,5 +1,15 @@
 # Changelog
 
+## [6.0.0] - 2026-12-09
+
+### Standalone 257.5-Bit QROM VOLEitH, WOTS+C/FORS+C, 9× Faster Plain-LWE-1920, Lean 4 ↔ Rust Cross-Verification, & `dudect` Timing Audit
+- **Standalone Full-QROM `BastionZKP-SD-512-Q256` (`76,598 B` / `74.80 KB`, `364 ms` sign / `270 ms` verify):** Implemented VOLEitH+QuickSilver over the Rabin-verified irreducible 520-bit extension field $\mathbb{F}_{2^{520}} = \mathbb{F}_{2^8}[Y]/(Y^{65} + Y^3 + \text{0x4B})$ (`42` depth-12 GGM trees + `12`-bit grinding = `516` bits → **515.0b classical / 257.5b QROM** Fiat-Shamir soundness + **529.0b C / 264.5b Q** regular-BJMM ISD), sharing the exact same 637 B PK / 64 B SK as `BastionZKP-SD-512` and clearing the 10,000-year Solar Dyson Sphere bound ($2^{238.72}$) standalone. Exported in C99 ABI (`bastion_zkpsd512_q256_sign_derand`, `bastion_zkpsd512_q256_verify`).
+- **Grinded Cat-5+ `BastionZKP-SD-512` v6 (`35,369 B` / `34.54 KB`):** Switched to `19` depth-13 GGM trees + `17`-bit deterministic multi-core Fiat-Shamir grinding (`263.0b` C / `131.5b` QROM), slashing ZKP signatures another `-4.1 KB` (**13.61× smaller than v1.0** and **29.1% smaller than NIST `SLH-DSA-256f`**).
+- **WOTS-128+C & FORS+C `BastionSLH-512` v6 (`89,840 B` / `87.73 KB`, Verify `52.7 ms`):** Eliminated both WOTS+ checksum chains via target-sum grinding (`S = 4699`, proven in Lean 4's `wots_c_unforgeability`) and eliminated 1 full FORS tree via 15-bit FORS+C grinding (`h = 70, d = 10, h' = 7`, `37` explicit trees + 15-bit PoW → **516.0b C / 258.0b Q** FORS security), bringing dual 100%-lattice-free `BastionSig-512` v6 down to **`125,217 B` (`122.28 KB`)** (**5.55× smaller than v1.0**).
+- **Multi-Core `BastionPlainLWE-1920` v6 (`53,824 B` PK / `27,008 B` CT, `3.79 ms` KG / `5.18 ms` Enc / `5.07 ms` Dec):** Symmetric 14-bit PK + 14-bit CT packing at $n = 1920, \eta = 2$ with parallel row expansion (**6.3×–9.3× faster** and **`-9.5 KB` smaller**), clearing $\ge 272.9\text{b}$ paranoid `0.2075·β` under **BOTH Albrecht Primal uSVP (`274.3b`) AND Dual (`272.9b`)** with exact MGF Chernoff $\text{DFR} \le 2^{-271.7}$. Combined `BastionKEM-512` v6 wire drops to **`148,559 B`** (`PK = 76,421 B, CT = 72,138 B`).
+- **9th Lean 4 Module (`ExecutableSpec.lean`) + Live Lean 4 ↔ Rust Cross-Verification (`analysis/lean_rust_crosscheck.py`):** Compiled native Lean 4 verifier (`lake exe bastion_lean_verify`, 27/27 jobs, 0 `sorry`) cross-verified **100% bit-for-bit** against compiled Rust (`bastion lean-check`) across $\mathbb{F}_{2^8}$, $\mathbb{F}_{2^{264}}$, $\mathbb{F}_{2^{520}}$, 14-bit pack/unpack, and WOTS+C digits.
+- **Empirical `dudect` Welch's $t$-Test Timing Audit (`bastion timing-audit`):** Added randomized interleaved constant-time statistical leakage testing across 7 primitives (`ct_gf256_mul`, `ct_gf256_inv`, `f264_mul`, `f520_mul`, `ct_eq`, `code_kem::decaps`, `plain_lwe_kem::decaps`), passing with **`max |t| = 1.825 < 4.5`**.
+
 ## [5.2.0] - 2026-12-09
 
 ### 6×–20× Speedups (Zero Dependencies) & QROM Claim Audit

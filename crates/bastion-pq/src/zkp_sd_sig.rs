@@ -9,22 +9,208 @@ pub const ZKP_N: usize = ZKP_BLOCKS * ZKP_BLOCK_N;
 pub const ZKP_K: usize = 487;
 pub const ZKP_M: usize = ZKP_N - ZKP_K;
 pub const ZKP_W: usize = ZKP_BLOCKS * ZKP_BLOCK_W;
-pub const ZKP_GGM_DEPTH: usize = 12;
+
+pub const ZKP_GGM_DEPTH: usize = 13;
 pub const ZKP_PARTIES: usize = 1 << ZKP_GGM_DEPTH;
-pub const ZKP_TREES: usize = 22;
+pub const ZKP_TREES: usize = 19;
+pub const ZKP_GRIND_BITS: usize = 17;
 pub const ZKP_DELTA_BITS: usize = ZKP_TREES * ZKP_GGM_DEPTH;
-pub const F264_BYTES: usize = ZKP_DELTA_BITS / 8;
+pub const F264_BYTES: usize = 33;
+
+pub const ZKP_Q256_GGM_DEPTH: usize = 12;
+pub const ZKP_Q256_PARTIES: usize = 1 << ZKP_Q256_GGM_DEPTH;
+pub const ZKP_Q256_TREES: usize = 42;
+pub const ZKP_Q256_GRIND_BITS: usize = 12;
+pub const ZKP_Q256_DELTA_BITS: usize = ZKP_Q256_TREES * ZKP_Q256_GGM_DEPTH;
+pub const F520_BYTES: usize = 65;
 
 pub const ZKP_PK_BYTES: usize = 64 + ZKP_M;
 pub const ZKP_WITNESS_BYTES: usize = ZKP_K + ZKP_W;
 pub const ZKP_VOLE_BYTES: usize = ZKP_WITNESS_BYTES + F264_BYTES;
-pub const ZKP_SIG_BYTES: usize = 192
+pub const ZKP_SIG_BYTES: usize = 200
     + F264_BYTES
     + ZKP_WITNESS_BYTES
     + (ZKP_TREES - 1) * ZKP_VOLE_BYTES
     + ZKP_TREES * (ZKP_GGM_DEPTH * 64 + 64);
 
-type F264 = [u8; F264_BYTES];
+pub const ZKP_Q256_VOLE_BYTES: usize = ZKP_WITNESS_BYTES + F520_BYTES;
+pub const ZKP_Q256_SIG_BYTES: usize = 200
+    + F520_BYTES
+    + ZKP_WITNESS_BYTES
+    + (ZKP_Q256_TREES - 1) * ZKP_Q256_VOLE_BYTES
+    + ZKP_Q256_TREES * (ZKP_Q256_GGM_DEPTH * 64 + 64);
+
+pub type F264 = [u8; F264_BYTES];
+pub type F520 = [u8; F520_BYTES];
+
+trait ExtField: Copy + Send + Sync {
+    const BYTES: usize;
+    fn zero() -> Self;
+    fn as_slice(&self) -> &[u8];
+    fn as_mut_slice(&mut self) -> &mut [u8];
+    fn xor_inplace(&mut self, other: &Self);
+    fn xor_mul_f8(&mut self, other: &Self, scalar: u8);
+    fn mul_f8(&self, scalar: u8) -> Self;
+    fn mul(&self, other: &Self) -> Self;
+    fn mul_y(&self) -> Self;
+}
+
+#[inline]
+fn gf256_xtime(a: u8) -> u8 {
+    let hi = (a >> 7) & 1;
+    let mask = 0u8.wrapping_sub(hi);
+    (a << 1) ^ (0x1D & mask)
+}
+
+pub fn f264_mul(a: &F264, b: &F264) -> F264 {
+    let mut prod = [0u8; 2 * F264_BYTES - 1];
+    for i in 0..F264_BYTES {
+        let ai = a[i];
+        for j in 0..F264_BYTES {
+            prod[i + j] ^= gf256_mul_ct(ai, b[j]);
+        }
+    }
+    for i in (F264_BYTES..(2 * F264_BYTES - 1)).rev() {
+        let v = prod[i];
+        prod[i - F264_BYTES + 3] ^= v;
+        prod[i - F264_BYTES] ^= gf256_xtime(v);
+    }
+    let mut out = [0u8; F264_BYTES];
+    out.copy_from_slice(&prod[..F264_BYTES]);
+    out
+}
+
+pub fn f520_mul(a: &F520, b: &F520) -> F520 {
+    let mut prod = [0u8; 2 * F520_BYTES - 1];
+    for i in 0..F520_BYTES {
+        let ai = a[i];
+        for j in 0..F520_BYTES {
+            prod[i + j] ^= gf256_mul_ct(ai, b[j]);
+        }
+    }
+    for i in (F520_BYTES..(2 * F520_BYTES - 1)).rev() {
+        let v = prod[i];
+        prod[i - F520_BYTES + 3] ^= v;
+        prod[i - F520_BYTES] ^= gf256_mul_ct(v, 0x4B);
+    }
+    let mut out = [0u8; F520_BYTES];
+    out.copy_from_slice(&prod[..F520_BYTES]);
+    out
+}
+
+impl ExtField for F264 {
+    const BYTES: usize = F264_BYTES;
+
+    #[inline]
+    fn zero() -> Self {
+        [0u8; F264_BYTES]
+    }
+
+    #[inline]
+    fn as_slice(&self) -> &[u8] {
+        self
+    }
+
+    #[inline]
+    fn as_mut_slice(&mut self) -> &mut [u8] {
+        self
+    }
+
+    #[inline]
+    fn xor_inplace(&mut self, other: &Self) {
+        for i in 0..F264_BYTES {
+            self[i] ^= other[i];
+        }
+    }
+
+    #[inline]
+    fn xor_mul_f8(&mut self, other: &Self, scalar: u8) {
+        for i in 0..F264_BYTES {
+            self[i] ^= gf256_mul_ct(other[i], scalar);
+        }
+    }
+
+    #[inline]
+    fn mul_f8(&self, scalar: u8) -> Self {
+        let mut out = [0u8; F264_BYTES];
+        for i in 0..F264_BYTES {
+            out[i] = gf256_mul_ct(self[i], scalar);
+        }
+        out
+    }
+
+    #[inline]
+    fn mul(&self, other: &Self) -> Self {
+        f264_mul(self, other)
+    }
+
+    #[inline]
+    fn mul_y(&self) -> Self {
+        let top = self[F264_BYTES - 1];
+        let mut out = [0u8; F264_BYTES];
+        out[1..F264_BYTES].copy_from_slice(&self[..F264_BYTES - 1]);
+        out[0] ^= gf256_xtime(top);
+        out[3] ^= top;
+        out
+    }
+}
+
+impl ExtField for F520 {
+    const BYTES: usize = F520_BYTES;
+
+    #[inline]
+    fn zero() -> Self {
+        [0u8; F520_BYTES]
+    }
+
+    #[inline]
+    fn as_slice(&self) -> &[u8] {
+        self
+    }
+
+    #[inline]
+    fn as_mut_slice(&mut self) -> &mut [u8] {
+        self
+    }
+
+    #[inline]
+    fn xor_inplace(&mut self, other: &Self) {
+        for i in 0..F520_BYTES {
+            self[i] ^= other[i];
+        }
+    }
+
+    #[inline]
+    fn xor_mul_f8(&mut self, other: &Self, scalar: u8) {
+        for i in 0..F520_BYTES {
+            self[i] ^= gf256_mul_ct(other[i], scalar);
+        }
+    }
+
+    #[inline]
+    fn mul_f8(&self, scalar: u8) -> Self {
+        let mut out = [0u8; F520_BYTES];
+        for i in 0..F520_BYTES {
+            out[i] = gf256_mul_ct(self[i], scalar);
+        }
+        out
+    }
+
+    #[inline]
+    fn mul(&self, other: &Self) -> Self {
+        f520_mul(self, other)
+    }
+
+    #[inline]
+    fn mul_y(&self) -> Self {
+        let top = self[F520_BYTES - 1];
+        let mut out = [0u8; F520_BYTES];
+        out[1..F520_BYTES].copy_from_slice(&self[..F520_BYTES - 1]);
+        out[0] ^= gf256_mul_ct(top, 0x4B);
+        out[3] ^= top;
+        out
+    }
+}
 
 struct EvalPowers {
     pows: [[u8; ZKP_BLOCK_W + 1]; ZKP_BLOCK_N],
@@ -50,66 +236,9 @@ fn eval_powers() -> &'static EvalPowers {
     CTX.get_or_init(EvalPowers::build)
 }
 
-#[inline]
-fn f264_xor_inplace(dst: &mut F264, src: &F264) {
-    for i in 0..F264_BYTES {
-        dst[i] ^= src[i];
-    }
-}
-
-#[inline]
-fn f264_xor_mul_f8(dst: &mut F264, src: &F264, scalar: u8) {
-    for i in 0..F264_BYTES {
-        dst[i] ^= gf256_mul_ct(src[i], scalar);
-    }
-}
-
-#[inline]
-fn f264_mul_f8(src: &F264, scalar: u8) -> F264 {
-    let mut out = [0u8; F264_BYTES];
-    for i in 0..F264_BYTES {
-        out[i] = gf256_mul_ct(src[i], scalar);
-    }
-    out
-}
-
-#[inline]
-fn gf256_xtime(a: u8) -> u8 {
-    let hi = (a >> 7) & 1;
-    let mask = 0u8.wrapping_sub(hi);
-    (a << 1) ^ (0x1D & mask)
-}
-
-fn f264_mul(a: &F264, b: &F264) -> F264 {
-    let mut prod = [0u8; 2 * F264_BYTES - 1];
-    for i in 0..F264_BYTES {
-        let ai = a[i];
-        for j in 0..F264_BYTES {
-            prod[i + j] ^= gf256_mul_ct(ai, b[j]);
-        }
-    }
-    for i in (F264_BYTES..(2 * F264_BYTES - 1)).rev() {
-        let v = prod[i];
-        prod[i - F264_BYTES + 3] ^= v;
-        prod[i - F264_BYTES] ^= gf256_xtime(v);
-    }
-    let mut out = [0u8; F264_BYTES];
-    out.copy_from_slice(&prod[..F264_BYTES]);
-    out
-}
-
-fn f264_mul_y(a: &F264) -> F264 {
-    let top = a[F264_BYTES - 1];
-    let mut out = [0u8; F264_BYTES];
-    out[1..F264_BYTES].copy_from_slice(&a[..F264_BYTES - 1]);
-    out[0] ^= gf256_xtime(top);
-    out[3] ^= top;
-    out
-}
-
 fn expand_h_tilde(seed_h: &[u8; 64]) -> Vec<u8> {
     let mut mat = vec![0u8; ZKP_M * ZKP_K];
-    bastion_xof_chunks(b"BASTION-ZKPSD-MAT-H-v5", &[seed_h], &mut mat);
+    bastion_xof_chunks(b"BASTION-ZKPSD-MAT-H-v6", &[seed_h], &mut mat);
     mat
 }
 
@@ -129,7 +258,7 @@ fn mat_mul_systematic(h_tilde: &[u8], v: &[u8; ZKP_N]) -> [u8; ZKP_M] {
 
 fn sample_secret_vector(seed_s: &[u8; 64]) -> [u8; ZKP_N] {
     let mut raw = vec![0u8; ZKP_N * 4 + 2048];
-    bastion_xof_chunks(b"BASTION-ZKPSD-SEC-v5", &[seed_s], &mut raw);
+    bastion_xof_chunks(b"BASTION-ZKPSD-SEC-v6", &[seed_s], &mut raw);
     let mut s = [0u8; ZKP_N];
     let mut off = 0usize;
     for b in 0..ZKP_BLOCKS {
@@ -185,34 +314,29 @@ fn build_vanishing_polynomials(s: &[u8; ZKP_N]) -> [u8; ZKP_W] {
     q_all
 }
 
-fn ggm_expand_tree(salt: &[u8; 64], tree: u32, root: &[u8; 64]) -> Vec<[u8; 64]> {
-    let mut nodes = vec![[0u8; 64]; 2 * ZKP_PARTIES];
+fn ggm_expand_tree(
+    domain_l: &[u8],
+    domain_r: &[u8],
+    parties: usize,
+    salt: &[u8; 64],
+    tree: u32,
+    root: &[u8; 64],
+) -> Vec<[u8; 64]> {
+    let mut nodes = vec![[0u8; 64]; 2 * parties];
     nodes[1] = *root;
     let t_bytes = tree.to_le_bytes();
-    for idx in 1..ZKP_PARTIES {
+    for idx in 1..parties {
         let idx_bytes = (idx as u32).to_le_bytes();
-        nodes[2 * idx] = bastion_tweak_512(
-            b"BASTION-VOLE-GGML-v5",
-            salt,
-            &t_bytes,
-            &idx_bytes,
-            &nodes[idx],
-        );
-        nodes[2 * idx + 1] = bastion_tweak_512(
-            b"BASTION-VOLE-GGMR-v5",
-            salt,
-            &t_bytes,
-            &idx_bytes,
-            &nodes[idx],
-        );
+        nodes[2 * idx] = bastion_tweak_512(domain_l, salt, &t_bytes, &idx_bytes, &nodes[idx]);
+        nodes[2 * idx + 1] = bastion_tweak_512(domain_r, salt, &t_bytes, &idx_bytes, &nodes[idx]);
     }
     nodes
 }
 
-fn ggm_open_path(nodes: &[[u8; 64]], hidden_leaf: usize) -> Vec<u8> {
-    let mut path = Vec::with_capacity(ZKP_GGM_DEPTH * 64);
-    let mut idx = ZKP_PARTIES + hidden_leaf;
-    for _ in 0..ZKP_GGM_DEPTH {
+fn ggm_open_path(nodes: &[[u8; 64]], parties: usize, depth: usize, hidden_leaf: usize) -> Vec<u8> {
+    let mut path = Vec::with_capacity(depth * 64);
+    let mut idx = parties + hidden_leaf;
+    for _ in 0..depth {
         path.extend_from_slice(&nodes[idx ^ 1]);
         idx >>= 1;
     }
@@ -220,105 +344,214 @@ fn ggm_open_path(nodes: &[[u8; 64]], hidden_leaf: usize) -> Vec<u8> {
 }
 
 fn ggm_reconstruct_leaves(
+    domain_l: &[u8],
+    domain_r: &[u8],
+    parties: usize,
+    depth: usize,
     salt: &[u8; 64],
     tree: u32,
     hidden_leaf: usize,
     path: &[u8],
 ) -> Vec<[u8; 64]> {
-    let mut nodes = vec![[0u8; 64]; 2 * ZKP_PARTIES];
-    let mut known = vec![false; 2 * ZKP_PARTIES];
-    let mut idx = ZKP_PARTIES + hidden_leaf;
-    for lvl in 0..ZKP_GGM_DEPTH {
+    let mut nodes = vec![[0u8; 64]; 2 * parties];
+    let mut known = vec![false; 2 * parties];
+    let mut idx = parties + hidden_leaf;
+    for lvl in 0..depth {
         let sib = idx ^ 1;
         nodes[sib].copy_from_slice(&path[lvl * 64..(lvl + 1) * 64]);
         known[sib] = true;
         idx >>= 1;
     }
     let t_bytes = tree.to_le_bytes();
-    for node_idx in 1..ZKP_PARTIES {
+    for node_idx in 1..parties {
         if known[node_idx] {
             let idx_bytes = (node_idx as u32).to_le_bytes();
-            nodes[2 * node_idx] = bastion_tweak_512(
-                b"BASTION-VOLE-GGML-v5",
-                salt,
-                &t_bytes,
-                &idx_bytes,
-                &nodes[node_idx],
-            );
-            nodes[2 * node_idx + 1] = bastion_tweak_512(
-                b"BASTION-VOLE-GGMR-v5",
-                salt,
-                &t_bytes,
-                &idx_bytes,
-                &nodes[node_idx],
-            );
+            nodes[2 * node_idx] =
+                bastion_tweak_512(domain_l, salt, &t_bytes, &idx_bytes, &nodes[node_idx]);
+            nodes[2 * node_idx + 1] =
+                bastion_tweak_512(domain_r, salt, &t_bytes, &idx_bytes, &nodes[node_idx]);
             known[2 * node_idx] = true;
             known[2 * node_idx + 1] = true;
         }
     }
-    nodes[ZKP_PARTIES..2 * ZKP_PARTIES].to_vec()
+    nodes[parties..2 * parties].to_vec()
 }
 
-fn expand_leaf_tape(salt: &[u8; 64], tree: u32, leaf: u32, seed: &[u8; 64], out: &mut [u8]) {
+fn expand_leaf_tape(
+    domain: &[u8],
+    salt: &[u8; 64],
+    tree: u32,
+    leaf: u32,
+    seed: &[u8; 64],
+    out: &mut [u8],
+) {
     let t_bytes = tree.to_le_bytes();
     let l_bytes = leaf.to_le_bytes();
-    bastion_xof_chunks(
-        b"BASTION-VOLE-TAPE-v5",
-        &[salt, &t_bytes, &l_bytes, seed],
-        out,
-    );
+    bastion_xof_chunks(domain, &[salt, &t_bytes, &l_bytes, seed], out);
 }
 
-fn derive_quicksilver_challenges(h1: &[u8; 64]) -> Vec<F264> {
-    let mut raw = vec![0u8; ZKP_N * F264_BYTES];
-    bastion_xof_chunks(b"BASTION-VOLE-QS-CH-v5", &[h1], &mut raw);
-    let mut out = vec![[0u8; F264_BYTES]; ZKP_N];
+fn check_pow_zero(h2: &[u8; 64], grind_bits: usize) -> bool {
+    let full_bytes = grind_bits / 8;
+    let rem_bits = grind_bits % 8;
+    for i in 0..full_bytes {
+        if h2[i] != 0 {
+            return false;
+        }
+    }
+    if rem_bits > 0 {
+        let mask = (1u8 << rem_bits) - 1;
+        if (h2[full_bytes] & mask) != 0 {
+            return false;
+        }
+    }
+    true
+}
+
+fn grind_h2(
+    domain: &[u8],
+    h1: &[u8; 64],
+    a1: &[u8],
+    a0: &[u8],
+    grind_bits: usize,
+) -> (u64, [u8; 64]) {
+    let threads = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(1)
+        .min(16);
+    let batch_per_thread = if grind_bits >= 16 { 16384u64 } else { 2048u64 };
+    let mut base = 0u64;
+    loop {
+        let mut found: Vec<Option<(u64, [u8; 64])>> = vec![None; threads];
+        std::thread::scope(|s| {
+            for (tid, slot) in found.iter_mut().enumerate() {
+                let start = base + (tid as u64) * batch_per_thread;
+                let end = start + batch_per_thread;
+                s.spawn(move || {
+                    for ctr in start..end {
+                        let ctr_bytes = ctr.to_le_bytes();
+                        let h2 = bastion_hash_512_chunks(domain, &[h1, a1, a0, &ctr_bytes]);
+                        if check_pow_zero(&h2, grind_bits) {
+                            *slot = Some((ctr, h2));
+                            break;
+                        }
+                    }
+                });
+            }
+        });
+        if let Some(best) = found.into_iter().flatten().min_by_key(|x| x.0) {
+            return best;
+        }
+        base += (threads as u64) * batch_per_thread;
+    }
+}
+
+fn derive_quicksilver_challenges<F: ExtField>(domain: &[u8], h1: &[u8; 64]) -> Vec<F> {
+    let mut raw = vec![0u8; ZKP_N * F::BYTES];
+    bastion_xof_chunks(domain, &[h1], &mut raw);
+    let mut out = vec![F::zero(); ZKP_N];
     for i in 0..ZKP_N {
-        out[i].copy_from_slice(&raw[i * F264_BYTES..(i + 1) * F264_BYTES]);
+        out[i]
+            .as_mut_slice()
+            .copy_from_slice(&raw[i * F::BYTES..(i + 1) * F::BYTES]);
     }
     out
 }
 
-fn derive_delta(h2: &[u8; 64]) -> ([usize; ZKP_TREES], F264) {
-    let mut raw = [0u8; F264_BYTES];
-    bastion_xof_chunks(b"BASTION-VOLE-DELTA-v5", &[h2], &mut raw);
+fn derive_delta<F: ExtField>(
+    domain: &[u8],
+    trees: usize,
+    depth: usize,
+    h2: &[u8; 64],
+) -> (Vec<usize>, F) {
+    let delta_bits = trees * depth;
+    let mut elem = F::zero();
+    bastion_xof_chunks(domain, &[h2], elem.as_mut_slice());
+    let raw = elem.as_mut_slice();
+    for p in delta_bits..(F::BYTES * 8) {
+        raw[p >> 3] &= !(1u8 << (p & 7));
+    }
     if raw.iter().all(|&b| b == 0) {
         raw[0] = 1;
     }
-    let mut indices = [0usize; ZKP_TREES];
-    for t in 0..ZKP_TREES {
+    let mut indices = vec![0usize; trees];
+    for t in 0..trees {
         let mut val = 0usize;
-        for b in 0..ZKP_GGM_DEPTH {
-            let p = t * ZKP_GGM_DEPTH + b;
+        for b in 0..depth {
+            let p = t * depth + b;
             let bit = ((raw[p >> 3] >> (p & 7)) & 1) as usize;
             val |= bit << b;
         }
         indices[t] = val;
     }
-    (indices, raw)
+    (indices, elem)
 }
 
-fn combine_vole_columns_to_f264(cols: &[Vec<u8>]) -> Vec<F264> {
-    let mut out = vec![[0u8; F264_BYTES]; ZKP_VOLE_BYTES];
-    for p in 0..ZKP_DELTA_BITS {
+fn combine_vole_columns<F: ExtField>(cols: &[Vec<u8>], vole_bytes: usize, delta_bits: usize) -> Vec<F> {
+    let mut out = vec![F::zero(); vole_bytes];
+    for p in 0..delta_bits {
         let byte_idx = p >> 3;
         let basis_f8 = 1u8 << (p & 7);
         let col = &cols[p];
-        for i in 0..ZKP_VOLE_BYTES {
-            out[i][byte_idx] ^= gf256_mul_ct(basis_f8, col[i]);
+        for i in 0..vole_bytes {
+            out[i].as_mut_slice()[byte_idx] ^= gf256_mul_ct(basis_f8, col[i]);
         }
     }
     out
 }
 
-fn horner_combine_mask(tags: &[F264]) -> F264 {
-    let mut acc = [0u8; F264_BYTES];
-    for m in (0..F264_BYTES).rev() {
-        acc = f264_mul_y(&acc);
-        f264_xor_inplace(&mut acc, &tags[m]);
+fn horner_combine_mask<F: ExtField>(tags: &[F]) -> F {
+    let mut acc = F::zero();
+    for m in (0..F::BYTES).rev() {
+        acc = acc.mul_y();
+        acc.xor_inplace(&tags[m]);
     }
     acc
 }
+
+struct VoleDomains {
+    salt: &'static [u8],
+    roots: &'static [u8],
+    troot: &'static [u8],
+    ggml: &'static [u8],
+    ggmr: &'static [u8],
+    com: &'static [u8],
+    tape: &'static [u8],
+    rcom: &'static [u8],
+    ch1: &'static [u8],
+    qs_ch: &'static [u8],
+    ch2: &'static [u8],
+    delta: &'static [u8],
+}
+
+const DOMAINS_STD: VoleDomains = VoleDomains {
+    salt: b"BASTION-VOLE-SALT-v6",
+    roots: b"BASTION-VOLE-ROOTS-v6",
+    troot: b"BASTION-VOLE-TROOT-v6",
+    ggml: b"BASTION-VOLE-GGML-v6",
+    ggmr: b"BASTION-VOLE-GGMR-v6",
+    com: b"BASTION-VOLE-COM-v6",
+    tape: b"BASTION-VOLE-TAPE-v6",
+    rcom: b"BASTION-VOLE-RCOM-v6",
+    ch1: b"BASTION-VOLE-CH1-v6",
+    qs_ch: b"BASTION-VOLE-QS-CH-v6",
+    ch2: b"BASTION-VOLE-CH2-v6",
+    delta: b"BASTION-VOLE-DELTA-v6",
+};
+
+const DOMAINS_Q256: VoleDomains = VoleDomains {
+    salt: b"BASTION-VOLEQ256-SALT-v6",
+    roots: b"BASTION-VOLEQ256-ROOTS-v6",
+    troot: b"BASTION-VOLEQ256-TROOT-v6",
+    ggml: b"BASTION-VOLEQ256-GGML-v6",
+    ggmr: b"BASTION-VOLEQ256-GGMR-v6",
+    com: b"BASTION-VOLEQ256-COM-v6",
+    tape: b"BASTION-VOLEQ256-TAPE-v6",
+    rcom: b"BASTION-VOLEQ256-RCOM-v6",
+    ch1: b"BASTION-VOLEQ256-CH1-v6",
+    qs_ch: b"BASTION-VOLEQ256-QS-CH-v6",
+    ch2: b"BASTION-VOLEQ256-CH2-v6",
+    delta: b"BASTION-VOLEQ256-DELTA-v6",
+};
 
 #[derive(Clone)]
 pub struct ZkpSdPublicKey {
@@ -363,9 +596,9 @@ impl Drop for ZkpSdSecretKey {
 }
 
 pub fn keygen_from_seed(seed: [u8; 64]) -> (ZkpSdPublicKey, ZkpSdSecretKey) {
-    let seed_h = bastion_hash_512_chunks(b"BASTION-ZKPSD-SEEDH-v5", &[&seed]);
-    let seed_s = bastion_hash_512_chunks(b"BASTION-ZKPSD-SEEDS-v5", &[&seed]);
-    let prf_key = bastion_hash_512_chunks(b"BASTION-ZKPSD-PRF-v5", &[&seed]);
+    let seed_h = bastion_hash_512_chunks(b"BASTION-ZKPSD-SEEDH-v6", &[&seed]);
+    let seed_s = bastion_hash_512_chunks(b"BASTION-ZKPSD-SEEDS-v6", &[&seed]);
+    let prf_key = bastion_hash_512_chunks(b"BASTION-ZKPSD-PRF-v6", &[&seed]);
 
     let h_tilde = expand_h_tilde(&seed_h);
     let secret_s = sample_secret_vector(&seed_s);
@@ -382,7 +615,18 @@ pub fn keygen_from_seed(seed: [u8; 64]) -> (ZkpSdPublicKey, ZkpSdSecretKey) {
     (pk, sk)
 }
 
-pub fn sign_hedged(sk: &ZkpSdSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<u8> {
+fn sign_generic<F: ExtField>(
+    sk: &ZkpSdSecretKey,
+    msg: &[u8],
+    opt_rand: &[u8; 64],
+    trees: usize,
+    depth: usize,
+    grind_bits: usize,
+    dom: &VoleDomains,
+) -> Vec<u8> {
+    let parties = 1usize << depth;
+    let delta_bits = trees * depth;
+    let vole_bytes = ZKP_WITNESS_BYTES + F::BYTES;
     let ep = eval_powers();
     let h_tilde = expand_h_tilde(&sk.pk.seed_h);
     let pk_bytes = sk.pk.to_bytes();
@@ -391,20 +635,19 @@ pub fn sign_hedged(sk: &ZkpSdSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<
     witness[..ZKP_K].copy_from_slice(&sk.secret_s[ZKP_M..]);
     witness[ZKP_K..].copy_from_slice(&sk.q_poly);
 
-    let salt = bastion_hash_512_chunks(b"BASTION-VOLE-SALT-v5", &[&sk.prf_key, opt_rand, msg]);
-    let master_root =
-        bastion_hash_512_chunks(b"BASTION-VOLE-ROOTS-v5", &[&sk.prf_key, &salt, msg]);
+    let salt = bastion_hash_512_chunks(dom.salt, &[&sk.prf_key, opt_rand, msg]);
+    let master_root = bastion_hash_512_chunks(dom.roots, &[&sk.prf_key, &salt, msg]);
 
-    let mut tree_nodes: Vec<Vec<[u8; 64]>> = vec![Vec::new(); ZKP_TREES];
-    let mut tree_us: Vec<Vec<u8>> = vec![Vec::new(); ZKP_TREES];
-    let mut tree_com_bufs: Vec<Vec<u8>> = vec![Vec::new(); ZKP_TREES];
-    let mut v_cols = vec![vec![0u8; ZKP_VOLE_BYTES]; ZKP_DELTA_BITS];
+    let mut tree_nodes: Vec<Vec<[u8; 64]>> = vec![Vec::new(); trees];
+    let mut tree_us: Vec<Vec<u8>> = vec![Vec::new(); trees];
+    let mut tree_com_bufs: Vec<Vec<u8>> = vec![Vec::new(); trees];
+    let mut v_cols = vec![vec![0u8; vole_bytes]; delta_bits];
 
     let threads = std::thread::available_parallelism()
         .map(|n| n.get())
         .unwrap_or(1)
-        .min(ZKP_TREES);
-    let trees_per_thread = (ZKP_TREES + threads - 1) / threads;
+        .min(trees);
+    let trees_per_thread = (trees + threads - 1) / threads;
 
     std::thread::scope(|s| {
         let salt_ref = &salt;
@@ -413,41 +656,41 @@ pub fn sign_hedged(sk: &ZkpSdSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<
             .chunks_mut(trees_per_thread)
             .zip(tree_us.chunks_mut(trees_per_thread))
             .zip(tree_com_bufs.chunks_mut(trees_per_thread))
-            .zip(v_cols.chunks_mut(trees_per_thread * ZKP_GGM_DEPTH))
+            .zip(v_cols.chunks_mut(trees_per_thread * depth))
             .enumerate()
         {
             let start_t = chunk_idx * trees_per_thread;
             s.spawn(move || {
-                let mut tape = vec![0u8; ZKP_VOLE_BYTES];
+                let mut tape = vec![0u8; vole_bytes];
                 for local in 0..nodes_chunk.len() {
                     let t = start_t + local;
                     let t_bytes = (t as u32).to_le_bytes();
-                    let root_t =
-                        bastion_hash_512_chunks(b"BASTION-VOLE-TROOT-v5", &[master_ref, &t_bytes]);
-                    let nodes = ggm_expand_tree(salt_ref, t as u32, &root_t);
-                    let leaves = &nodes[ZKP_PARTIES..2 * ZKP_PARTIES];
+                    let root_t = bastion_hash_512_chunks(dom.troot, &[master_ref, &t_bytes]);
+                    let nodes =
+                        ggm_expand_tree(dom.ggml, dom.ggmr, parties, salt_ref, t as u32, &root_t);
+                    let leaves = &nodes[parties..2 * parties];
 
-                    let mut u_t = vec![0u8; ZKP_VOLE_BYTES];
-                    let mut com_buf = Vec::with_capacity(ZKP_PARTIES * 64);
+                    let mut u_t = vec![0u8; vole_bytes];
+                    let mut com_buf = Vec::with_capacity(parties * 64);
 
-                    for j in 0..ZKP_PARTIES {
+                    for j in 0..parties {
                         let j_bytes = (j as u32).to_le_bytes();
                         let com_j = bastion_tweak_512(
-                            b"BASTION-VOLE-COM-v5",
+                            dom.com,
                             salt_ref,
                             &t_bytes,
                             &j_bytes,
                             &leaves[j],
                         );
                         com_buf.extend_from_slice(&com_j);
-                        expand_leaf_tape(salt_ref, t as u32, j as u32, &leaves[j], &mut tape);
-                        for i in 0..ZKP_VOLE_BYTES {
+                        expand_leaf_tape(dom.tape, salt_ref, t as u32, j as u32, &leaves[j], &mut tape);
+                        for i in 0..vole_bytes {
                             u_t[i] ^= tape[i];
                         }
-                        for b in 0..ZKP_GGM_DEPTH {
+                        for b in 0..depth {
                             if ((j >> b) & 1) == 1 {
-                                let col = &mut vcols_chunk[local * ZKP_GGM_DEPTH + b];
-                                for i in 0..ZKP_VOLE_BYTES {
+                                let col = &mut vcols_chunk[local * depth + b];
+                                for i in 0..vole_bytes {
                                     col[i] ^= tape[i];
                                 }
                             }
@@ -467,22 +710,22 @@ pub fn sign_hedged(sk: &ZkpSdSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<
     for i in 0..ZKP_WITNESS_BYTES {
         d_witness[i] = witness[i] ^ u0[i];
     }
-    let mut c_corrs: Vec<Vec<u8>> = Vec::with_capacity(ZKP_TREES - 1);
-    let mut h_coms = Vec::with_capacity(ZKP_TREES * 64);
+    let mut c_corrs: Vec<Vec<u8>> = Vec::with_capacity(trees - 1);
+    let mut h_coms = Vec::with_capacity(trees * 64);
     let t0_bytes = 0u32.to_le_bytes();
     let h_com_0 = bastion_hash_512_chunks(
-        b"BASTION-VOLE-RCOM-v5",
+        dom.rcom,
         &[&salt, &t0_bytes, &tree_com_bufs[0], &d_witness],
     );
     h_coms.extend_from_slice(&h_com_0);
-    for t in 1..ZKP_TREES {
+    for t in 1..trees {
         let t_bytes = (t as u32).to_le_bytes();
-        let mut c_t = vec![0u8; ZKP_VOLE_BYTES];
-        for i in 0..ZKP_VOLE_BYTES {
+        let mut c_t = vec![0u8; vole_bytes];
+        for i in 0..vole_bytes {
             c_t[i] = u0[i] ^ tree_us[t][i];
         }
         let h_com_t = bastion_hash_512_chunks(
-            b"BASTION-VOLE-RCOM-v5",
+            dom.rcom,
             &[&salt, &t_bytes, &tree_com_bufs[t], &c_t],
         );
         h_coms.extend_from_slice(&h_com_t);
@@ -492,20 +735,20 @@ pub fn sign_hedged(sk: &ZkpSdSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<
         zeroize_bytes(u);
     }
 
-    let h1 = bastion_hash_512_chunks(b"BASTION-VOLE-CH1-v5", &[&pk_bytes, msg, &salt, &h_coms]);
-    let chis = derive_quicksilver_challenges(&h1);
-    let m_tags = combine_vole_columns_to_f264(&v_cols);
+    let h1 = bastion_hash_512_chunks(dom.ch1, &[&pk_bytes, msg, &salt, &h_coms]);
+    let chis: Vec<F> = derive_quicksilver_challenges(dom.qs_ch, &h1);
+    let m_tags: Vec<F> = combine_vole_columns(&v_cols, vole_bytes, delta_bits);
 
-    let mut a0_acc = [0u8; F264_BYTES];
-    let mut a1_acc = [0u8; F264_BYTES];
+    let mut a0_acc = F::zero();
+    let mut a1_acc = F::zero();
 
     for i in 0..ZKP_N {
         let s_i = sk.secret_s[i];
-        let mut m_si = [0u8; F264_BYTES];
+        let mut m_si = F::zero();
         if i < ZKP_M {
             let h_row = &h_tilde[i * ZKP_K..(i + 1) * ZKP_K];
             for c in 0..ZKP_K {
-                f264_xor_mul_f8(&mut m_si, &m_tags[c], h_row[c]);
+                m_si.xor_mul_f8(&m_tags[c], h_row[c]);
             }
         } else {
             m_si = m_tags[i - ZKP_M];
@@ -516,56 +759,70 @@ pub fn sign_hedged(sk: &ZkpSdSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<
         let q_base = ZKP_K + b * ZKP_BLOCK_W;
         let pows = &ep.pows[j];
         let mut q_i = pows[ZKP_BLOCK_W];
-        let mut m_qi = [0u8; F264_BYTES];
+        let mut m_qi = F::zero();
         for k in 0..ZKP_BLOCK_W {
             let pk_coeff = sk.q_poly[b * ZKP_BLOCK_W + k];
             let pwk = pows[k];
             q_i ^= gf256_mul_ct(pk_coeff, pwk);
-            f264_xor_mul_f8(&mut m_qi, &m_tags[q_base + k], pwk);
+            m_qi.xor_mul_f8(&m_tags[q_base + k], pwk);
         }
 
-        let term0 = f264_mul(&m_si, &m_qi);
-        let mut term1 = f264_mul_f8(&m_si, q_i);
-        f264_xor_mul_f8(&mut term1, &m_qi, s_i);
+        let term0 = m_si.mul(&m_qi);
+        let mut term1 = m_si.mul_f8(q_i);
+        term1.xor_mul_f8(&m_qi, s_i);
 
-        let w0 = f264_mul(&chis[i], &term0);
-        let w1 = f264_mul(&chis[i], &term1);
-        f264_xor_inplace(&mut a0_acc, &w0);
-        f264_xor_inplace(&mut a1_acc, &w1);
+        let w0 = chis[i].mul(&term0);
+        let w1 = chis[i].mul(&term1);
+        a0_acc.xor_inplace(&w0);
+        a1_acc.xor_inplace(&w1);
     }
 
-    let mut u_star = [0u8; F264_BYTES];
-    u_star.copy_from_slice(&u0[ZKP_WITNESS_BYTES..ZKP_VOLE_BYTES]);
-    let v_star = horner_combine_mask(&m_tags[ZKP_WITNESS_BYTES..ZKP_VOLE_BYTES]);
+    let mut u_star = F::zero();
+    u_star
+        .as_mut_slice()
+        .copy_from_slice(&u0[ZKP_WITNESS_BYTES..vole_bytes]);
+    let v_star = horner_combine_mask(&m_tags[ZKP_WITNESS_BYTES..vole_bytes]);
 
     let mut a1_tilde = a1_acc;
-    f264_xor_inplace(&mut a1_tilde, &u_star);
+    a1_tilde.xor_inplace(&u_star);
     let mut a0_tilde = a0_acc;
-    f264_xor_inplace(&mut a0_tilde, &v_star);
+    a0_tilde.xor_inplace(&v_star);
 
-    let h2 = bastion_hash_512_chunks(b"BASTION-VOLE-CH2-v5", &[&h1, &a1_tilde, &a0_tilde]);
-    let (deltas, _) = derive_delta(&h2);
+    let (grind_ctr, h2) = grind_h2(
+        dom.ch2,
+        &h1,
+        a1_tilde.as_slice(),
+        a0_tilde.as_slice(),
+        grind_bits,
+    );
+    let (deltas, _): (Vec<usize>, F) = derive_delta(dom.delta, trees, depth, &h2);
 
-    let mut sig = Vec::with_capacity(ZKP_SIG_BYTES);
+    let sig_len = 200
+        + F::BYTES
+        + ZKP_WITNESS_BYTES
+        + (trees - 1) * vole_bytes
+        + trees * (depth * 64 + 64);
+    let mut sig = Vec::with_capacity(sig_len);
     sig.extend_from_slice(&salt);
     sig.extend_from_slice(&h1);
     sig.extend_from_slice(&h2);
-    sig.extend_from_slice(&a1_tilde);
+    sig.extend_from_slice(&grind_ctr.to_le_bytes());
+    sig.extend_from_slice(a1_tilde.as_slice());
     sig.extend_from_slice(&d_witness);
     for c_t in &c_corrs {
         sig.extend_from_slice(c_t);
     }
-    for t in 0..ZKP_TREES {
+    for t in 0..trees {
         let d_t = deltas[t];
-        let path = ggm_open_path(&tree_nodes[t], d_t);
+        let path = ggm_open_path(&tree_nodes[t], parties, depth, d_t);
         let t_bytes = (t as u32).to_le_bytes();
         let j_bytes = (d_t as u32).to_le_bytes();
         let com_hidden = bastion_tweak_512(
-            b"BASTION-VOLE-COM-v5",
+            dom.com,
             &salt,
             &t_bytes,
             &j_bytes,
-            &tree_nodes[t][ZKP_PARTIES + d_t],
+            &tree_nodes[t][parties + d_t],
         );
         sig.extend_from_slice(&path);
         sig.extend_from_slice(&com_hidden);
@@ -581,47 +838,73 @@ pub fn sign_hedged(sk: &ZkpSdSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<
     sig
 }
 
-pub fn verify(pk: &ZkpSdPublicKey, msg: &[u8], sig: &[u8]) -> bool {
-    if sig.len() != ZKP_SIG_BYTES {
+fn verify_generic<F: ExtField>(
+    pk: &ZkpSdPublicKey,
+    msg: &[u8],
+    sig: &[u8],
+    trees: usize,
+    depth: usize,
+    grind_bits: usize,
+    dom: &VoleDomains,
+) -> bool {
+    let parties = 1usize << depth;
+    let delta_bits = trees * depth;
+    let vole_bytes = ZKP_WITNESS_BYTES + F::BYTES;
+    let expected_len = 200
+        + F::BYTES
+        + ZKP_WITNESS_BYTES
+        + (trees - 1) * vole_bytes
+        + trees * (depth * 64 + 64);
+    if sig.len() != expected_len {
         return false;
     }
-    let ep = eval_powers();
-    let h_tilde = expand_h_tilde(&pk.seed_h);
-    let pk_bytes = pk.to_bytes();
 
     let mut salt = [0u8; 64];
     let mut h1 = [0u8; 64];
     let mut h2 = [0u8; 64];
-    let mut a1_tilde = [0u8; F264_BYTES];
     salt.copy_from_slice(&sig[0..64]);
     h1.copy_from_slice(&sig[64..128]);
     h2.copy_from_slice(&sig[128..192]);
-    a1_tilde.copy_from_slice(&sig[192..192 + F264_BYTES]);
+    if !check_pow_zero(&h2, grind_bits) {
+        return false;
+    }
 
-    let mut pos = 192 + F264_BYTES;
+    let mut ctr_bytes = [0u8; 8];
+    ctr_bytes.copy_from_slice(&sig[192..200]);
+
+    let mut a1_tilde = F::zero();
+    a1_tilde
+        .as_mut_slice()
+        .copy_from_slice(&sig[200..200 + F::BYTES]);
+
+    let ep = eval_powers();
+    let h_tilde = expand_h_tilde(&pk.seed_h);
+    let pk_bytes = pk.to_bytes();
+
+    let mut pos = 200 + F::BYTES;
     let d_witness = &sig[pos..pos + ZKP_WITNESS_BYTES];
     pos += ZKP_WITNESS_BYTES;
 
-    let mut c_slices: Vec<&[u8]> = Vec::with_capacity(ZKP_TREES - 1);
-    for _ in 1..ZKP_TREES {
-        c_slices.push(&sig[pos..pos + ZKP_VOLE_BYTES]);
-        pos += ZKP_VOLE_BYTES;
+    let mut c_slices: Vec<&[u8]> = Vec::with_capacity(trees - 1);
+    for _ in 1..trees {
+        c_slices.push(&sig[pos..pos + vole_bytes]);
+        pos += vole_bytes;
     }
 
-    let (deltas, delta_elem) = derive_delta(&h2);
-    let chis = derive_quicksilver_challenges(&h1);
+    let (deltas, delta_elem): (Vec<usize>, F) = derive_delta(dom.delta, trees, depth, &h2);
+    let chis: Vec<F> = derive_quicksilver_challenges(dom.qs_ch, &h1);
 
-    let mut q_cols = vec![vec![0u8; ZKP_VOLE_BYTES]; ZKP_DELTA_BITS];
-    let mut tree_h_coms = vec![[0u8; 64]; ZKP_TREES];
+    let mut q_cols = vec![vec![0u8; vole_bytes]; delta_bits];
+    let mut tree_h_coms = vec![[0u8; 64]; trees];
 
-    let path_len = ZKP_GGM_DEPTH * 64;
+    let path_len = depth * 64;
     let tree_stride = path_len + 64;
-    let trees_sig = &sig[pos..pos + ZKP_TREES * tree_stride];
+    let trees_sig = &sig[pos..pos + trees * tree_stride];
     let threads = std::thread::available_parallelism()
         .map(|n| n.get())
         .unwrap_or(1)
-        .min(ZKP_TREES);
-    let trees_per_thread = (ZKP_TREES + threads - 1) / threads;
+        .min(trees);
+    let trees_per_thread = (trees + threads - 1) / threads;
 
     std::thread::scope(|s| {
         let salt_ref = &salt;
@@ -629,13 +912,13 @@ pub fn verify(pk: &ZkpSdPublicKey, msg: &[u8], sig: &[u8]) -> bool {
         let c_slices_ref = &c_slices;
         for (chunk_idx, (hcom_chunk, qcols_chunk)) in tree_h_coms
             .chunks_mut(trees_per_thread)
-            .zip(q_cols.chunks_mut(trees_per_thread * ZKP_GGM_DEPTH))
+            .zip(q_cols.chunks_mut(trees_per_thread * depth))
             .enumerate()
         {
             let start_t = chunk_idx * trees_per_thread;
             s.spawn(move || {
-                let mut tape = vec![0u8; ZKP_VOLE_BYTES];
-                let mut com_buf = Vec::with_capacity(ZKP_PARTIES * 64);
+                let mut tape = vec![0u8; vole_bytes];
+                let mut com_buf = Vec::with_capacity(parties * 64);
                 for local in 0..hcom_chunk.len() {
                     let t = start_t + local;
                     let off = t * tree_stride;
@@ -643,30 +926,32 @@ pub fn verify(pk: &ZkpSdPublicKey, msg: &[u8], sig: &[u8]) -> bool {
                     let com_hidden = &trees_sig[off + path_len..off + tree_stride];
 
                     let d_t = deltas_ref[t];
-                    let leaves = ggm_reconstruct_leaves(salt_ref, t as u32, d_t, path);
+                    let leaves = ggm_reconstruct_leaves(
+                        dom.ggml, dom.ggmr, parties, depth, salt_ref, t as u32, d_t, path,
+                    );
                     let t_bytes = (t as u32).to_le_bytes();
                     com_buf.clear();
 
-                    for j in 0..ZKP_PARTIES {
+                    for j in 0..parties {
                         if j == d_t {
                             com_buf.extend_from_slice(com_hidden);
                             continue;
                         }
                         let j_bytes = (j as u32).to_le_bytes();
                         let com_j = bastion_tweak_512(
-                            b"BASTION-VOLE-COM-v5",
+                            dom.com,
                             salt_ref,
                             &t_bytes,
                             &j_bytes,
                             &leaves[j],
                         );
                         com_buf.extend_from_slice(&com_j);
-                        expand_leaf_tape(salt_ref, t as u32, j as u32, &leaves[j], &mut tape);
+                        expand_leaf_tape(dom.tape, salt_ref, t as u32, j as u32, &leaves[j], &mut tape);
                         let mask = j ^ d_t;
-                        for b in 0..ZKP_GGM_DEPTH {
+                        for b in 0..depth {
                             if ((mask >> b) & 1) == 1 {
-                                let col = &mut qcols_chunk[local * ZKP_GGM_DEPTH + b];
-                                for i in 0..ZKP_VOLE_BYTES {
+                                let col = &mut qcols_chunk[local * depth + b];
+                                for i in 0..vole_bytes {
                                     col[i] ^= tape[i];
                                 }
                             }
@@ -675,21 +960,21 @@ pub fn verify(pk: &ZkpSdPublicKey, msg: &[u8], sig: &[u8]) -> bool {
 
                     if t == 0 {
                         hcom_chunk[local] = bastion_hash_512_chunks(
-                            b"BASTION-VOLE-RCOM-v5",
+                            dom.rcom,
                             &[salt_ref, &t_bytes, &com_buf, d_witness],
                         );
                     } else {
                         let c_t = c_slices_ref[t - 1];
-                        for b in 0..ZKP_GGM_DEPTH {
+                        for b in 0..depth {
                             if ((d_t >> b) & 1) == 1 {
-                                let col = &mut qcols_chunk[local * ZKP_GGM_DEPTH + b];
-                                for i in 0..ZKP_VOLE_BYTES {
+                                let col = &mut qcols_chunk[local * depth + b];
+                                for i in 0..vole_bytes {
                                     col[i] ^= c_t[i];
                                 }
                             }
                         }
                         hcom_chunk[local] = bastion_hash_512_chunks(
-                            b"BASTION-VOLE-RCOM-v5",
+                            dom.rcom,
                             &[salt_ref, &t_bytes, &com_buf, c_t],
                         );
                     }
@@ -698,27 +983,27 @@ pub fn verify(pk: &ZkpSdPublicKey, msg: &[u8], sig: &[u8]) -> bool {
         }
     });
 
-    let mut h_coms = Vec::with_capacity(ZKP_TREES * 64);
+    let mut h_coms = Vec::with_capacity(trees * 64);
     for hc in &tree_h_coms {
         h_coms.extend_from_slice(hc);
     }
 
-    let h1_check = bastion_hash_512_chunks(b"BASTION-VOLE-CH1-v5", &[&pk_bytes, msg, &salt, &h_coms]);
+    let h1_check = bastion_hash_512_chunks(dom.ch1, &[&pk_bytes, msg, &salt, &h_coms]);
 
-    let mut k_tags = combine_vole_columns_to_f264(&q_cols);
+    let mut k_tags: Vec<F> = combine_vole_columns(&q_cols, vole_bytes, delta_bits);
     for i in 0..ZKP_WITNESS_BYTES {
-        f264_xor_mul_f8(&mut k_tags[i], &delta_elem, d_witness[i]);
+        k_tags[i].xor_mul_f8(&delta_elem, d_witness[i]);
     }
 
-    let mut b_acc = horner_combine_mask(&k_tags[ZKP_WITNESS_BYTES..ZKP_VOLE_BYTES]);
+    let mut b_acc = horner_combine_mask(&k_tags[ZKP_WITNESS_BYTES..vole_bytes]);
 
     for i in 0..ZKP_N {
-        let mut k_si = [0u8; F264_BYTES];
+        let mut k_si = F::zero();
         if i < ZKP_M {
-            f264_xor_mul_f8(&mut k_si, &delta_elem, pk.syndrome[i]);
+            k_si.xor_mul_f8(&delta_elem, pk.syndrome[i]);
             let h_row = &h_tilde[i * ZKP_K..(i + 1) * ZKP_K];
             for c in 0..ZKP_K {
-                f264_xor_mul_f8(&mut k_si, &k_tags[c], h_row[c]);
+                k_si.xor_mul_f8(&k_tags[c], h_row[c]);
             }
         } else {
             k_si = k_tags[i - ZKP_M];
@@ -728,21 +1013,72 @@ pub fn verify(pk: &ZkpSdPublicKey, msg: &[u8], sig: &[u8]) -> bool {
         let j = i % ZKP_BLOCK_N;
         let q_base = ZKP_K + b * ZKP_BLOCK_W;
         let pows = &ep.pows[j];
-        let mut k_qi = f264_mul_f8(&delta_elem, pows[ZKP_BLOCK_W]);
+        let mut k_qi = delta_elem.mul_f8(pows[ZKP_BLOCK_W]);
         for k in 0..ZKP_BLOCK_W {
-            f264_xor_mul_f8(&mut k_qi, &k_tags[q_base + k], pows[k]);
+            k_qi.xor_mul_f8(&k_tags[q_base + k], pows[k]);
         }
 
-        let prod = f264_mul(&k_si, &k_qi);
-        let term = f264_mul(&chis[i], &prod);
-        f264_xor_inplace(&mut b_acc, &term);
+        let prod = k_si.mul(&k_qi);
+        let term = chis[i].mul(&prod);
+        b_acc.xor_inplace(&term);
     }
 
-    let delta_a1 = f264_mul(&delta_elem, &a1_tilde);
+    let delta_a1 = delta_elem.mul(&a1_tilde);
     let mut a0_check = b_acc;
-    f264_xor_inplace(&mut a0_check, &delta_a1);
+    a0_check.xor_inplace(&delta_a1);
 
-    let h2_check = bastion_hash_512_chunks(b"BASTION-VOLE-CH2-v5", &[&h1_check, &a1_tilde, &a0_check]);
+    let h2_check = bastion_hash_512_chunks(
+        dom.ch2,
+        &[&h1_check, a1_tilde.as_slice(), a0_check.as_slice(), &ctr_bytes],
+    );
 
     ct_eq(&h1, &h1_check) && ct_eq(&h2, &h2_check)
+}
+
+pub fn sign_hedged(sk: &ZkpSdSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<u8> {
+    sign_generic::<F264>(
+        sk,
+        msg,
+        opt_rand,
+        ZKP_TREES,
+        ZKP_GGM_DEPTH,
+        ZKP_GRIND_BITS,
+        &DOMAINS_STD,
+    )
+}
+
+pub fn verify(pk: &ZkpSdPublicKey, msg: &[u8], sig: &[u8]) -> bool {
+    verify_generic::<F264>(
+        pk,
+        msg,
+        sig,
+        ZKP_TREES,
+        ZKP_GGM_DEPTH,
+        ZKP_GRIND_BITS,
+        &DOMAINS_STD,
+    )
+}
+
+pub fn sign_q256_hedged(sk: &ZkpSdSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<u8> {
+    sign_generic::<F520>(
+        sk,
+        msg,
+        opt_rand,
+        ZKP_Q256_TREES,
+        ZKP_Q256_GGM_DEPTH,
+        ZKP_Q256_GRIND_BITS,
+        &DOMAINS_Q256,
+    )
+}
+
+pub fn verify_q256(pk: &ZkpSdPublicKey, msg: &[u8], sig: &[u8]) -> bool {
+    verify_generic::<F520>(
+        pk,
+        msg,
+        sig,
+        ZKP_Q256_TREES,
+        ZKP_Q256_GGM_DEPTH,
+        ZKP_Q256_GRIND_BITS,
+        &DOMAINS_Q256,
+    )
 }

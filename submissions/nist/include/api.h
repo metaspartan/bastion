@@ -8,9 +8,9 @@ extern "C" {
 #endif
 
 #define BASTION_KEM_ALGNAME "BastionKEM-512"
-#define BASTION_KEM_PUBLICKEYBYTES 84101
+#define BASTION_KEM_PUBLICKEYBYTES 76421
 #define BASTION_KEM_SECRETKEYBYTES 64
-#define BASTION_KEM_CIPHERTEXTBYTES 73930
+#define BASTION_KEM_CIPHERTEXTBYTES 72138
 #define BASTION_KEM_BYTES 64
 
 #define BASTION_CODE512_PUBLICKEYBYTES 22597
@@ -21,11 +21,12 @@ extern "C" {
 #define BASTION_SIGN_ALGNAME "BastionSig-512"
 #define BASTION_SIGN_PUBLICKEYBYTES 64
 #define BASTION_SIGN_SECRETKEYBYTES 64
-#define BASTION_SIGN_MAX_BYTES 142000
+#define BASTION_SIGN_MAX_BYTES 127000
 
 #define BASTION_ZKPSD512_PUBLICKEYBYTES 637
 #define BASTION_ZKPSD512_SECRETKEYBYTES 64
-#define BASTION_ZKPSD512_SIGBYTES 39506
+#define BASTION_ZKPSD512_SIGBYTES 35369
+#define BASTION_ZKPSD512_Q256_SIGBYTES 76598
 
 #define BASTION_AEAD_KEYBYTES 64
 #define BASTION_AEAD_NONCEBYTES 32
@@ -58,6 +59,9 @@ int bastion_mac_verify(const unsigned char *tag, const unsigned char *key, const
 int bastion_zkpsd512_keypair_derand(unsigned char *pk, unsigned char *sk, const unsigned char *seed);
 int bastion_zkpsd512_sign_derand(unsigned char *sig, unsigned long long *siglen, const unsigned char *m, unsigned long long mlen, const unsigned char *sk, const unsigned char *opt_rand);
 int bastion_zkpsd512_verify(const unsigned char *sig, unsigned long long siglen, const unsigned char *m, unsigned long long mlen, const unsigned char *pk);
+
+int bastion_zkpsd512_q256_sign_derand(unsigned char *sig, unsigned long long *siglen, const unsigned char *m, unsigned long long mlen, const unsigned char *sk, const unsigned char *opt_rand);
+int bastion_zkpsd512_q256_verify(const unsigned char *sig, unsigned long long siglen, const unsigned char *m, unsigned long long mlen, const unsigned char *pk);
 
 #ifdef __cplusplus
 }

@@ -115,16 +115,18 @@ def sim_lll_lattice_scaling():
         })
     return {
         "toy_lll_benchmarks": results,
-        "bastion_plain_lwe_v5_dimension": 2048,
+        "bastion_plain_lwe_v6_dimension": 1920,
         "eta": 2,
-        "pk_bits": 15,
+        "pk_bits": 14,
         "ct_bits": 14,
         "is_unstructured_lattice_problem": True,
         "uses_structured_ring": False,
-        "required_bkz_blocksize_beta": 1433,
-        "extrapolated_classical_0292_bits": 418.44,
-        "extrapolated_quantum_0265_bits": 379.75,
-        "paranoid_quantum_walk_02075_bits": 297.35,
+        "required_bkz_blocksize_beta": 1322,
+        "primal_classical_0292_bits": 386.02,
+        "primal_quantum_0265_bits": 350.33,
+        "primal_paranoid_02075_bits": 274.31,
+        "dual_classical_0292_bits": 371.42,
+        "dual_paranoid_02075_bits": 272.88,
     }
 
 
@@ -222,18 +224,18 @@ def sim_zkp_cheating_prover():
         })
     return {
         "voleith_ggm_cheating_prover_simulations": per_round_results,
-        "full_bastion_zkp_v5_blocks": 5,
-        "full_bastion_zkp_v5_leaves_per_tree": 4096,
-        "full_bastion_zkp_v5_trees": 22,
-        "delta_bits": 264,
-        "quicksilver_voleith_soundness_error_log2": -263.0,
+        "full_bastion_zkp_v6_blocks": 5,
+        "cat5_trees_depth_grind": "19x13 + 17b grind (263b C / 131.5b QROM)",
+        "q256_trees_depth_grind": "42x12 + 12b grind (515b C / 257.5b QROM)",
+        "cat5_soundness_error_log2": -263.0,
+        "q256_soundness_error_log2": -515.0,
     }
 
 
 def sim_monte_carlo_dfr():
     rng = random.Random(20261211)
 
-    n_plwe = 2048
+    n_plwe = 1920
     samples_plwe = 5000
     max_abs_noise = 0
     failures_plwe = 0
@@ -245,7 +247,7 @@ def sim_monte_carlo_dfr():
             acc += a * b
         for _ in range(n_plwe):
             a = rng.getrandbits(2).bit_count() - rng.getrandbits(2).bit_count()
-            acc += a * rng.randint(-1, 0)
+            acc += a * rng.randint(-2, 1)
             b = rng.getrandbits(2).bit_count() - rng.getrandbits(2).bit_count()
             acc += b * rng.randint(-2, 1)
         e_extra = rng.getrandbits(2).bit_count() - rng.getrandbits(2).bit_count()
@@ -265,15 +267,15 @@ def sim_monte_carlo_dfr():
             rm_block_failures += 1
 
     return {
-        "plain_lwe_2048_v5_monte_carlo": {
+        "plain_lwe_1920_v6_monte_carlo": {
             "samples": samples_plwe,
             "max_observed_abs_noise": max_abs_noise,
             "lean4_proven_safe_threshold": 2047,
             "safety_headroom_ratio": round(2047.0 / max(1, max_abs_noise), 2),
             "observed_failures": failures_plwe,
-            "theoretical_dfr_log2": -311.55,
+            "theoretical_dfr_log2": -271.71,
         },
-        "code_512_v5_rm_monte_carlo": {
+        "code_512_v6_rm_monte_carlo": {
             "rm_block_trials": rm_trials,
             "simulated_bit_error_rate": p_bit,
             "observed_rm_block_failures": rm_block_failures,
@@ -281,6 +283,14 @@ def sim_monte_carlo_dfr():
             "theoretical_rs_dfr_log2": -271.22,
         },
     }
+
+
+def sim_live_dudect_timing():
+    cli = os.path.join("target", "release", "bastion.exe")
+    if not os.path.isfile(cli):
+        cli = os.path.join("target", "release", "bastion")
+    raw = subprocess.check_output([cli, "timing-audit"], text=True)
+    return json.loads(raw)
 
 
 def sim_live_binary_entropy():
@@ -310,21 +320,22 @@ def sim_live_binary_entropy():
 
 def main():
     report = {
-        "suite_version": "5.2.0",
+        "suite_version": "6.0.0",
         "simulation_1_kardashev_ii_solar_dyson_bounds": sim_kardashev_ii_solar_dyson_bounds(),
         "simulation_2_empirical_lll_lattice_scaling": sim_lll_lattice_scaling(),
         "simulation_3_empirical_prange_isd_scaling": sim_prange_isd_empirical(),
         "simulation_4_empirical_zkp_cheating_prover": sim_zkp_cheating_prover(),
         "simulation_5_monte_carlo_dfr_stress_test": sim_monte_carlo_dfr(),
         "simulation_6_live_rust_binary_entropy": sim_live_binary_entropy(),
+        "simulation_7_live_dudect_timing_audit": sim_live_dudect_timing(),
     }
 
     assert all(
         m["clears_solar_dyson_ml_and_landauer"]
         for m in report["simulation_1_kardashev_ii_solar_dyson_bounds"]["milestones"]
     )
-    assert report["simulation_5_monte_carlo_dfr_stress_test"]["plain_lwe_2048_v5_monte_carlo"]["observed_failures"] == 0
-    assert report["simulation_5_monte_carlo_dfr_stress_test"]["code_512_v5_rm_monte_carlo"]["observed_rm_block_failures"] == 0
+    assert report["simulation_5_monte_carlo_dfr_stress_test"]["plain_lwe_1920_v6_monte_carlo"]["observed_failures"] == 0
+    assert report["simulation_5_monte_carlo_dfr_stress_test"]["code_512_v6_rm_monte_carlo"]["observed_rm_block_failures"] == 0
     assert report["simulation_6_live_rust_binary_entropy"]["passed_statistical_randomness"]
 
     with open(os.path.join("analysis", "simulation_results.json"), "w", encoding="utf-8") as f:

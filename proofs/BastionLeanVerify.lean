@@ -1,0 +1,51 @@
+import BastionProofs.ExecutableSpec
+
+open BastionProofs.ExecutableSpec
+
+def main : IO Unit := do
+  let pairs : Array (UInt8 × UInt8) := #[
+    (0x00, 0xFF), (0x01, 0xAB), (0x02, 0x80), (0x57, 0x83),
+    (0xD4, 0xE5), (0xFF, 0xFF), (0x4B, 0xC9), (0x9E, 0x71)
+  ]
+  let gf256Muls := pairs.map (fun (a, b) => gf256MulU8 a b)
+  let invInputs : Array UInt8 := #[0x01, 0x02, 0x57, 0x83, 0xD4, 0xFF]
+  let gf256Invs := invInputs.map gf256InvU8
+
+  let mut a264 : Array UInt8 := #[]
+  let mut b264 : Array UInt8 := #[]
+  for i in [:33] do
+    a264 := a264.push ((i * 37 + 11) % 256).toUInt8
+    b264 := b264.push ((i * 73 + 199) % 256).toUInt8
+  let c264 := f264MulSpec a264 b264
+
+  let mut a520 : Array UInt8 := #[]
+  let mut b520 : Array UInt8 := #[]
+  for i in [:65] do
+    a520 := a520.push ((i * 53 + 7) % 256).toUInt8
+    b520 := b520.push ((i * 97 + 131) % 256).toUInt8
+  let c520 := f520MulSpec a520 b520
+
+  let vals14 : Array UInt16 := #[
+    round14U16 0, round14U16 1234, round14U16 32767, round14U16 65532,
+    round14U16 4099, round14U16 16386, round14U16 50001, round14U16 65535
+  ]
+  let packed14 := pack14Spec vals14
+  let unpacked14 := unpack14Spec packed14
+
+  let mut wotsMsg : Array UInt8 := #[]
+  for i in [:64] do
+    wotsMsg := wotsMsg.push ((i * 29 + 5) % 256).toUInt8
+  let wotsDigits := baseW128DigitsSpec wotsMsg
+  let wotsSum := wotsCSumSpec wotsDigits
+
+  IO.println "{"
+  IO.println "  \"suite_version\": \"6.0.0\","
+  IO.println s!"  \"gf256_muls\": \"{bytesToHex gf256Muls}\","
+  IO.println s!"  \"gf256_invs\": \"{bytesToHex gf256Invs}\","
+  IO.println s!"  \"f264_mul\": \"{bytesToHex c264}\","
+  IO.println s!"  \"f520_mul\": \"{bytesToHex c520}\","
+  IO.println s!"  \"pack14_hex\": \"{bytesToHex packed14}\","
+  IO.println s!"  \"unpack14_u16\": [{unpacked14.getD 0 0}, {unpacked14.getD 1 0}, {unpacked14.getD 2 0}, {unpacked14.getD 3 0}, {unpacked14.getD 4 0}, {unpacked14.getD 5 0}, {unpacked14.getD 6 0}, {unpacked14.getD 7 0}],"
+  IO.println s!"  \"wots_c_sum\": {wotsSum},"
+  IO.println s!"  \"wots_first4\": [{wotsDigits.getD 0 0}, {wotsDigits.getD 1 0}, {wotsDigits.getD 2 0}, {wotsDigits.getD 3 0}]"
+  IO.println "}"

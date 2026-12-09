@@ -5,18 +5,21 @@ pub const SLH_N: usize = 64;
 pub const SLH_W: usize = 128;
 pub const SLH_LOGW: usize = 7;
 pub const SLH_LEN1: usize = 74;
-pub const SLH_LEN2: usize = 2;
-pub const SLH_LEN: usize = SLH_LEN1 + SLH_LEN2;
-pub const SLH_H: usize = 72;
-pub const SLH_D: usize = 12;
+pub const SLH_LEN: usize = SLH_LEN1;
+pub const SLH_WOTS_TARGET_SUM: usize = 4699;
+pub const SLH_H: usize = 70;
+pub const SLH_D: usize = 10;
 pub const SLH_HP: usize = SLH_H / SLH_D;
-pub const SLH_FORS_K: usize = 40;
-pub const SLH_FORS_A: usize = 14;
+pub const SLH_FORS_K_TOTAL: usize = 38;
+pub const SLH_FORS_TREES: usize = 37;
+pub const SLH_FORS_A: usize = 15;
 pub const SLH_FORS_T: usize = 1 << SLH_FORS_A;
+pub const SLH_FORS_POW_MASK: u16 = (1u16 << SLH_FORS_A) - 1;
 
 pub const SLH_PK_BYTES: usize = 2 * SLH_N;
+pub const SLH_XMSS_LAYER_BYTES: usize = 4 + (SLH_LEN + SLH_HP) * SLH_N;
 pub const SLH_SIG_BYTES: usize =
-    SLH_N + SLH_FORS_K * (1 + SLH_FORS_A) * SLH_N + SLH_D * (SLH_LEN + SLH_HP) * SLH_N;
+    SLH_N + 8 + SLH_FORS_TREES * (1 + SLH_FORS_A) * SLH_N + SLH_D * SLH_XMSS_LAYER_BYTES;
 
 const ADRS_WOTS_HASH: u32 = 0;
 const ADRS_WOTS_PK: u32 = 1;
@@ -63,7 +66,7 @@ impl Adrs {
 }
 
 fn tweak_hash(pk_seed: &[u8; SLH_N], adrs: &Adrs, msg: &[u8]) -> [u8; SLH_N] {
-    bastion_tweak_512(b"BASTION-SLH-T-v5", pk_seed, &adrs.bytes, msg, &[])
+    bastion_tweak_512(b"BASTION-SLH-T-v6", pk_seed, &adrs.bytes, msg, &[])
 }
 
 fn tweak_hash_pair(
@@ -72,11 +75,11 @@ fn tweak_hash_pair(
     left: &[u8; SLH_N],
     right: &[u8; SLH_N],
 ) -> [u8; SLH_N] {
-    bastion_tweak_512(b"BASTION-SLH-H-v5", pk_seed, &adrs.bytes, left, right)
+    bastion_tweak_512(b"BASTION-SLH-H-v6", pk_seed, &adrs.bytes, left, right)
 }
 
 fn prf_node(pk_seed: &[u8; SLH_N], sk_seed: &[u8; SLH_N], adrs: &Adrs) -> [u8; SLH_N] {
-    bastion_tweak_512(b"BASTION-SLH-PRF-v5", pk_seed, &adrs.bytes, sk_seed, &[])
+    bastion_tweak_512(b"BASTION-SLH-PRF-v6", pk_seed, &adrs.bytes, sk_seed, &[])
 }
 
 fn wots_chain(
@@ -94,9 +97,8 @@ fn wots_chain(
     tmp
 }
 
-fn base_w128_with_checksum(msg: &[u8; SLH_N]) -> [usize; SLH_LEN] {
+pub fn base_w128_digits(msg: &[u8; SLH_N]) -> [usize; SLH_LEN] {
     let mut digits = [0usize; SLH_LEN];
-    let mut csum: usize = 0;
     let mut bit_pos = 0usize;
     for i in 0..SLH_LEN1 {
         let mut val = 0usize;
@@ -108,11 +110,45 @@ fn base_w128_with_checksum(msg: &[u8; SLH_N]) -> [usize; SLH_LEN] {
             }
         }
         digits[i] = val;
-        csum += SLH_W - 1 - val;
     }
-    digits[SLH_LEN1] = (csum >> 7) & 0x7F;
-    digits[SLH_LEN1 + 1] = csum & 0x7F;
     digits
+}
+
+pub fn wots_c_digit_sum(digits: &[usize; SLH_LEN]) -> usize {
+    let mut sum = 0usize;
+    for &d in digits {
+        sum += d;
+    }
+    sum
+}
+
+fn wots_c_digest(
+    pk_seed: &[u8; SLH_N],
+    adrs: &Adrs,
+    msg: &[u8; SLH_N],
+    ctr: u32,
+) -> [u8; SLH_N] {
+    let ctr_bytes = ctr.to_le_bytes();
+    bastion_hash_512_chunks(
+        b"BASTION-SLH-WOTSC-v6",
+        &[pk_seed, &adrs.bytes, msg, &ctr_bytes],
+    )
+}
+
+fn wots_c_grind(
+    pk_seed: &[u8; SLH_N],
+    adrs: &Adrs,
+    msg: &[u8; SLH_N],
+) -> (u32, [usize; SLH_LEN]) {
+    let mut ctr = 0u32;
+    loop {
+        let digest = wots_c_digest(pk_seed, adrs, msg, ctr);
+        let digits = base_w128_digits(&digest);
+        if wots_c_digit_sum(&digits) == SLH_WOTS_TARGET_SUM {
+            return (ctr, digits);
+        }
+        ctr = ctr.wrapping_add(1);
+    }
 }
 
 fn wots_pk_gen(sk_seed: &[u8; SLH_N], pk_seed: &[u8; SLH_N], base_adrs: &Adrs) -> [u8; SLH_N] {
@@ -145,8 +181,8 @@ fn wots_sign(
     sk_seed: &[u8; SLH_N],
     pk_seed: &[u8; SLH_N],
     base_adrs: &Adrs,
-) -> Vec<u8> {
-    let digits = base_w128_with_checksum(msg);
+) -> (u32, Vec<u8>) {
+    let (ctr, digits) = wots_c_grind(pk_seed, base_adrs, msg);
     let mut prf_adrs = *base_adrs;
     prf_adrs.set_type(ADRS_WOTS_PRF);
     prf_adrs.bytes[20..24].copy_from_slice(&base_adrs.bytes[20..24]);
@@ -164,16 +200,22 @@ fn wots_sign(
         let node = wots_chain(sk_i, 0, digits[i], pk_seed, &mut chain_adrs);
         sig.extend_from_slice(&node);
     }
-    sig
+    (ctr, sig)
 }
 
 fn wots_pk_from_sig(
+    ctr: u32,
     sig: &[u8],
     msg: &[u8; SLH_N],
     pk_seed: &[u8; SLH_N],
     base_adrs: &Adrs,
-) -> [u8; SLH_N] {
-    let digits = base_w128_with_checksum(msg);
+) -> Option<[u8; SLH_N]> {
+    let digest = wots_c_digest(pk_seed, base_adrs, msg, ctr);
+    let digits = base_w128_digits(&digest);
+    if wots_c_digit_sum(&digits) != SLH_WOTS_TARGET_SUM {
+        return None;
+    }
+
     let mut chain_adrs = *base_adrs;
     chain_adrs.set_type(ADRS_WOTS_HASH);
     chain_adrs.bytes[20..24].copy_from_slice(&base_adrs.bytes[20..24]);
@@ -190,7 +232,7 @@ fn wots_pk_from_sig(
     let mut pk_adrs = *base_adrs;
     pk_adrs.set_type(ADRS_WOTS_PK);
     pk_adrs.bytes[20..24].copy_from_slice(&base_adrs.bytes[20..24]);
-    tweak_hash(pk_seed, &pk_adrs, &tmp)
+    Some(tweak_hash(pk_seed, &pk_adrs, &tmp))
 }
 
 fn xmss_subtree(
@@ -252,7 +294,11 @@ fn xmss_sign(
     wots_adrs.set_tree(tree);
     wots_adrs.set_type(ADRS_WOTS_HASH);
     wots_adrs.set_keypair(leaf_idx as u32);
-    let mut sig = wots_sign(msg, sk_seed, pk_seed, &wots_adrs);
+    let (ctr, wots_s) = wots_sign(msg, sk_seed, pk_seed, &wots_adrs);
+
+    let mut sig = Vec::with_capacity(SLH_XMSS_LAYER_BYTES);
+    sig.extend_from_slice(&ctr.to_le_bytes());
+    sig.extend_from_slice(&wots_s);
 
     let leaves = 1usize << SLH_HP;
     let mut idx = leaves + leaf_idx;
@@ -271,14 +317,15 @@ fn xmss_pk_from_sig(
     layer: u32,
     tree: u128,
     leaf_idx: usize,
-) -> [u8; SLH_N] {
+) -> Option<[u8; SLH_N]> {
+    let ctr = u32::from_le_bytes([sig[0], sig[1], sig[2], sig[3]]);
     let wots_len = SLH_LEN * SLH_N;
     let mut wots_adrs = Adrs::new();
     wots_adrs.set_layer(layer);
     wots_adrs.set_tree(tree);
     wots_adrs.set_type(ADRS_WOTS_HASH);
     wots_adrs.set_keypair(leaf_idx as u32);
-    let mut node = wots_pk_from_sig(&sig[..wots_len], msg, pk_seed, &wots_adrs);
+    let mut node = wots_pk_from_sig(ctr, &sig[4..4 + wots_len], msg, pk_seed, &wots_adrs)?;
 
     let mut tree_adrs = Adrs::new();
     tree_adrs.set_layer(layer);
@@ -288,7 +335,7 @@ fn xmss_pk_from_sig(
     let mut idx = leaf_idx;
     for h in 0..SLH_HP {
         let mut sib = [0u8; SLH_N];
-        let start = wots_len + h * SLH_N;
+        let start = 4 + wots_len + h * SLH_N;
         sib.copy_from_slice(&sig[start..start + SLH_N]);
         tree_adrs.set_chain_or_height((h + 1) as u32);
         tree_adrs.set_hash_or_index((idx >> 1) as u32);
@@ -299,13 +346,13 @@ fn xmss_pk_from_sig(
         }
         idx >>= 1;
     }
-    node
+    Some(node)
 }
 
-fn fors_extract_indices(md: &[u8]) -> [usize; SLH_FORS_K] {
-    let mut indices = [0usize; SLH_FORS_K];
+fn fors_extract_indices(md: &[u8]) -> [usize; SLH_FORS_TREES] {
+    let mut indices = [0usize; SLH_FORS_TREES];
     let mut bit_pos = 0usize;
-    for i in 0..SLH_FORS_K {
+    for i in 0..SLH_FORS_TREES {
         let mut val = 0usize;
         for b in 0..SLH_FORS_A {
             let byte_idx = bit_pos / 8;
@@ -328,14 +375,14 @@ fn fors_sign(
 ) -> (Vec<u8>, [u8; SLH_N]) {
     let indices = fors_extract_indices(md);
     let stride = (1 + SLH_FORS_A) * SLH_N;
-    let mut sig = vec![0u8; SLH_FORS_K * stride];
-    let mut roots = vec![0u8; SLH_FORS_K * SLH_N];
+    let mut sig = vec![0u8; SLH_FORS_TREES * stride];
+    let mut roots = vec![0u8; SLH_FORS_TREES * SLH_N];
 
     let threads = std::thread::available_parallelism()
         .map(|n| n.get())
         .unwrap_or(1)
-        .min(SLH_FORS_K);
-    let trees_per_thread = (SLH_FORS_K + threads - 1) / threads;
+        .min(SLH_FORS_TREES);
+    let trees_per_thread = (SLH_FORS_TREES + threads - 1) / threads;
 
     std::thread::scope(|s| {
         for (chunk_idx, (sig_chunk, root_chunk)) in sig
@@ -424,7 +471,7 @@ fn fors_pk_from_sig(
 ) -> [u8; SLH_N] {
     let indices = fors_extract_indices(md);
     let stride = (1 + SLH_FORS_A) * SLH_N;
-    let mut roots = Vec::with_capacity(SLH_FORS_K * SLH_N);
+    let mut roots = Vec::with_capacity(SLH_FORS_TREES * SLH_N);
 
     let mut tree_adrs = Adrs::new();
     tree_adrs.set_layer(0);
@@ -432,7 +479,7 @@ fn fors_pk_from_sig(
     tree_adrs.set_type(ADRS_FORS_TREE);
     tree_adrs.set_keypair(leaf_kp);
 
-    for i in 0..SLH_FORS_K {
+    for i in 0..SLH_FORS_TREES {
         let block = &sig[i * stride..(i + 1) * stride];
         let target = indices[i];
         let mut idx = i * SLH_FORS_T + target;
@@ -506,9 +553,9 @@ impl Drop for SlhSecretKey {
 }
 
 pub fn keygen_from_seed(seed: [u8; 64]) -> (SlhPublicKey, SlhSecretKey) {
-    let sk_seed = bastion_hash_512_chunks(b"BASTION-SLH-SKSEED-v5", &[&seed]);
-    let sk_prf = bastion_hash_512_chunks(b"BASTION-SLH-SKPRF-v5", &[&seed]);
-    let pk_seed = bastion_hash_512_chunks(b"BASTION-SLH-PKSEED-v5", &[&seed]);
+    let sk_seed = bastion_hash_512_chunks(b"BASTION-SLH-SKSEED-v6", &[&seed]);
+    let sk_prf = bastion_hash_512_chunks(b"BASTION-SLH-SKPRF-v6", &[&seed]);
+    let pk_seed = bastion_hash_512_chunks(b"BASTION-SLH-PKSEED-v6", &[&seed]);
 
     let top_nodes = xmss_subtree(&sk_seed, &pk_seed, (SLH_D - 1) as u32, 0);
     let pk = SlhPublicKey {
@@ -523,38 +570,79 @@ pub fn keygen_from_seed(seed: [u8; 64]) -> (SlhPublicKey, SlhSecretKey) {
     (pk, sk)
 }
 
-fn hash_message(
+fn hash_message_with_ctr(
     r: &[u8; SLH_N],
     pk: &SlhPublicKey,
     msg: &[u8],
-) -> ([u8; 72], u128, usize) {
+    fors_ctr: u64,
+) -> ([u8; 70], u16, u128, usize) {
+    let ctr_bytes = fors_ctr.to_le_bytes();
     let mut digest = [0u8; 81];
     bastion_xof_chunks(
-        b"BASTION-SLH-HMSG-v5",
-        &[r, &pk.pk_seed, &pk.pk_root, msg],
+        b"BASTION-SLH-HMSG-v6",
+        &[r, &pk.pk_seed, &pk.pk_root, msg, &ctr_bytes],
         &mut digest,
     );
-    let mut md = [0u8; 72];
-    md.copy_from_slice(&digest[..72]);
+    let mut md = [0u8; 70];
+    md.copy_from_slice(&digest[..70]);
+
+    let pow_bits = u16::from_le_bytes([digest[70], digest[71]]) & SLH_FORS_POW_MASK;
 
     let mut idx_bytes = [0u8; 16];
     idx_bytes[7..16].copy_from_slice(&digest[72..81]);
-    let full_idx = u128::from_be_bytes(idx_bytes);
+    let full_idx = u128::from_be_bytes(idx_bytes) & ((1u128 << SLH_H) - 1);
     let leaf_mask = (1u128 << SLH_HP) - 1;
     let leaf_idx = (full_idx & leaf_mask) as usize;
     let tree_idx = full_idx >> SLH_HP;
-    (md, tree_idx, leaf_idx)
+    (md, pow_bits, tree_idx, leaf_idx)
+}
+
+fn grind_fors_c(
+    r: &[u8; SLH_N],
+    pk: &SlhPublicKey,
+    msg: &[u8],
+) -> (u64, [u8; 70], u128, usize) {
+    let threads = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(1)
+        .min(16);
+    let batch_per_thread = 4096u64;
+    let mut base = 0u64;
+    loop {
+        let mut found: Vec<Option<u64>> = vec![None; threads];
+        std::thread::scope(|s| {
+            for (tid, slot) in found.iter_mut().enumerate() {
+                let start = base + (tid as u64) * batch_per_thread;
+                let end = start + batch_per_thread;
+                s.spawn(move || {
+                    for ctr in start..end {
+                        let (_, pow_bits, _, _) = hash_message_with_ctr(r, pk, msg, ctr);
+                        if pow_bits == 0 {
+                            *slot = Some(ctr);
+                            break;
+                        }
+                    }
+                });
+            }
+        });
+        if let Some(best_ctr) = found.into_iter().flatten().min() {
+            let (md, _, tree_idx, leaf_idx) = hash_message_with_ctr(r, pk, msg, best_ctr);
+            return (best_ctr, md, tree_idx, leaf_idx);
+        }
+        base += (threads as u64) * batch_per_thread;
+    }
 }
 
 pub fn sign_hedged(sk: &SlhSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<u8> {
-    let r = bastion_hash_512_chunks(b"BASTION-SLH-R-v5", &[&sk.sk_prf, opt_rand, msg]);
-    let (md, mut tree_idx, mut leaf_idx) = hash_message(&r, &sk.pk, msg);
+    let r = bastion_hash_512_chunks(b"BASTION-SLH-R-v6", &[&sk.sk_prf, opt_rand, msg]);
+    let (fors_ctr, md, mut tree_idx, mut leaf_idx) = grind_fors_c(&r, &sk.pk, msg);
 
     let (fors_sig, mut current_root) =
         fors_sign(&md, &sk.sk_seed, &sk.pk.pk_seed, tree_idx, leaf_idx as u32);
 
     let mut sig = Vec::with_capacity(SLH_SIG_BYTES);
     sig.extend_from_slice(&r);
+    sig.extend_from_slice(&fors_ctr.to_le_bytes());
     sig.extend_from_slice(&fors_sig);
 
     let leaf_mask = (1u128 << SLH_HP) - 1;
@@ -581,27 +669,42 @@ pub fn verify(pk: &SlhPublicKey, msg: &[u8], sig: &[u8]) -> bool {
     }
     let mut r = [0u8; SLH_N];
     r.copy_from_slice(&sig[..SLH_N]);
-    let (md, mut tree_idx, mut leaf_idx) = hash_message(&r, pk, msg);
+    let fors_ctr = u64::from_le_bytes([
+        sig[SLH_N],
+        sig[SLH_N + 1],
+        sig[SLH_N + 2],
+        sig[SLH_N + 3],
+        sig[SLH_N + 4],
+        sig[SLH_N + 5],
+        sig[SLH_N + 6],
+        sig[SLH_N + 7],
+    ]);
+    let (md, pow_bits, mut tree_idx, mut leaf_idx) = hash_message_with_ctr(&r, pk, msg, fors_ctr);
+    if pow_bits != 0 {
+        return false;
+    }
 
-    let fors_len = SLH_FORS_K * (1 + SLH_FORS_A) * SLH_N;
-    let fors_sig = &sig[SLH_N..SLH_N + fors_len];
+    let fors_len = SLH_FORS_TREES * (1 + SLH_FORS_A) * SLH_N;
+    let fors_sig = &sig[SLH_N + 8..SLH_N + 8 + fors_len];
     let mut current_root = fors_pk_from_sig(fors_sig, &md, &pk.pk_seed, tree_idx, leaf_idx as u32);
 
-    let xmss_stride = (SLH_LEN + SLH_HP) * SLH_N;
-    let mut offset = SLH_N + fors_len;
+    let mut offset = SLH_N + 8 + fors_len;
     let leaf_mask = (1u128 << SLH_HP) - 1;
 
     for layer in 0..SLH_D {
-        let layer_sig = &sig[offset..offset + xmss_stride];
-        current_root = xmss_pk_from_sig(
+        let layer_sig = &sig[offset..offset + SLH_XMSS_LAYER_BYTES];
+        match xmss_pk_from_sig(
             layer_sig,
             &current_root,
             &pk.pk_seed,
             layer as u32,
             tree_idx,
             leaf_idx,
-        );
-        offset += xmss_stride;
+        ) {
+            Some(root) => current_root = root,
+            None => return false,
+        }
+        offset += SLH_XMSS_LAYER_BYTES;
         leaf_idx = (tree_idx & leaf_mask) as usize;
         tree_idx >>= SLH_HP;
     }

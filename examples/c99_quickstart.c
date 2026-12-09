@@ -20,7 +20,7 @@ int main(void) {
     unsigned char mac_tag[64];
     const unsigned char salt[] = "c99-quickstart-salt";
     const unsigned char info[] = "c99-quickstart-mac-key";
-    const unsigned char msg[] = "Authenticated via BastionPQ-512 C99 ABI";
+    const unsigned char msg[] = "Authenticated via BastionPQ-512 v6 C99 ABI";
 
     if (bastion_kdf_extract(prk, salt, sizeof(salt) - 1, ss_enc, 64) != 0) return 5;
     if (bastion_kdf_expand(derived_key, 64, prk, info, sizeof(info) - 1) != 0) return 6;
@@ -47,9 +47,19 @@ int main(void) {
     zkp_sig[200] ^= 0x01;
     if (bastion_zkpsd512_verify(zkp_sig, zkp_siglen, msg, sizeof(msg) - 1, zkp_pk) == 0) return 14;
 
+    unsigned char *zkp_q256_sig = (unsigned char *)malloc(BASTION_ZKPSD512_Q256_SIGBYTES);
+    unsigned long long zkp_q256_siglen = 0;
+    if (bastion_zkpsd512_q256_sign_derand(zkp_q256_sig, &zkp_q256_siglen, msg, sizeof(msg) - 1, zkp_sk, zkp_rand) != 0) return 15;
+    if (zkp_q256_siglen != BASTION_ZKPSD512_Q256_SIGBYTES) return 16;
+    if (bastion_zkpsd512_q256_verify(zkp_q256_sig, zkp_q256_siglen, msg, sizeof(msg) - 1, zkp_pk) != 0) return 17;
+
+    zkp_q256_sig[200] ^= 0x01;
+    if (bastion_zkpsd512_q256_verify(zkp_q256_sig, zkp_q256_siglen, msg, sizeof(msg) - 1, zkp_pk) == 0) return 18;
+
     free(pk);
     free(ct);
     free(zkp_sig);
-    printf("C99 Quickstart Example PASSED (KEM + HKDF-512 + MAC-512 + 39.5 KB VOLEitH ZKP Sig + tamper rejection)\n");
+    free(zkp_q256_sig);
+    printf("C99 Quickstart Example PASSED (KEM + HKDF-512 + MAC-512 + 34.5 KB ZKP + 74.8 KB Q256 ZKP + tamper rejection)\n");
     return 0;
 }

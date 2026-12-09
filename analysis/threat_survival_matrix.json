@@ -1,7 +1,7 @@
 {
-  "suite_version": "5.2.0",
+  "suite_version": "6.0.0",
   "caveat": "BastionPQ-512 is an experimental research prototype awaiting independent peer review. The 10,000-year Solar Dyson Sphere Margolus-Levitin bound (2^238.72 quantum ops) applies strictly to unstructured/generic search; structural cryptanalysis remains the primary real-world risk.",
-  "total_algorithms_evaluated": 13,
+  "total_algorithms_evaluated": 14,
   "design_criteria": [
     "survives_shor",
     "survives_structured_ring_break",
@@ -11,9 +11,10 @@
     "lean4_formal_reductions"
   ],
   "algorithms_meeting_all_6_criteria": [
-    "BastionCode-512 v5 (ZeroLattice KEM)",
-    "BastionKEM-512 v5 (Hybrid Defense-in-Depth)",
-    "BastionSig-512 v5 (ZeroLattice Dual Sig)"
+    "BastionCode-512 v6 (ZeroLattice KEM)",
+    "BastionKEM-512 v6 (Hybrid Defense-in-Depth)",
+    "BastionZKP-SD-512-Q256 v6 (Full 257.5b QROM Standalone)",
+    "BastionSig-512 v6 (ZeroLattice Dual Sig)"
   ],
   "matrix": [
     {
@@ -197,7 +198,7 @@
       "meets_all_6_design_criteria": false
     },
     {
-      "name": "BastionCode-512 v5 (ZeroLattice KEM)",
+      "name": "BastionCode-512 v6 (ZeroLattice KEM)",
       "kind": "KEM",
       "maturity": "Experimental Research Prototype",
       "lattice_classification": "100% Lattice-Free (QC-SD Code)",
@@ -217,16 +218,16 @@
       "meets_all_6_design_criteria": true
     },
     {
-      "name": "BastionKEM-512 v5 (Hybrid Defense-in-Depth)",
+      "name": "BastionKEM-512 v6 (Hybrid Defense-in-Depth)",
       "kind": "KEM",
       "maturity": "Experimental Research Prototype",
-      "lattice_classification": "Lattice-Hedged Hybrid (QC-SD + Unstructured 14b/15b Plain-LWE)",
+      "lattice_classification": "Lattice-Hedged Hybrid (QC-SD + Unstructured 14b/14b Plain-LWE-1920)",
       "conservative_classical_bits": 517.8,
       "conservative_quantum_bits": 258.9,
-      "pk_bytes": 84101,
+      "pk_bytes": 76421,
       "sk_bytes": 64,
-      "output_bytes": 73930,
-      "total_wire_bytes": 158031,
+      "output_bytes": 72138,
+      "total_wire_bytes": 148559,
       "survives_shor": true,
       "survives_structured_ring_break": true,
       "survives_total_lattice_break": true,
@@ -237,18 +238,18 @@
       "meets_all_6_design_criteria": true
     },
     {
-      "name": "BastionZKP-SD-512 v5 (VOLEitH+QuickSilver Standalone)",
+      "name": "BastionZKP-SD-512 v6 (Cat5+ Standalone)",
       "kind": "Sig",
       "maturity": "Experimental Research Prototype",
-      "lattice_classification": "100% Lattice-Free (VOLEitH 5-Block F256 SD)",
+      "lattice_classification": "100% Lattice-Free (VOLEitH 5-Block F256 SD, 19x13+17b)",
       "conservative_classical_bits": 263.0,
       "conservative_quantum_bits": 131.5,
       "key_recovery_conservative_classical_bits": 529.0,
       "key_recovery_conservative_quantum_bits": 264.5,
       "pk_bytes": 637,
       "sk_bytes": 64,
-      "output_bytes": 39506,
-      "total_wire_bytes": 40143,
+      "output_bytes": 35369,
+      "total_wire_bytes": 36006,
       "survives_shor": true,
       "survives_structured_ring_break": true,
       "survives_total_lattice_break": true,
@@ -259,17 +260,39 @@
       "meets_all_6_design_criteria": false
     },
     {
-      "name": "BastionSig-512 v5 (ZeroLattice Dual Sig)",
+      "name": "BastionZKP-SD-512-Q256 v6 (Full 257.5b QROM Standalone)",
       "kind": "Sig",
       "maturity": "Experimental Research Prototype",
-      "lattice_classification": "100% Lattice-Free (WOTS-128 SLH + VOLEitH SD)",
+      "lattice_classification": "100% Lattice-Free (VOLEitH GF(2^520), 42x12+12b)",
+      "conservative_classical_bits": 515.0,
+      "conservative_quantum_bits": 257.5,
+      "key_recovery_conservative_classical_bits": 529.0,
+      "key_recovery_conservative_quantum_bits": 264.5,
+      "pk_bytes": 637,
+      "sk_bytes": 64,
+      "output_bytes": 76598,
+      "total_wire_bytes": 77235,
+      "survives_shor": true,
+      "survives_structured_ring_break": true,
+      "survives_total_lattice_break": true,
+      "survives_single_hash_break": true,
+      "clears_10ky_solar_dyson_ml_bound": true,
+      "lean4_formal_reductions": true,
+      "assumption_resilience_score": "6/6",
+      "meets_all_6_design_criteria": true
+    },
+    {
+      "name": "BastionSig-512 v6 (ZeroLattice Dual Sig)",
+      "kind": "Sig",
+      "maturity": "Experimental Research Prototype",
+      "lattice_classification": "100% Lattice-Free (WOTS+C/FORS+C SLH + VOLEitH SD)",
       "conservative_classical_bits": 512.0,
       "conservative_quantum_bits": 256.0,
       "pk_bytes": 64,
       "full_pk_bytes": 765,
       "sk_bytes": 64,
-      "output_bytes": 140954,
-      "total_wire_bytes": 141719,
+      "output_bytes": 125217,
+      "total_wire_bytes": 125982,
       "survives_shor": true,
       "survives_structured_ring_break": true,
       "survives_total_lattice_break": true,

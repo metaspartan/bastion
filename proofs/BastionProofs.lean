@@ -6,3 +6,4 @@ import BastionProofs.LatticeAlgebra
 import BastionProofs.CodeBased
 import BastionProofs.QuantumBounds
 import BastionProofs.FullStack
+import BastionProofs.ExecutableSpec
