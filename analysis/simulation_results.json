@@ -1,0 +1,202 @@
+{
+  "simulation_1_10000_year_quantum_survival": [
+    {
+      "horizon_years": 100,
+      "planetary_1e20W_margolus_levitin_log2_ops": 210.21,
+      "full_sun_dyson_landauer_log2_ops": 194.88,
+      "rsa1024_broken": true,
+      "nist_level5_grover_margin_bits": -82.21,
+      "bastion512_planetary_safety_margin_bits": 45.79,
+      "bastion512_solar_landauer_safety_margin_bits": 61.12,
+      "bastion512_survives": true
+    },
+    {
+      "horizon_years": 500,
+      "planetary_1e20W_margolus_levitin_log2_ops": 212.53,
+      "full_sun_dyson_landauer_log2_ops": 197.21,
+      "rsa1024_broken": true,
+      "nist_level5_grover_margin_bits": -84.53,
+      "bastion512_planetary_safety_margin_bits": 43.47,
+      "bastion512_solar_landauer_safety_margin_bits": 58.79,
+      "bastion512_survives": true
+    },
+    {
+      "horizon_years": 1000,
+      "planetary_1e20W_margolus_levitin_log2_ops": 213.53,
+      "full_sun_dyson_landauer_log2_ops": 198.21,
+      "rsa1024_broken": true,
+      "nist_level5_grover_margin_bits": -85.53,
+      "bastion512_planetary_safety_margin_bits": 42.47,
+      "bastion512_solar_landauer_safety_margin_bits": 57.79,
+      "bastion512_survives": true
+    },
+    {
+      "horizon_years": 5000,
+      "planetary_1e20W_margolus_levitin_log2_ops": 215.86,
+      "full_sun_dyson_landauer_log2_ops": 200.53,
+      "rsa1024_broken": true,
+      "nist_level5_grover_margin_bits": -87.86,
+      "bastion512_planetary_safety_margin_bits": 40.14,
+      "bastion512_solar_landauer_safety_margin_bits": 55.47,
+      "bastion512_survives": true
+    },
+    {
+      "horizon_years": 10000,
+      "planetary_1e20W_margolus_levitin_log2_ops": 216.86,
+      "full_sun_dyson_landauer_log2_ops": 201.53,
+      "rsa1024_broken": true,
+      "nist_level5_grover_margin_bits": -88.86,
+      "bastion512_planetary_safety_margin_bits": 39.14,
+      "bastion512_solar_landauer_safety_margin_bits": 54.47,
+      "bastion512_survives": true
+    }
+  ],
+  "simulation_2_empirical_lll_lattice_scaling": {
+    "toy_lll_benchmarks": [
+      {
+        "toy_dimension": 8,
+        "lll_swaps": 72,
+        "elapsed_ms": 10.1,
+        "shortest_vector_norm": 29.14,
+        "empirical_root_hermite_delta": 0.99
+      },
+      {
+        "toy_dimension": 12,
+        "lll_swaps": 213,
+        "elapsed_ms": 80.78,
+        "shortest_vector_norm": 32.56,
+        "empirical_root_hermite_delta": 1.0026
+      },
+      {
+        "toy_dimension": 16,
+        "lll_swaps": 368,
+        "elapsed_ms": 305.64,
+        "shortest_vector_norm": 37.19,
+        "empirical_root_hermite_delta": 1.0103
+      },
+      {
+        "toy_dimension": 20,
+        "lll_swaps": 637,
+        "elapsed_ms": 1093.3,
+        "shortest_vector_norm": 42.94,
+        "empirical_root_hermite_delta": 1.0155
+      }
+    ],
+    "bastion_plain_lwe_dimension": 2048,
+    "required_bkz_blocksize_beta": 1638,
+    "extrapolated_classical_log2_ops": 478.3,
+    "extrapolated_quantum_log2_ops": 434.07,
+    "immune_to_structured_ring_attacks": true
+  },
+  "simulation_3_empirical_prange_isd_scaling": {
+    "empirical_prange_isd_validation": [
+      {
+        "n": 16,
+        "m": 8,
+        "w": 2,
+        "trials": 15,
+        "empirical_mean_iters": 11.2,
+        "theoretical_prange_iters": 4.29,
+        "ratio_emp_to_theory": 2.61
+      },
+      {
+        "n": 20,
+        "m": 10,
+        "w": 3,
+        "trials": 15,
+        "empirical_mean_iters": 23.87,
+        "theoretical_prange_iters": 9.5,
+        "ratio_emp_to_theory": 2.51
+      },
+      {
+        "n": 24,
+        "m": 12,
+        "w": 3,
+        "trials": 15,
+        "empirical_mean_iters": 35.73,
+        "theoretical_prange_iters": 9.2,
+        "ratio_emp_to_theory": 3.88
+      },
+      {
+        "n": 28,
+        "m": 14,
+        "w": 4,
+        "trials": 15,
+        "empirical_mean_iters": 26.93,
+        "theoretical_prange_iters": 20.45,
+        "ratio_emp_to_theory": 1.32
+      }
+    ],
+    "bastion_code_512_classical_log2_iters": 526.51,
+    "bastion_code_512_quantum_log2_iters": 263.25,
+    "bastion_zkp_sd_512_classical_log2_iters": 543.08,
+    "bastion_zkp_sd_512_quantum_log2_iters": 271.54
+  },
+  "simulation_4_empirical_zkp_cheating_prover": {
+    "cheating_prover_simulations": [
+      {
+        "rounds": 1,
+        "trials": 100000,
+        "cheating_successes": 50361,
+        "empirical_prob": 0.50361,
+        "theoretical_bound": 0.501961
+      },
+      {
+        "rounds": 2,
+        "trials": 100000,
+        "cheating_successes": 25035,
+        "empirical_prob": 0.25035,
+        "theoretical_bound": 0.251965
+      },
+      {
+        "rounds": 4,
+        "trials": 100000,
+        "cheating_successes": 6316,
+        "empirical_prob": 0.06316,
+        "theoretical_bound": 0.063486
+      },
+      {
+        "rounds": 8,
+        "trials": 100000,
+        "cheating_successes": 402,
+        "empirical_prob": 0.00402,
+        "theoretical_bound": 0.00403
+      },
+      {
+        "rounds": 12,
+        "trials": 100000,
+        "cheating_successes": 23,
+        "empirical_prob": 0.00023,
+        "theoretical_bound": 0.000256
+      }
+    ],
+    "full_bastion_zkp_rounds": 272,
+    "proven_soundness_error_log2": -270.46
+  },
+  "simulation_5_monte_carlo_dfr_stress_test": {
+    "plain_lwe_2048_monte_carlo": {
+      "samples": 5000,
+      "max_observed_abs_noise": 934,
+      "lean4_proven_safe_threshold": 8191,
+      "safety_headroom_ratio": 8.77,
+      "observed_failures": 0,
+      "theoretical_dfr_log2": -664.69
+    },
+    "code_512_rm_monte_carlo": {
+      "rm_block_trials": 20000,
+      "simulated_bit_error_rate": 0.38674,
+      "observed_rm_block_failures": 0,
+      "rs_error_correction_capacity_bytes": 32,
+      "theoretical_rs_dfr_log2": -597.38
+    }
+  },
+  "simulation_6_live_rust_binary_entropy": {
+    "samples": 256,
+    "total_bits_analyzed": 131072,
+    "ones_fraction": 0.50119,
+    "monobit_z_score": 0.862,
+    "unique_512bit_digests": 256,
+    "collisions_observed": 0,
+    "passed_statistical_randomness": true
+  }
+}

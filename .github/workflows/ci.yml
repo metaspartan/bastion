@@ -1,0 +1,52 @@
+name: BastionPQ CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  rust-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Run exhaustive cryptographic test suite
+        run: cargo test --workspace --tests --bins --lib
+      - name: Build release CLI and run self-test
+        run: |
+          cargo build --release --workspace
+          ./target/release/bastion self-test
+
+  cryptanalysis-verifier:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify mathematical security bounds and DFRs
+        run: python3 analysis/security_estimator.py
+      - name: Verify Known Answer Test determinism
+        run: python3 analysis/verify_kats.py
+      - name: Run 6 empirical cryptanalytic and 10000-year survival simulations
+        run: python3 analysis/attack_simulations.py
+
+  lean4-formal-proofs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install elan and Lean 4
+        run: |
+          curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> $GITHUB_PATH
+      - name: Build and verify all Lean 4 proofs
+        working-directory: proofs
+        run: lake build
+      - name: Assert zero sorry and zero custom axioms
+        working-directory: proofs
+        run: |
+          if grep -rnE '\b(sorry|axiom)\b' BastionProofs BastionProofs.lean; then
+            exit 1
+          fi

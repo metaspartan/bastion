@@ -1,0 +1,6 @@
+name = "BastionProofs"
+version = "1.0.0"
+defaultTargets = ["BastionProofs"]
+
+[[lean_lib]]
+name = "BastionProofs"
