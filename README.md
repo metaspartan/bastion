@@ -27,9 +27,9 @@ Copyright (c) 2026 **Carsen Klock** — Licensed under the [MIT License](LICENSE
     1. **`BastionSLH-512`**: 512-bit dual-hash stateless hypertree signature (`SHA3-512` + `BLAKE3-512`, $h=80$, FORS $k=48, a=12$, forgery $< 2^{-548}$ at $2^{64}$ signatures).
     2. **`BastionZKP-SD-512`**: Novel 5-Pass CVE Zero-Knowledge Proof of Knowledge over **unstructured random linear codes in $\mathbb{F}_{2^8}$** ($n=1088, m=544, w=384 < d_{\text{GV}}=415$, **543.1-bit classical / 271.5-bit quantum ISD**, 272 rounds $\to 2^{-270.5}$ soundness).
   - **`BastionKEM-512`** eliminates all cyclotomic rings and combines:
-    1. **`BastionCode-512`** (100% non-lattice): Quasi-cyclic syndrome decoding KEM over $\mathbb{F}_2[X]/(X^{196613}-1)$ with concatenated $\text{RS}(128,64) + \text{RM}(1,7)\times 12$ (**526.5-bit classical / 263.3-bit quantum ISD**, $\text{DFR} \le 2^{-597.4}$).
-    2. **`BastionPlainLWE-2048`** (zero algebraic ring structure): Pure dense unstructured matrix Plain-LWE ($n=2048, q=65536, \sigma=2.0$, **478.3-bit classical / 434.1-bit quantum Core-SVP**, $\text{DFR} \le 2^{-664.7}$).
-    - Even if **all lattice problems (including unstructured LWE)** are ever broken, `BastionCode-512` holds at 526-bit classical / 263-bit quantum — and can also be used standalone in strict 0%-lattice mode.
+    1. **`BastionCode-512`** (100% non-lattice): Quasi-cyclic syndrome decoding KEM over $\mathbb{F}_2[X]/(X^{180259}-1)$ with concatenated $\text{RS}(128,64) + \text{RM}(1,7)\times 11$ (**526.6-bit classical / 263.3-bit quantum ISD**, $\text{DFR} \le 2^{-304.4}$, CT = `45,130 B`).
+    2. **`BastionPlainLWE-2048`** (zero algebraic ring structure): Pure dense unstructured matrix Plain-LWE ($n=2048, q=65536, \bar{m}=8, \bar{n}=16$, 4 bits/entry with 8-bit compressed `c_mat`, **434.5-bit classical / 394.3-bit quantum Core-SVP**, $\text{DFR} \le 2^{-270.7}$, CT = `32,896 B`).
+    - Even if **all lattice problems (including unstructured LWE)** are ever broken, `BastionCode-512` holds at 526.6-bit classical / 263.3-bit quantum — and can also be used standalone in strict 0%-lattice mode.
 - **64-Byte Compact Keys (Information-Theoretic Minimum for 512-Bit Security):**
   - `CompactSigPublicKey`: **64 bytes** (via Lean-4-proven 512-bit Dual-Hash Committed Public Key — **40× smaller than ML-DSA-87**, **28× smaller than Falcon-1024**).
   - `CompactSigSecretKey`: **64 bytes** (**76× smaller than ML-DSA-87**, **2× smaller than SLH-DSA-256**).
@@ -51,8 +51,8 @@ Copyright (c) 2026 **Carsen Klock** — Licensed under the [MIT License](LICENSE
 | **HQC-256** | NIST Round 4 (Code-Based) | None (Non-Lattice) | 262.4 bits | 131.2 bits (Grover ISD) | 7,245 B | 32 B / 7,333 B | 14,421 B | 32 B (128b Q) | No |
 | **FrodoKEM-1344** | ISO / BSI (Plain-LWE) | Unstructured Lattice Only | 272.4 bits | 247.2 bits (Core-SVP) | 21,520 B | 43,088 B | 21,632 B | 32 B (128b Q) | No |
 | **Classic McEliece 6960119** | Code-Based (Goppa) | None (Non-Lattice) | ~260 bits | ~130–246 bits | 1,047,319 B | 13,948 B | 194 B | 32 B (128b Q) | No |
-| **`BastionCode-512`** *(Standalone 0%-Lattice)* | **BastionPQ-512** (QC-SD + RS/RM) | **None (0% Lattice)** | **526.5 bits** | **263.3 bits (Grover ISD)** | 24,641 B | **64 B** | 49,218 B | **64 B (256b Q)** | **Yes** |
-| **`BastionKEM-512`** *(Hybrid Dual-Pillar)* | **BastionPQ-512** (Code + Plain-LWE) | **Zero Ring / Zero Lattice Dep.** | **>478–526 bits** | **263.3–434.1 bits** | 90,241 B | **64 B** | 115,266 B | **64 B (256b Q)** | **Yes** |
+| **`BastionCode-512`** *(Standalone 0%-Lattice)* | **BastionPQ-512** (QC-SD + RS/RM) | **None (0% Lattice)** | **526.6 bits** | **263.3 bits (Grover ISD)** | 22,597 B | **64 B** | 45,130 B | **64 B (256b Q)** | **Yes** |
+| **`BastionKEM-512`** *(Hybrid Dual-Pillar)* | **BastionPQ-512** (Code + Plain-LWE) | **Zero Ring / Zero Lattice Dep.** | **434–526 bits** | **263.3–394.3 bits** | 88,197 B | **64 B** | 78,026 B | **64 B (256b Q)** | **Yes** |
 
 ### Digital Signature Schemes
 
@@ -64,9 +64,9 @@ Copyright (c) 2026 **Carsen Klock** — Licensed under the [MIT License](LICENSE
 | **SLH-DSA-256f** | NIST FIPS 205 (Hash-Based) | None (Non-Lattice) | 256 bits | 128.0 bits (Grover) | 64 B | 128 B | 49,856 B | Yes | No |
 | **SLH-DSA-256s** | NIST FIPS 205 (Hash-Based) | None (Non-Lattice) | 256 bits | 128.0 bits (Grover) | 64 B | 128 B | 29,792 B | Yes | No |
 | **FAEST-256s** | NIST Add. Sig R3 (MPCitH AES) | None (Symmetric) | 256 bits | 128.0 bits (Grover) | 64 B | 32 B | ~11,240 B | Yes | No |
-| **`BastionZKP-SD-512`** *(Standalone)* | **BastionPQ-512** (5-Pass $\mathbb{F}_{2^8}$ SD ZKP) | **None (0% Lattice, 0% Ring)** | **543.1 bits** | **271.5 bits (ISD) / 270.5b ZKP** | 608 B | **64 B** | ~481 KB | Yes | **Yes** |
+| **`BastionZKP-SD-512`** *(Standalone)* | **BastionPQ-512** (5-Pass $\mathbb{F}_{2^8}$ SD ZKP) | **None (0% Lattice, 0% Ring)** | **543.1 bits** | **271.5 bits (ISD) / 270.5b ZKP** | 608 B | **64 B** | ~398 KB | Yes | **Yes** |
 | **`BastionSLH-512`** *(Standalone)* | **BastionPQ-512** (Dual-Hash Hypertree) | **None (0% Lattice, 0% Algebraic)** | **512–548 bits** | **256.0–274.1 bits** | 128 B | **64 B** | 214,080 B | Yes | **Yes** |
-| **`BastionSig-512`** *(Hybrid Dual Non-Lattice)* | **BastionPQ-512** (SLH-512 + ZKP-SD-512) | **None (0% Lattice, 2 Indep. Families)** | **>512 bits** | **>256 bits** | **64 B** / 736 B | **64 B** | ~680 KB | Yes | **Yes** |
+| **`BastionSig-512`** *(Hybrid Dual Non-Lattice)* | **BastionPQ-512** (SLH-512 + ZKP-SD-512) | **None (0% Lattice, 2 Indep. Families)** | **>512 bits** | **>256 bits** | **64 B** / 736 B | **64 B** | ~612 KB | Yes | **Yes** |
 
 ### Symmetric / Authenticated Encryption
 
@@ -167,6 +167,14 @@ fn example() -> Result<(), &'static str> {
 ```
 
 ---
+
+## Standards & Benchmark Submission Packages
+
+BastionPQ-512 ships with ready-to-submit packages and a verified C99 ABI (`crates/bastion-capi`) implementing the official NIST PQC / SUPERCOP / PQClean / Open Quantum Safe interfaces:
+
+- **NIST PQC Submission Package:** [`submissions/nist/SUBMISSION_PACKAGE.md`](submissions/nist/SUBMISSION_PACKAGE.md) (Cover Sheet, royalty-free MIT IP declaration by Carsen Klock, [`api.h`](submissions/nist/include/api.h), compiled & executed [`PQCgenKAT_kem.c`](submissions/nist/kat/PQCgenKAT_kem.c) + [`PQCgenKAT_sign.c`](submissions/nist/kat/PQCgenKAT_sign.c), official `.req`/`.rsp` KAT files, and C99 end-to-end protocol proof [`e2e_protocol_verify.c`](submissions/nist/e2e_protocol_verify.c)).
+- **Open Quantum Safe (`liboqs`) / PQClean Manifest:** [`submissions/oqs/META.yml`](submissions/oqs/META.yml).
+- **SUPERCOP / eBACS Benchmark Layout:** [`submissions/supercop/`](submissions/supercop/README.md) (`crypto_kem/bastionkem512/api.h` and `crypto_sign/bastionsig512/api.h`).
 
 ## Documentation Index
 

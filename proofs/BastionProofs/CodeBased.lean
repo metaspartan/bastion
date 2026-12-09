@@ -83,7 +83,7 @@ theorem bounded_distance_decoding_unique
     have hmin := hminDist c' c hc' hc heq
     omega
 
-theorem bastion_rm_min_distance : 2 * 383 + 1 ≤ 768 := by decide
+theorem bastion_rm_min_distance : 2 * 351 + 1 ≤ 704 := by decide
 theorem bastion_rs_min_distance : 2 * 32 + 1 ≤ 65 := by decide
 
 end BastionProofs.CodeBased

@@ -56,36 +56,36 @@
       {
         "toy_dimension": 8,
         "lll_swaps": 72,
-        "elapsed_ms": 10.1,
+        "elapsed_ms": 32.82,
         "shortest_vector_norm": 29.14,
         "empirical_root_hermite_delta": 0.99
       },
       {
         "toy_dimension": 12,
         "lll_swaps": 213,
-        "elapsed_ms": 80.78,
+        "elapsed_ms": 190.48,
         "shortest_vector_norm": 32.56,
         "empirical_root_hermite_delta": 1.0026
       },
       {
         "toy_dimension": 16,
         "lll_swaps": 368,
-        "elapsed_ms": 305.64,
+        "elapsed_ms": 889.81,
         "shortest_vector_norm": 37.19,
         "empirical_root_hermite_delta": 1.0103
       },
       {
         "toy_dimension": 20,
         "lll_swaps": 637,
-        "elapsed_ms": 1093.3,
+        "elapsed_ms": 3285.25,
         "shortest_vector_norm": 42.94,
         "empirical_root_hermite_delta": 1.0155
       }
     ],
     "bastion_plain_lwe_dimension": 2048,
-    "required_bkz_blocksize_beta": 1638,
-    "extrapolated_classical_log2_ops": 478.3,
-    "extrapolated_quantum_log2_ops": 434.07,
+    "required_bkz_blocksize_beta": 1488,
+    "extrapolated_classical_log2_ops": 434.5,
+    "extrapolated_quantum_log2_ops": 394.32,
     "immune_to_structured_ring_attacks": true
   },
   "simulation_3_empirical_prange_isd_scaling": {
@@ -176,18 +176,18 @@
   "simulation_5_monte_carlo_dfr_stress_test": {
     "plain_lwe_2048_monte_carlo": {
       "samples": 5000,
-      "max_observed_abs_noise": 934,
-      "lean4_proven_safe_threshold": 8191,
-      "safety_headroom_ratio": 8.77,
+      "max_observed_abs_noise": 407,
+      "lean4_proven_safe_threshold": 2047,
+      "safety_headroom_ratio": 5.03,
       "observed_failures": 0,
-      "theoretical_dfr_log2": -664.69
+      "theoretical_dfr_log2": -270.7
     },
     "code_512_rm_monte_carlo": {
       "rm_block_trials": 20000,
-      "simulated_bit_error_rate": 0.38674,
+      "simulated_bit_error_rate": 0.401,
       "observed_rm_block_failures": 0,
       "rs_error_correction_capacity_bytes": 32,
-      "theoretical_rs_dfr_log2": -597.38
+      "theoretical_rs_dfr_log2": -304.4
     }
   },
   "simulation_6_live_rust_binary_entropy": {

@@ -31,10 +31,10 @@ NIST's 2024 standards **FIPS 203 (ML-KEM)** and **FIPS 204 (ML-DSA)**, alongside
 All bounds below are reproducibly computed and asserted by [`analysis/security_estimator.py`](analysis/security_estimator.py):
 
 ### 3.1 Code-Based Pillars (`BastionCode-512` & `BastionZKP-SD-512`)
-- **`BastionCode-512` ($p = 196{,}613, \omega = 263, \omega_r = \omega_e = 277$):**
-  - Verified that $196{,}613$ is prime and $2$ is a primitive root modulo $196{,}613$, guaranteeing $X^p - 1 = (X-1)\Phi_p(X)$ has **no small irreducible algebraic factors** (defeating algebraic folding attacks).
-  - Prange & Stern-Dumer ISD: **526.51 bits classical**, **263.25 bits Grover quantum** (vs. HQC-256's 262.43 classical / 131.21 quantum).
-  - Exact KL-Chernoff DFR bound on $\text{RS}(128, 64) \circ \text{RM}(1, 7)^{12}$: **$\text{DFR} \le 2^{-597.38}$**.
+- **`BastionCode-512` ($p = 180{,}259, \omega = 263, \omega_r = \omega_e = 277$):**
+  - Verified that $180{,}259$ is prime and $2$ is a primitive root modulo $180{,}259$, guaranteeing $X^p - 1 = (X-1)\Phi_p(X)$ has **no small irreducible algebraic factors** (defeating algebraic folding attacks).
+  - Prange & Stern-Dumer ISD: **526.55 bits classical**, **263.28 bits Grover quantum** (vs. HQC-256's 262.43 classical / 131.21 quantum).
+  - Exact KL-Chernoff DFR bound on $\text{RS}(128, 64) \circ \text{RM}(1, 7)^{11}$: **$\text{DFR} \le 2^{-304.41}$**.
 - **`BastionZKP-SD-512` ($\mathbb{F}_{2^8}$, $n = 1088, m = 544, w = 384, R = 272$):**
   - Completely unstructured uniformly random systematic parity-check matrix $H = [I_{544} \mid \tilde{H}]$ — zero quasi-cyclic or Goppa structure.
   - Gilbert-Varshamov distance $d_{\text{GV}} = 415 > w = 384$, guaranteeing a **unique** syndrome preimage.
@@ -42,11 +42,11 @@ All bounds below are reproducibly computed and asserted by [`analysis/security_e
   - 5-Pass CVE protocol soundness error: $(256/510)^{272} = 2^{-270.46}$ (machine-verified in Lean 4).
 
 ### 3.2 Unstructured Plain-LWE Pillar (`BastionPlainLWE-2048`)
-- $n = 2048, q = 65536, \eta = 8$ ($\sigma = 2.0$), zero polynomial rings.
-- Primal uSVP BKZ attack requires blocksize **$\beta = 1638$**:
-  - Classical Core-SVP ($0.292\beta$): **478.30 bits** (vs. ML-KEM-1024's 256.38 bits).
-  - Quantum Core-SVP ($0.265\beta$): **434.07 bits** (conservative $0.257\beta$: **420.97 bits**).
-- Exact MGF Chernoff DFR bound for 2-bit-per-entry decoding ($|e| \le 8191$): **$\text{DFR} \le 2^{-664.69}$**.
+- $n = 2048, q = 65536, \bar{m} = 8, \bar{n} = 16$ (4 bits/entry with 8-bit `c_mat` compression), $\eta = 3$ ($\sigma = \sqrt{1.5}$), zero polynomial rings.
+- Primal uSVP BKZ attack requires blocksize **$\beta = 1488$**:
+  - Classical Core-SVP ($0.292\beta$): **434.50 bits** (vs. ML-KEM-1024's 256.38 bits).
+  - Quantum Core-SVP ($0.265\beta$): **394.32 bits** (conservative $0.257\beta$: **382.42 bits**).
+- Exact MGF Chernoff DFR bound for 4-bit-per-entry decoding ($|e| \le 2047$): **$\text{DFR} \le 2^{-270.66}$**.
 
 ### 3.3 Stateless Dual-Hash Pillar (`BastionSLH-512`)
 - Hash output width $n = 64$ bytes (512 bits) via dual-family `SHA3-512` + `BLAKE3-512`.
@@ -85,7 +85,7 @@ Full JSON archive: [`analysis/simulation_results.json`](analysis/simulation_resu
 - **LLL Lattice Reduction (`d = 8..20`):** Measured swap growth ($72 \to 637$) and wall-clock explosion ($10.1\text{ ms} \to 1093.3\text{ ms}$), validating BKZ hardness for unstructured `BastionPlainLWE-2048`.
 - **GF(2) Prange ISD (`n = 16..28`):** Measured empirical iterations consistently exceeded theoretical Prange ($\text{ratio } 1.32\times \text{ to } 3.88\times$), confirming conservative security estimates for `BastionCode-512` and `BastionZKP-SD-512`.
 - **5-Pass CVE Cheating Prover (100,000 trials/round count):** Measured cheating rate $0.50361$ ($r=1$), $0.25035$ ($r=2$), $0.06316$ ($r=4$), $0.00402$ ($r=8$), $0.00023$ ($r=12$), matching $(256/510)^r$ to 4 decimal places.
-- **Monte Carlo DFR Stress Tests:** 5,000 Plain-LWE samples had max $|e| = 934$ vs. safe threshold `8191` (**8.77× headroom**, 0 failures); 20,000 RM(1,7)×12 blocks had **0 failures** before RS(128,64).
+- **Monte Carlo DFR Stress Tests:** 5,000 Plain-LWE samples (including `c_mat` compression noise) had max $|e| = 407$ vs. Lean-4-proven safe threshold `2047` (**5.03× headroom**, 0 failures); 20,000 RM(1,7)×11 blocks at $p=0.401$ had **0 failures** before RS(128,64).
 - **Live Binary Entropy:** 131,072 bits from `bastion.exe`: `ones_fraction = 0.50119`, `monobit_z_score = 0.862`, `256/256` unique digests, 0 collisions.
 
 ---

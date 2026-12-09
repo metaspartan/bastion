@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/bastion-pq",
     "crates/bastion-cli",
+    "crates/bastion-capi",
 ]
 
 [profile.test]

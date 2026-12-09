@@ -112,9 +112,9 @@ def sim_lll_lattice_scaling():
     return {
         "toy_lll_benchmarks": results,
         "bastion_plain_lwe_dimension": 2048,
-        "required_bkz_blocksize_beta": 1638,
-        "extrapolated_classical_log2_ops": 478.3,
-        "extrapolated_quantum_log2_ops": 434.07,
+        "required_bkz_blocksize_beta": 1488,
+        "extrapolated_classical_log2_ops": 434.5,
+        "extrapolated_quantum_log2_ops": 394.32,
         "immune_to_structured_ring_attacks": True,
     }
 
@@ -236,39 +236,40 @@ def sim_monte_carlo_dfr():
     for _ in range(samples_plwe):
         acc = 0
         for _ in range(2 * n_plwe):
-            a = rng.getrandbits(8).bit_count() - rng.getrandbits(8).bit_count()
-            b = rng.getrandbits(8).bit_count() - rng.getrandbits(8).bit_count()
+            a = rng.getrandbits(3).bit_count() - rng.getrandbits(3).bit_count()
+            b = rng.getrandbits(3).bit_count() - rng.getrandbits(3).bit_count()
             acc += a * b
-        e_extra = rng.getrandbits(8).bit_count() - rng.getrandbits(8).bit_count()
-        total = abs(acc + e_extra)
+        e_extra = rng.getrandbits(3).bit_count() - rng.getrandbits(3).bit_count()
+        c_round = rng.randint(-128, 127)
+        total = abs(acc + e_extra + c_round)
         if total > max_abs_noise:
             max_abs_noise = total
-        if total > 8191:
+        if total > 2047:
             failures_plwe += 1
 
-    p_bit = 0.38674
+    p_bit = 0.4010
     rm_trials = 20000
     rm_block_failures = 0
     for _ in range(rm_trials):
-        flips = sum(1 for _ in range(768) if rng.random() < p_bit)
-        if flips >= 384:
+        flips = sum(1 for _ in range(704) if rng.random() < p_bit)
+        if flips >= 352:
             rm_block_failures += 1
 
     return {
         "plain_lwe_2048_monte_carlo": {
             "samples": samples_plwe,
             "max_observed_abs_noise": max_abs_noise,
-            "lean4_proven_safe_threshold": 8191,
-            "safety_headroom_ratio": round(8191.0 / max(1, max_abs_noise), 2),
+            "lean4_proven_safe_threshold": 2047,
+            "safety_headroom_ratio": round(2047.0 / max(1, max_abs_noise), 2),
             "observed_failures": failures_plwe,
-            "theoretical_dfr_log2": -664.69,
+            "theoretical_dfr_log2": -270.7,
         },
         "code_512_rm_monte_carlo": {
             "rm_block_trials": rm_trials,
             "simulated_bit_error_rate": p_bit,
             "observed_rm_block_failures": rm_block_failures,
             "rs_error_correction_capacity_bytes": 32,
-            "theoretical_rs_dfr_log2": -597.38,
+            "theoretical_rs_dfr_log2": -304.4,
         },
     }
 

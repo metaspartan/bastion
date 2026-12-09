@@ -6,8 +6,49 @@ pub const ZKP_M: usize = 544;
 pub const ZKP_K: usize = ZKP_N - ZKP_M;
 pub const ZKP_W: usize = 384;
 pub const ZKP_ROUNDS: usize = 272;
+pub const ZKP_MASK_BYTES: usize = ZKP_N / 8;
+pub const ZKP_SPARSE_VS_BYTES: usize = ZKP_MASK_BYTES + ZKP_W;
 
 pub const ZKP_PK_BYTES: usize = 64 + ZKP_M;
+
+fn pack_sparse_vs(v_s: &[u8; ZKP_N]) -> [u8; ZKP_SPARSE_VS_BYTES] {
+    let mut out = [0u8; ZKP_SPARSE_VS_BYTES];
+    let mut val_idx = ZKP_MASK_BYTES;
+    for i in 0..ZKP_N {
+        if v_s[i] != 0 {
+            out[i / 8] |= 1u8 << (i % 8);
+            out[val_idx] = v_s[i];
+            val_idx += 1;
+        }
+    }
+    out
+}
+
+fn unpack_sparse_vs(packed: &[u8]) -> Option<[u8; ZKP_N]> {
+    if packed.len() != ZKP_SPARSE_VS_BYTES {
+        return None;
+    }
+    let mut weight = 0usize;
+    for i in 0..ZKP_MASK_BYTES {
+        weight += packed[i].count_ones() as usize;
+    }
+    if weight != ZKP_W {
+        return None;
+    }
+    let mut v_s = [0u8; ZKP_N];
+    let mut val_idx = ZKP_MASK_BYTES;
+    for i in 0..ZKP_N {
+        if (packed[i / 8] >> (i % 8)) & 1 != 0 {
+            let val = packed[val_idx];
+            if val == 0 {
+                return None;
+            }
+            v_s[i] = val;
+            val_idx += 1;
+        }
+    }
+    Some(v_s)
+}
 
 const GF_POLY: u16 = 0x11D;
 
@@ -324,7 +365,8 @@ pub fn sign_hedged(sk: &ZkpSdSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<
             sig.extend_from_slice(&seed_ms[r]);
             sig.extend_from_slice(&c2_all[r * 64..(r + 1) * 64]);
         } else {
-            sig.extend_from_slice(&v_s_all[r]);
+            let packed_vs = pack_sparse_vs(&v_s_all[r]);
+            sig.extend_from_slice(&packed_vs);
             sig.extend_from_slice(&c1_all[r * 64..(r + 1) * 64]);
         }
     }
@@ -361,7 +403,11 @@ pub fn verify(pk: &ZkpSdPublicKey, msg: &[u8], sig: &[u8]) -> bool {
 
     let mut expected_len = header_len;
     for r in 0..ZKP_ROUNDS {
-        expected_len += if bits[r] == 0 { 64 + 64 } else { ZKP_N + 64 };
+        expected_len += if bits[r] == 0 {
+            64 + 64
+        } else {
+            ZKP_SPARSE_VS_BYTES + 64
+        };
     }
     if sig.len() != expected_len {
         return false;
@@ -396,10 +442,12 @@ pub fn verify(pk: &ZkpSdPublicKey, msg: &[u8], sig: &[u8]) -> bool {
             c1_all.extend_from_slice(&c1);
             c2_all.extend_from_slice(c2);
         } else {
-            let mut v_s = [0u8; ZKP_N];
-            v_s.copy_from_slice(&sig[pos..pos + ZKP_N]);
-            let c1 = &sig[pos + ZKP_N..pos + ZKP_N + 64];
-            pos += ZKP_N + 64;
+            let v_s = match unpack_sparse_vs(&sig[pos..pos + ZKP_SPARSE_VS_BYTES]) {
+                Some(v) => v,
+                None => return false,
+            };
+            let c1 = &sig[pos + ZKP_SPARSE_VS_BYTES..pos + ZKP_SPARSE_VS_BYTES + 64];
+            pos += ZKP_SPARSE_VS_BYTES + 64;
 
             if hamming_weight_f256(&v_s) != ZKP_W {
                 return false;

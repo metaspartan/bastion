@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.1.0] - 2026-12-08
+
+### Optimized
+- **32.3% Smaller `BastionKEM-512` Ciphertext (`115,266 B -> 78,026 B`)**:
+  - `BastionPlainLWE-2048` upgraded to $8 \times 16$ 4-bit-per-entry encoding ($\eta=3$) with 8-bit `c_mat` compression, cutting Plain-LWE ciphertext in half (`66,048 B -> 32,896 B`) while preserving 434.5b classical / 394.3b quantum Core-SVP and $\text{DFR} \le 2^{-270.7}$ (formally proven in Lean 4 for $|e| \le 2047$).
+  - `BastionCode-512` optimized to $p = 180{,}259$ ($\text{RM}(1,7)^{11}$), shrinking PK to `22,597 B` and CT to `45,130 B` while maintaining **526.6-bit classical / 263.3-bit quantum ISD** and $\text{DFR} \le 2^{-304.4}$.
+- **17.3% Smaller `BastionZKP-SD-512` Signature (`481 KB -> ~398 KB`)** via support-bitmask sparse encoding of $v_s$ (520 B vs 1,088 B per $b=1$ round) with zero security loss.
+
+### Added
+- **Official NIST / SUPERCOP / PQClean / liboqs C99 ABI Crate (`crates/bastion-capi`)** exporting `crypto_kem_*`, `crypto_sign_*`, `bastion_code512_kem_*`, and `bastion_aead_*`.
+- **Official NIST PQC Submission Package (`submissions/nist/`)** including Cover Sheet, MIT IP Declaration (Carsen Klock), `api.h`, compiled & executed C99 `PQCgenKAT_kem.c` and `PQCgenKAT_sign.c`, generated `.req`/`.rsp` KAT vectors, and C99 end-to-end authenticated handshake proof (`e2e_protocol_verify.c`).
+- **Open Quantum Safe / PQClean (`submissions/oqs/META.yml`)** and **SUPERCOP / eBACS (`submissions/supercop/`)** benchmark packages.
+- **Rust CLI End-to-End Protocol Proof (`bastion e2e-demo`)**.
+
 ## [1.0.0] - 2026-12-08
 
 ### Added

@@ -261,17 +261,87 @@ fn emit_kat_json() {
     println!("}}");
 }
 
+fn run_e2e_demo() -> Result<(), String> {
+    let t_start = Instant::now();
+    let (server_sig_full_pk, server_sig_sk) = hybrid_sig::keygen().map_err(|e| e.to_string())?;
+    let server_compact_pk = hybrid_sig::CompactSigPublicKey::from_full(&server_sig_full_pk);
+
+    let (ephem_kem_pk, ephem_kem_sk) = hybrid_kem::keygen().map_err(|e| e.to_string())?;
+    let ephem_kem_pk_bytes = ephem_kem_pk.to_bytes();
+
+    let ctx = b"BASTION-TLS-HANDSHAKE-v1";
+    let mut drbg = rng::BastionDrbg::from_os().map_err(|e| e.to_string())?;
+    let sig_env = hybrid_sig::sign_compact_hedged(
+        &server_sig_sk,
+        ctx,
+        &ephem_kem_pk_bytes,
+        &drbg.next_64(),
+    );
+
+    if !hybrid_sig::verify_compact(&server_compact_pk, ctx, &ephem_kem_pk_bytes, &sig_env) {
+        return Err("Client failed to verify server 64-byte compact identity".to_string());
+    }
+
+    let (ct, client_ss) = hybrid_kem::encaps(&ephem_kem_pk).map_err(|e| e.to_string())?;
+    let server_ss = hybrid_kem::decaps(&ephem_kem_sk, &ct);
+    if client_ss != server_ss {
+        return Err("512-bit session key mismatch".to_string());
+    }
+
+    let mut nonce = [0u8; 32];
+    drbg.fill_bytes(&mut nonce);
+    let aad = b"BASTION-SESSION-CHANNEL-0";
+    let payload = b"Verified end-to-end zero-structured-lattice post-quantum channel!";
+    let sealed = aead::encrypt(&client_ss, &nonce, aad, payload);
+    let opened = aead::decrypt(&server_ss, &nonce, aad, &sealed).map_err(|e| e.to_string())?;
+    if opened != payload {
+        return Err("Decrypted payload mismatch".to_string());
+    }
+
+    let mut bad_ct = ct.clone();
+    bad_ct.code_ct.u_bytes[0] ^= 0x01;
+    if hybrid_kem::decaps(&ephem_kem_sk, &bad_ct) == client_ss {
+        return Err("MitM KEM code-leg tamper not rejected".to_string());
+    }
+
+    let mut bad_sealed = sealed.clone();
+    bad_sealed[0] ^= 0x01;
+    if aead::decrypt(&server_ss, &nonce, aad, &bad_sealed).is_ok() {
+        return Err("MitM AEAD tamper not rejected".to_string());
+    }
+
+    println!("BASTIONPQ-512 END-TO-END PROTOCOL PROOF PASSED in {:?}", t_start.elapsed());
+    println!(
+        "  Server Identity Key: 64 bytes (Compact PK), 64 bytes (Compact SK)"
+    );
+    println!(
+        "  Ephemeral KEM:       PK={} B, CT={} B, Shared Secret=64 B (512 bits)",
+        ephem_kem_pk_bytes.len(),
+        ct.to_bytes().len()
+    );
+    println!(
+        "  AEAD Session:        64-byte key, 32-byte nonce, 64-byte tag, MitM tamper rejected"
+    );
+    Ok(())
+}
+
 fn main() {
     let args: Vec<String> = env::args().collect();
     if args.len() < 2 {
         print_info();
-        println!("Usage: bastion <info|self-test|benchmark|kat-json|hash <file>>");
+        println!("Usage: bastion <info|self-test|e2e-demo|benchmark|kat-json|hash <file>>");
         return;
     }
     match args[1].as_str() {
         "info" => print_info(),
         "self-test" => {
             if let Err(e) = run_self_test() {
+                eprintln!("ERROR: {}", e);
+                std::process::exit(1);
+            }
+        }
+        "e2e-demo" => {
+            if let Err(e) = run_e2e_demo() {
                 eprintln!("ERROR: {}", e);
                 std::process::exit(1);
             }

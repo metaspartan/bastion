@@ -1,7 +1,7 @@
 use crate::ct::{ct_eq, ct_select, zeroize_bytes, zeroize_u64};
 use crate::hash::{bastion_hash_512_chunks, bastion_xof_chunks};
 
-pub const PARAM_P: usize = 196_613;
+pub const PARAM_P: usize = 180_259;
 pub const PARAM_WORDS: usize = (PARAM_P + 63) / 64;
 pub const PARAM_BYTES: usize = (PARAM_P + 7) / 8;
 pub const PARAM_OMEGA: usize = 263;
@@ -10,7 +10,7 @@ pub const PARAM_OMEGA_E: usize = 277;
 pub const RS_N: usize = 128;
 pub const RS_K: usize = 64;
 pub const RS_T: usize = 32;
-pub const RM_REP: usize = 12;
+pub const RM_REP: usize = 11;
 
 pub const CODE_PK_BYTES: usize = 64 + PARAM_BYTES;
 pub const CODE_SK_BYTES: usize = 64 + 64 + CODE_PK_BYTES;

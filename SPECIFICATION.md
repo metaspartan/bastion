@@ -1,6 +1,6 @@
 # BastionPQ-512 Formal Cryptographic Specification
 
-**Version:** 1.0.0  
+**Version:** 1.1.0  
 **Author & Copyright:** Carsen Klock (2026)  
 **License:** MIT  
 
@@ -43,13 +43,13 @@ For domain tag `dom` (length-prefixed as 8-byte little-endian `len(dom)`) and in
 ### 3.1 Parameters
 | Parameter | Value | Justification |
 | :--- | :--- | :--- |
-| Ambient ring | $\mathbb{F}_2[X]/(X^p - 1)$, $p = 196{,}613$ | Prime $p > 196{,}608$ with $2$ primitive root mod $p$ |
-| Key vector weight $\omega$ | $263$ | 526.51-bit classical / 263.25-bit quantum ISD |
-| Encapsulation weights $\omega_r = \omega_e$ | $277$ | Bit error rate $p_{\text{bit}} = 0.38674$ |
+| Ambient ring | $\mathbb{F}_2[X]/(X^p - 1)$, $p = 180{,}259$ | Prime $p > 180{,}224$ with $2$ primitive root mod $p$ |
+| Key vector weight $\omega$ | $263$ | 526.55-bit classical / 263.28-bit quantum ISD |
+| Encapsulation weights $\omega_r = \omega_e$ | $277$ | Bit error rate $p_{\text{bit}} = 0.40102$ |
 | Outer code | Systematic $\text{RS}(128, 64)$ over $\mathbb{F}_{2^8}$ (`0x11D`) | Encodes 512-bit message, corrects $t_1 = 32$ byte errors |
-| Inner code | $\text{RM}(1, 7)$ repeated $12\times$ ($1536$ bits/byte) | Minimum distance $d = 768$, soft-decision FHT decoder |
-| Decryption Failure Rate | $\le 2^{-597.38}$ | Verified via exact KL-Chernoff bound & Monte Carlo |
-| Public Key / Ciphertext / Shared Secret | 24,641 B / 49,218 B / 64 B | Compact secret seed: 64 B |
+| Inner code | $\text{RM}(1, 7)$ repeated $11\times$ ($1408$ bits/byte) | Minimum distance $d = 704$, soft-decision FHT decoder |
+| Decryption Failure Rate | $\le 2^{-304.41}$ | Verified via exact KL-Chernoff bound & Monte Carlo |
+| Public Key / Ciphertext / Shared Secret | 22,597 B / 45,130 B / 64 B | Compact secret seed: 64 B |
 
 ### 3.2 Algorithms (QROM Fujisaki-Okamoto with Implicit Rejection)
 - **KeyGen(`seed`):** Derive `seed_h`, `seed_sk`, `z`. Expand dense $h \in \mathcal{R}_2$, sparse $(x, y)$ of weight $\omega = 263$. Compute $s = x + h \cdot y \pmod{X^p - 1}$. Public key: `(seed_h, s)`.
@@ -65,10 +65,10 @@ For domain tag `dom` (length-prefixed as 8-byte little-endian `len(dom)`) and in
 | :--- | :--- | :--- |
 | Matrix dimension $n$ | $2048$ | Unstructured $A \in \mathbb{Z}_{65536}^{2048 \times 2048}$ (zero ring structure) |
 | Modulus $q$ | $65{,}536 = 2^{16}$ | Exact wrapping `u16` arithmetic |
-| Message dimensions $\bar{m} \times \bar{n}$ | $16 \times 16$ (2 bits/entry) | Native 512-bit plaintext encapsulation |
-| Noise distribution | Centered Binomial $\eta = 8$ ($\sigma = 2.0$) | BKZ $\beta = 1638$: 478.3b classical / 434.1b quantum |
-| Decryption Failure Rate | $\le 2^{-664.69}$ | Lean-4-proven exact decode for $|e| \le 8191$ |
-| Public Key / Ciphertext / Shared Secret | 65,600 B / 66,048 B / 64 B | Compact secret seed: 64 B |
+| Message dimensions $\bar{m} \times \bar{n}$ | $8 \times 16$ (4 bits/entry) | Native 512-bit plaintext encapsulation with 8-bit compressed `c_mat` |
+| Noise distribution | Centered Binomial $\eta = 3$ ($\sigma = \sqrt{1.5}$) | BKZ $\beta = 1488$: 434.5b classical / 394.3b quantum |
+| Decryption Failure Rate | $\le 2^{-270.66}$ | Lean-4-proven exact decode for $|e| \le 2047$ |
+| Public Key / Ciphertext / Shared Secret | 65,600 B / 32,896 B / 64 B | Compact secret seed: 64 B |
 
 ---
 
@@ -79,8 +79,8 @@ Combines `BastionCode-512` (`ct_code`, `ss_code`) and `BastionPlainLWE-2048` (`c
 $$K_{\text{final}} = (ss_{\text{code}} \oplus ss_{\text{plwe}}) \oplus H_{512}(\text{"BASTION-HYBRID-KEM-COMBINE-v1"}, ss_{\text{code}} \mathbin{\Vert} ss_{\text{plwe}} \mathbin{\Vert} H(ct) \mathbin{\Vert} H(pk))$$
 
 - **Compact Secret Key (`CompactKemSecretKey`):** 64-byte master seed expanding deterministically into both component keypairs.
-- **Wire Format (`pk`):** `code_pk` (24,641 B) `||` `plwe_pk` (65,600 B) = **90,241 B**.
-- **Wire Format (`ct`):** `code_ct` (49,218 B) `||` `plwe_ct` (66,048 B) = **115,266 B**.
+- **Wire Format (`pk`):** `code_pk` (22,597 B) `||` `plwe_pk` (65,600 B) = **88,197 B**.
+- **Wire Format (`ct`):** `code_ct` (45,130 B) `||` `plwe_ct` (32,896 B) = **78,026 B**.
 
 ---
 

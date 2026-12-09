@@ -7,17 +7,26 @@ on:
     branches: [ main ]
 
 jobs:
-  rust-tests:
+  rust-and-c99-tests:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - name: Run exhaustive cryptographic test suite
+      - name: Run exhaustive Rust cryptographic test suite
         run: cargo test --workspace --tests --bins --lib
-      - name: Build release CLI and run self-test
+      - name: Build release CLI and C99 ABI library
         run: |
           cargo build --release --workspace
           ./target/release/bastion self-test
+          ./target/release/bastion e2e-demo
+      - name: Compile and execute C99 NIST KAT generators and e2e protocol proof
+        run: |
+          gcc -O3 submissions/nist/kat/PQCgenKAT_kem.c target/release/libbastion_capi.so -Wl,-rpath,'$ORIGIN/target/release' -o PQCgenKAT_kem
+          ./PQCgenKAT_kem
+          gcc -O3 submissions/nist/kat/PQCgenKAT_sign.c target/release/libbastion_capi.so -Wl,-rpath,'$ORIGIN/target/release' -o PQCgenKAT_sign
+          ./PQCgenKAT_sign
+          gcc -O3 submissions/nist/e2e_protocol_verify.c target/release/libbastion_capi.so -Wl,-rpath,'$ORIGIN/target/release' -o e2e_protocol_verify
+          ./e2e_protocol_verify
 
   cryptanalysis-verifier:
     runs-on: ubuntu-latest

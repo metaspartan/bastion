@@ -2,20 +2,20 @@ use crate::ct::{ct_eq, ct_select, zeroize_bytes};
 use crate::hash::{bastion_hash_512_chunks, bastion_xof_chunks};
 
 pub const PLWE_N: usize = 2048;
-pub const PLWE_MBAR: usize = 16;
+pub const PLWE_MBAR: usize = 8;
 pub const PLWE_NBAR: usize = 16;
-pub const PLWE_ETA: usize = 8;
+pub const PLWE_ETA: usize = 3;
 
 pub const PLWE_PK_BYTES: usize = 64 + PLWE_N * PLWE_NBAR * 2;
-pub const PLWE_CT_BYTES: usize = (PLWE_MBAR * PLWE_N + PLWE_MBAR * PLWE_NBAR) * 2;
+pub const PLWE_CT_BYTES: usize = PLWE_MBAR * PLWE_N * 2 + PLWE_MBAR * PLWE_NBAR;
 
-fn sample_cbd_eta8(domain: &[u8], seed: &[u8; 64], count: usize) -> Vec<u16> {
-    let mut raw = vec![0u8; count * 2];
+fn sample_cbd_eta3(domain: &[u8], seed: &[u8; 64], count: usize) -> Vec<u16> {
+    let mut raw = vec![0u8; count];
     bastion_xof_chunks(domain, &[seed], &mut raw);
     let mut out = Vec::with_capacity(count);
-    for i in 0..count {
-        let a = raw[2 * i].count_ones() as i32;
-        let b = raw[2 * i + 1].count_ones() as i32;
+    for &byte in &raw {
+        let a = (byte & 0x07).count_ones() as i32;
+        let b = ((byte >> 3) & 0x07).count_ones() as i32;
         out.push((a - b) as i16 as u16);
     }
     zeroize_bytes(&mut raw);
@@ -25,29 +25,41 @@ fn sample_cbd_eta8(domain: &[u8], seed: &[u8; 64], count: usize) -> Vec<u16> {
 fn expand_a_row(seed_a: &[u8; 64], row_idx: usize, row_out: &mut [u16; PLWE_N]) {
     let idx_bytes = (row_idx as u32).to_le_bytes();
     let mut raw = [0u8; PLWE_N * 2];
-    bastion_xof_chunks(b"BASTION-PLWE-MAT-A-v1", &[seed_a, &idx_bytes], &mut raw);
+    bastion_xof_chunks(b"BASTION-PLWE-MAT-A-v2", &[seed_a, &idx_bytes], &mut raw);
     for j in 0..PLWE_N {
         row_out[j] = u16::from_le_bytes([raw[2 * j], raw[2 * j + 1]]);
     }
 }
 
-fn encode_512bits(msg: &[u8; 64]) -> [u16; PLWE_MBAR * PLWE_NBAR] {
+fn encode_512bits_4bpe(msg: &[u8; 64]) -> [u16; PLWE_MBAR * PLWE_NBAR] {
     let mut out = [0u16; PLWE_MBAR * PLWE_NBAR];
-    for idx in 0..(PLWE_MBAR * PLWE_NBAR) {
-        let byte = msg[idx / 4];
-        let sym = ((byte >> ((idx % 4) * 2)) & 0x03) as u16;
-        out[idx] = sym.wrapping_mul(16384);
+    for i in 0..64 {
+        let lo = (msg[i] & 0x0F) as u16;
+        let hi = ((msg[i] >> 4) & 0x0F) as u16;
+        out[2 * i] = lo.wrapping_mul(4096);
+        out[2 * i + 1] = hi.wrapping_mul(4096);
     }
     out
 }
 
-fn decode_512bits(mat: &[u16; PLWE_MBAR * PLWE_NBAR]) -> [u8; 64] {
+fn decode_512bits_4bpe(mat: &[u16; PLWE_MBAR * PLWE_NBAR]) -> [u8; 64] {
     let mut out = [0u8; 64];
-    for idx in 0..(PLWE_MBAR * PLWE_NBAR) {
-        let sym = (mat[idx].wrapping_add(8192) >> 14) as u8;
-        out[idx / 4] |= (sym & 0x03) << ((idx % 4) * 2);
+    for i in 0..64 {
+        let lo = (mat[2 * i].wrapping_add(2048) >> 12) as u8;
+        let hi = (mat[2 * i + 1].wrapping_add(2048) >> 12) as u8;
+        out[i] = (lo & 0x0F) | ((hi & 0x0F) << 4);
     }
     out
+}
+
+#[inline]
+fn compress_c8(x: u16) -> u8 {
+    (x.wrapping_add(128) >> 8) as u8
+}
+
+#[inline]
+fn decompress_c8(c: u8) -> u16 {
+    (c as u16) << 8
 }
 
 fn pack_u16_vec(v: &[u16]) -> Vec<u8> {
@@ -112,14 +124,14 @@ impl Drop for PlainLweSecretKey {
 #[derive(Clone)]
 pub struct PlainLweCiphertext {
     pub bp_mat: Vec<u16>,
-    pub c_mat: [u16; PLWE_MBAR * PLWE_NBAR],
+    pub c_mat: [u8; PLWE_MBAR * PLWE_NBAR],
 }
 
 impl PlainLweCiphertext {
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut out = Vec::with_capacity(PLWE_CT_BYTES);
         out.extend_from_slice(&pack_u16_vec(&self.bp_mat));
-        out.extend_from_slice(&pack_u16_vec(&self.c_mat));
+        out.extend_from_slice(&self.c_mat);
         out
     }
 
@@ -129,20 +141,19 @@ impl PlainLweCiphertext {
         }
         let split = PLWE_MBAR * PLWE_N * 2;
         let bp_mat = unpack_u16_vec(&bytes[..split]);
-        let c_vec = unpack_u16_vec(&bytes[split..]);
-        let mut c_mat = [0u16; PLWE_MBAR * PLWE_NBAR];
-        c_mat.copy_from_slice(&c_vec);
+        let mut c_mat = [0u8; PLWE_MBAR * PLWE_NBAR];
+        c_mat.copy_from_slice(&bytes[split..]);
         Ok(Self { bp_mat, c_mat })
     }
 }
 
 pub fn keygen_from_seed(seed: [u8; 64]) -> (PlainLwePublicKey, PlainLweSecretKey) {
-    let seed_a = bastion_hash_512_chunks(b"BASTION-PLWE-SEEDA-v1", &[&seed]);
-    let seed_se = bastion_hash_512_chunks(b"BASTION-PLWE-SEEDSE-v1", &[&seed]);
-    let z_implicit = bastion_hash_512_chunks(b"BASTION-PLWE-SEEDZ-v1", &[&seed]);
+    let seed_a = bastion_hash_512_chunks(b"BASTION-PLWE-SEEDA-v2", &[&seed]);
+    let seed_se = bastion_hash_512_chunks(b"BASTION-PLWE-SEEDSE-v2", &[&seed]);
+    let z_implicit = bastion_hash_512_chunks(b"BASTION-PLWE-SEEDZ-v2", &[&seed]);
 
-    let s_mat = sample_cbd_eta8(b"BASTION-PLWE-S-v1", &seed_se, PLWE_N * PLWE_NBAR);
-    let e_mat = sample_cbd_eta8(b"BASTION-PLWE-E-v1", &seed_se, PLWE_N * PLWE_NBAR);
+    let s_mat = sample_cbd_eta3(b"BASTION-PLWE-S-v2", &seed_se, PLWE_N * PLWE_NBAR);
+    let e_mat = sample_cbd_eta3(b"BASTION-PLWE-E-v2", &seed_se, PLWE_N * PLWE_NBAR);
 
     let mut b_mat = e_mat;
     let mut a_row = [0u16; PLWE_N];
@@ -172,9 +183,9 @@ fn pke_encrypt(
     msg: &[u8; 64],
     coins: &[u8; 64],
 ) -> PlainLweCiphertext {
-    let sp = sample_cbd_eta8(b"BASTION-PLWE-SP-v1", coins, PLWE_MBAR * PLWE_N);
-    let ep = sample_cbd_eta8(b"BASTION-PLWE-EP-v1", coins, PLWE_MBAR * PLWE_N);
-    let epp = sample_cbd_eta8(b"BASTION-PLWE-EPP-v1", coins, PLWE_MBAR * PLWE_NBAR);
+    let sp = sample_cbd_eta3(b"BASTION-PLWE-SP-v2", coins, PLWE_MBAR * PLWE_N);
+    let ep = sample_cbd_eta3(b"BASTION-PLWE-EP-v2", coins, PLWE_MBAR * PLWE_N);
+    let epp = sample_cbd_eta3(b"BASTION-PLWE-EPP-v2", coins, PLWE_MBAR * PLWE_NBAR);
 
     let mut bp_mat = ep;
     let mut a_row = [0u16; PLWE_N];
@@ -189,8 +200,8 @@ fn pke_encrypt(
         }
     }
 
-    let encoded = encode_512bits(msg);
-    let mut c_mat = [0u16; PLWE_MBAR * PLWE_NBAR];
+    let encoded = encode_512bits_4bpe(msg);
+    let mut c_mat = [0u8; PLWE_MBAR * PLWE_NBAR];
     for i in 0..PLWE_MBAR {
         for j in 0..PLWE_NBAR {
             let mut acc = epp[i * PLWE_NBAR + j].wrapping_add(encoded[i * PLWE_NBAR + j]);
@@ -199,7 +210,7 @@ fn pke_encrypt(
                     sp[i * PLWE_N + k].wrapping_mul(pk.b_mat[k * PLWE_NBAR + j]),
                 );
             }
-            c_mat[i * PLWE_NBAR + j] = acc;
+            c_mat[i * PLWE_NBAR + j] = compress_c8(acc);
         }
     }
 
@@ -216,10 +227,11 @@ fn pke_decrypt(sk: &PlainLweSecretKey, ct: &PlainLweCiphertext) -> [u8; 64] {
                     ct.bp_mat[i * PLWE_N + k].wrapping_mul(sk.s_mat[k * PLWE_NBAR + j]),
                 );
             }
-            m_mat[i * PLWE_NBAR + j] = ct.c_mat[i * PLWE_NBAR + j].wrapping_sub(acc);
+            m_mat[i * PLWE_NBAR + j] =
+                decompress_c8(ct.c_mat[i * PLWE_NBAR + j]).wrapping_sub(acc);
         }
     }
-    decode_512bits(&m_mat)
+    decode_512bits_4bpe(&m_mat)
 }
 
 pub fn encaps_from_seed(
@@ -227,28 +239,28 @@ pub fn encaps_from_seed(
     m: [u8; 64],
 ) -> (PlainLweCiphertext, [u8; 64]) {
     let pk_bytes = pk.to_bytes();
-    let pk_hash = bastion_hash_512_chunks(b"BASTION-PLWE-PKH-v1", &[&pk_bytes]);
-    let coins = bastion_hash_512_chunks(b"BASTION-PLWE-COINS-v1", &[&m, &pk_hash]);
+    let pk_hash = bastion_hash_512_chunks(b"BASTION-PLWE-PKH-v2", &[&pk_bytes]);
+    let coins = bastion_hash_512_chunks(b"BASTION-PLWE-COINS-v2", &[&m, &pk_hash]);
     let ct = pke_encrypt(pk, &m, &coins);
     let ct_bytes = ct.to_bytes();
-    let ss = bastion_hash_512_chunks(b"BASTION-PLWE-SS-v1", &[&m, &ct_bytes, &pk_hash]);
+    let ss = bastion_hash_512_chunks(b"BASTION-PLWE-SS-v2", &[&m, &ct_bytes, &pk_hash]);
     (ct, ss)
 }
 
 pub fn decaps(sk: &PlainLweSecretKey, ct: &PlainLweCiphertext) -> [u8; 64] {
     let pk_bytes = sk.pk.to_bytes();
-    let pk_hash = bastion_hash_512_chunks(b"BASTION-PLWE-PKH-v1", &[&pk_bytes]);
+    let pk_hash = bastion_hash_512_chunks(b"BASTION-PLWE-PKH-v2", &[&pk_bytes]);
     let m_prime = pke_decrypt(sk, ct);
-    let coins_prime = bastion_hash_512_chunks(b"BASTION-PLWE-COINS-v1", &[&m_prime, &pk_hash]);
+    let coins_prime = bastion_hash_512_chunks(b"BASTION-PLWE-COINS-v2", &[&m_prime, &pk_hash]);
     let ct_prime = pke_encrypt(&sk.pk, &m_prime, &coins_prime);
 
     let ct_bytes = ct.to_bytes();
     let ct_prime_bytes = ct_prime.to_bytes();
     let valid = ct_eq(&ct_bytes, &ct_prime_bytes);
 
-    let ss_real = bastion_hash_512_chunks(b"BASTION-PLWE-SS-v1", &[&m_prime, &ct_bytes, &pk_hash]);
+    let ss_real = bastion_hash_512_chunks(b"BASTION-PLWE-SS-v2", &[&m_prime, &ct_bytes, &pk_hash]);
     let ss_rej = bastion_hash_512_chunks(
-        b"BASTION-PLWE-REJ-v1",
+        b"BASTION-PLWE-REJ-v2",
         &[&sk.z_implicit, &ct_bytes, &pk_hash],
     );
 

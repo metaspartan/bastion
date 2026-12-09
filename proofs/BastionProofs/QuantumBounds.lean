@@ -41,7 +41,7 @@ def nistFnDsa1024 : SecurityProfile := ⟨256, 230, 1, true, true⟩
 def nistSlhDsa256 : SecurityProfile := ⟨256, 128, 1, false, false⟩
 def nistHqc256 : SecurityProfile := ⟨262, 131, 1, false, false⟩
 
-def bastionKemHybrid : SecurityProfile := ⟨478, 263, 2, false, false⟩
+def bastionKemHybrid : SecurityProfile := ⟨434, 263, 2, false, false⟩
 def bastionCodeKem : SecurityProfile := ⟨526, 263, 1, false, false⟩
 def bastionSigHybrid : SecurityProfile := ⟨512, 256, 2, false, false⟩
 def bastionAead512 : SecurityProfile := ⟨512, 256, 2, false, false⟩

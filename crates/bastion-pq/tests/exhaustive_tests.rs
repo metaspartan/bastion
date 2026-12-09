@@ -155,7 +155,7 @@ fn test_plain_lwe_kem_roundtrip_and_cca2_implicit_rejection() {
     assert_ne!(ss_enc, ss_bad);
 
     let mut bad_c = ct.clone();
-    bad_c.c_mat[7] ^= 0x0100;
+    bad_c.c_mat[7] ^= 0x01;
     let ss_bad_c = plain_lwe_kem::decaps(&sk, &bad_c);
     assert_ne!(ss_enc, ss_bad_c);
 }
@@ -178,7 +178,7 @@ fn test_hybrid_kem_combiner_full_flow_and_dual_tamper() {
     assert_ne!(ss1, hybrid_kem::decaps(&sk, &tamper_code));
 
     let mut tamper_plwe = ct.clone();
-    tamper_plwe.plwe_ct.c_mat[0] ^= 0x0002;
+    tamper_plwe.plwe_ct.c_mat[0] ^= 0x02;
     assert_ne!(ss1, hybrid_kem::decaps(&sk, &tamper_plwe));
 }
 

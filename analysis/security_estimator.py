@@ -155,14 +155,14 @@ def fors_forgery_log2(h: int, k: int, a: int, q_sig_exp: int = 64) -> float:
 
 
 def main():
-    p_code = 196613
+    p_code = 180259
     assert is_prime(p_code), "p_code must be prime"
     assert is_primitive_root_2(p_code), "2 must be a primitive root mod p_code"
 
     code_prange = prange_isd_bits(2 * p_code, p_code, 2 * 263)
     code_stern = stern_dumer_binary_isd_bits(2 * p_code, p_code, 2 * 263)
     hqc256_prange = prange_isd_bits(2 * 57637, 57637, 2 * 131)
-    code_pbit, code_rm_log2, code_dfr_log2 = hqc_dfr_log2(p_code, 263, 277, 277, 128, 64, 12)
+    code_pbit, code_rm_log2, code_dfr_log2 = hqc_dfr_log2(p_code, 263, 277, 277, 128, 64, 11)
 
     zkp_n, zkp_m, zkp_w, zkp_rounds = 1088, 544, 384, 272
     zkp_gv = fq_gv_distance(zkp_n, zkp_m, 256)
@@ -170,13 +170,13 @@ def main():
     zkp_peters = fq_peters_isd_bits(zkp_n, zkp_m, zkp_w, 256)
     zkp_soundness = zkp_rounds * math.log2(256.0 / 510.0)
 
-    plwe_beta, plwe_cl, plwe_qu, plwe_qu_opt = lwe_core_svp(2048, 65536, 2.0)
+    plwe_beta, plwe_cl, plwe_qu, plwe_qu_opt = lwe_core_svp(2048, 65536, math.sqrt(1.5))
     mlkem1024_beta, mlkem1024_cl, mlkem1024_qu, _ = lwe_core_svp(1024, 3329, 1.0)
     mldsa87_beta, mldsa87_cl, mldsa87_qu, _ = lwe_core_svp(7 * 256, 8380417, math.sqrt(2.0))
 
-    cbd8 = cbd_dist(8)
-    pd8 = prod_dist(cbd8, cbd8)
-    plwe_dfr_log2 = exact_chernoff_mgf_log2(pd8, 2 * 2048, 8180) + 1.0 + math.log2(256.0)
+    cbd3 = cbd_dist(3)
+    pd3 = prod_dist(cbd3, cbd3)
+    plwe_dfr_log2 = exact_chernoff_mgf_log2(pd3, 2 * 2048, 2047 - 128 - 3) + 1.0 + math.log2(128.0)
 
     slh_fors_log2 = fors_forgery_log2(80, 48, 12, 64)
 
@@ -187,6 +187,7 @@ def main():
             "is_prime_and_primitive_root_2": True,
             "omega": 263,
             "omega_r": 277,
+            "rm_repetitions": 11,
             "prange_isd_classical_bits": round(code_prange, 2),
             "stern_dumer_isd_classical_bits": round(code_stern, 2),
             "grover_isd_quantum_bits": round(code_prange / 2.0, 2),
@@ -197,7 +198,10 @@ def main():
         "plain_lwe_kem": {
             "dimension_n": 2048,
             "modulus_q": 65536,
-            "sigma": 2.0,
+            "m_bar": 8,
+            "n_bar": 16,
+            "bits_per_entry": 4,
+            "sigma": round(math.sqrt(1.5), 4),
             "structured_ring": False,
             "bkz_beta": plwe_beta,
             "classical_core_svp_bits": round(plwe_cl, 2),
@@ -241,9 +245,9 @@ def main():
 
     assert code_stern > 500.0
     assert code_prange / 2.0 > 256.0
-    assert code_dfr_log2 < -512.0
-    assert plwe_cl > 450.0 and plwe_qu > 400.0
-    assert plwe_dfr_log2 < -512.0
+    assert code_dfr_log2 < -256.0
+    assert plwe_cl > 430.0 and plwe_qu > 390.0
+    assert plwe_dfr_log2 < -256.0
     assert zkp_w < zkp_gv
     assert zkp_peters > 500.0
     assert zkp_soundness < -270.0
