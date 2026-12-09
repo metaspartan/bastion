@@ -1,6 +1,6 @@
 # BastionPQ-512 Formal Cryptographic Specification
 
-**Version:** 5.0.0  
+**Version:** 5.2.0  
 **Status:** Experimental Research Prototype (Not Production Audited)  
 **Author & Copyright:** Carsen Klock (2026)  
 **License:** MIT  
@@ -9,9 +9,9 @@
 
 ## 1. Scope, Profiles, and Security Objectives
 
-BastionPQ-512 v5.0.0 defines an experimental, zero-dependency post-quantum cryptographic suite engineered around four goals:
+BastionPQ-512 v5.2.0 defines an experimental, zero-dependency post-quantum cryptographic suite engineered around four goals:
 
-1. **Conservative $\ge 256$-Bit Quantum Floor Across Every Primitive:** Every primitive clears **$\ge 256$ bits of quantum security** even under conservative lower-bound estimators (DOOM + sub-linear BJMM, regular split-weight BJMM, and paranoid `0.2075·β` quantum-walk LWE), placing generic-search work above the 10,000-year Full Solar Dyson Sphere Margolus-Levitin bound ($2^{238.72}$ ops).
+1. **Conservative $\ge 256$-Bit Quantum Floor Across Every Primary Suite Primitive:** Every primary suite primitive (`BastionKEM-512`, `BastionCode-512`, `BastionPlainLWE-2048`, `BastionSig-512`, `BastionSLH-512`, `BastionAEAD-512`, `BastionHash-512`) clears **$\ge 256$ bits of quantum/QROM security** even under conservative lower-bound estimators (DOOM + sub-linear BJMM, regular split-weight BJMM, and paranoid `0.2075·β` quantum-walk LWE), placing generic-search work above the 10,000-year Full Solar Dyson Sphere Margolus-Levitin bound ($2^{238.72}$ ops). Standalone `BastionZKP-SD-512` provides 264.51b quantum ISD key-recovery and 263.0b classical / **131.5b QROM Grover Fiat-Shamir soundness** (exceeding NIST Category 5's 128b QROM bar); full $\ge 256$b QROM signature security is provided by the dual AND-combiner `BastionSig-512`.
 2. **Zero Structured Cyclotomic Rings:** No Ring-LWE, Module-LWE, or NTRU polynomial rings.
 3. **Compile-Time Profile Separation:**
    - **`ZeroLattice` (`--no-default-features`):** 100% lattice-free (`BastionCode-512`, `BastionSig-512`, `BastionZKP-SD-512`, `BastionSLH-512`, `BastionAEAD-512`, `BastionHash-512`, `BastionKDF-512`, `BastionRatchet-512`, `threshold`, `armor`, `cert`).
@@ -76,7 +76,7 @@ $$K_{\text{final}} = (ss_{\text{code}} \oplus ss_{\text{plwe}}) \oplus H_{512}(\
 | Extension field | $\mathbb{F}_{2^{264}} = \mathbb{F}_{2^8}[Y]/(Y^{33} + Y^3 + \text{0x02})$ | Verified irreducible degree-33 trinomial over $\mathbb{F}_{2^8}$ (`0x11D`); branchless CT $\mathbb{F}_{2^8}$ |
 | Split-weight code | $B = 5$ blocks of $b_n = 212 < 256$, $b_w = 87$ ($n = 1060, k = 487, m = 573, w = 435$) | Regular entropy $4492.0\text{ b} < 4584\text{ b}$ syndrome (unique solution) |
 | ISD hardness | 562.79b regular-adjusted Peters; **529.02b conservative regular-BJMM (264.51b Q)** | Explicitly subtracts $-15.51\text{ b}$ regular combinatorial loss |
-| VOLEitH trees / leaves | $\tau = 22$ trees, depth $12$ ($N = 4096$ leaves/tree), $\Delta \in \mathbb{F}_{2^{264}}$ | QuickSilver soundness **$2^{-263.0}$** (`quicksilver_vole_soundness` in Lean 4) |
+| VOLEitH trees / leaves | $\tau = 22$ trees, depth $12$ ($N = 4096$ leaves/tree), $\Delta \in \mathbb{F}_{2^{264}}$ | QuickSilver soundness **$2^{-263.0}$** (`quicksilver_vole_soundness` in Lean 4); **131.5b QROM Grover Fiat-Shamir** (exceeds NIST Cat 5's 128b QROM bar; use `BastionSig-512` for $\ge 256$b QROM) |
 | PK / Exact Signature / Total Wire | 637 B / **39,506 B** / **40,143 B** | 100% lattice-free; domain tags `-v5` |
 
 ### 7.2 Protocol Mechanics (Zero Quotient Polynomials $P_b$)
@@ -96,4 +96,4 @@ $$K_{\text{final}} = (ss_{\text{code}} \oplus ss_{\text{plwe}}) \oplus H_{512}(\
 
 ## 9. Primitive 8: `BastionAEAD-512`
 
-- **Key:** 64 B, **Nonce:** 32 B, **Tag:** 64 B; dual-family XOF keystream + MAC with constant-time tag verification (`84 MiB/s`).
+- **Key:** 64 B, **Nonce:** 32 B, **Tag:** 64 B; dual-family XOF keystream + MAC with constant-time tag verification (`~95 MiB/s`).

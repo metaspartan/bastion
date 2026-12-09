@@ -201,14 +201,27 @@ fn xmss_subtree(
 ) -> Vec<[u8; SLH_N]> {
     let leaves = 1usize << SLH_HP;
     let mut nodes = vec![[0u8; SLH_N]; 2 * leaves];
-    for i in 0..leaves {
-        let mut adrs = Adrs::new();
-        adrs.set_layer(layer);
-        adrs.set_tree(tree);
-        adrs.set_type(ADRS_WOTS_HASH);
-        adrs.set_keypair(i as u32);
-        nodes[leaves + i] = wots_pk_gen(sk_seed, pk_seed, &adrs);
-    }
+    let threads = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(1)
+        .min(leaves);
+    let chunk_size = (leaves + threads - 1) / threads;
+    std::thread::scope(|s| {
+        for (chunk_idx, slice) in nodes[leaves..2 * leaves].chunks_mut(chunk_size).enumerate() {
+            let start = chunk_idx * chunk_size;
+            s.spawn(move || {
+                for (offset, slot) in slice.iter_mut().enumerate() {
+                    let i = start + offset;
+                    let mut adrs = Adrs::new();
+                    adrs.set_layer(layer);
+                    adrs.set_tree(tree);
+                    adrs.set_type(ADRS_WOTS_HASH);
+                    adrs.set_keypair(i as u32);
+                    *slot = wots_pk_gen(sk_seed, pk_seed, &adrs);
+                }
+            });
+        }
+    });
     let mut adrs = Adrs::new();
     adrs.set_layer(layer);
     adrs.set_tree(tree);
@@ -314,58 +327,84 @@ fn fors_sign(
     leaf_kp: u32,
 ) -> (Vec<u8>, [u8; SLH_N]) {
     let indices = fors_extract_indices(md);
-    let mut sig = Vec::with_capacity(SLH_FORS_K * (1 + SLH_FORS_A) * SLH_N);
-    let mut roots = Vec::with_capacity(SLH_FORS_K * SLH_N);
+    let stride = (1 + SLH_FORS_A) * SLH_N;
+    let mut sig = vec![0u8; SLH_FORS_K * stride];
+    let mut roots = vec![0u8; SLH_FORS_K * SLH_N];
 
-    let mut nodes = vec![[0u8; SLH_N]; 2 * SLH_FORS_T];
-    for i in 0..SLH_FORS_K {
-        let base_leaf = i * SLH_FORS_T;
-        let mut prf_adrs = Adrs::new();
-        prf_adrs.set_layer(0);
-        prf_adrs.set_tree(tree);
-        prf_adrs.set_type(ADRS_FORS_PRF);
-        prf_adrs.set_keypair(leaf_kp);
+    let threads = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(1)
+        .min(SLH_FORS_K);
+    let trees_per_thread = (SLH_FORS_K + threads - 1) / threads;
 
-        let mut tree_adrs = Adrs::new();
-        tree_adrs.set_layer(0);
-        tree_adrs.set_tree(tree);
-        tree_adrs.set_type(ADRS_FORS_TREE);
-        tree_adrs.set_keypair(leaf_kp);
+    std::thread::scope(|s| {
+        for (chunk_idx, (sig_chunk, root_chunk)) in sig
+            .chunks_mut(trees_per_thread * stride)
+            .zip(roots.chunks_mut(trees_per_thread * SLH_N))
+            .enumerate()
+        {
+            let start_i = chunk_idx * trees_per_thread;
+            let count = root_chunk.len() / SLH_N;
+            s.spawn(move || {
+                let mut nodes = vec![[0u8; SLH_N]; 2 * SLH_FORS_T];
+                for local in 0..count {
+                    let i = start_i + local;
+                    let base_leaf = i * SLH_FORS_T;
+                    let mut prf_adrs = Adrs::new();
+                    prf_adrs.set_layer(0);
+                    prf_adrs.set_tree(tree);
+                    prf_adrs.set_type(ADRS_FORS_PRF);
+                    prf_adrs.set_keypair(leaf_kp);
 
-        let target = indices[i];
-        let mut sk_val = [0u8; SLH_N];
-        for j in 0..SLH_FORS_T {
-            let global_idx = (base_leaf + j) as u32;
-            prf_adrs.set_hash_or_index(global_idx);
-            let leaf_sk = prf_node(pk_seed, sk_seed, &prf_adrs);
-            if j == target {
-                sk_val = leaf_sk;
-            }
-            tree_adrs.set_chain_or_height(0);
-            tree_adrs.set_hash_or_index(global_idx);
-            nodes[SLH_FORS_T + j] = tweak_hash(pk_seed, &tree_adrs, &leaf_sk);
+                    let mut tree_adrs = Adrs::new();
+                    tree_adrs.set_layer(0);
+                    tree_adrs.set_tree(tree);
+                    tree_adrs.set_type(ADRS_FORS_TREE);
+                    tree_adrs.set_keypair(leaf_kp);
+
+                    let target = indices[i];
+                    let mut sk_val = [0u8; SLH_N];
+                    for j in 0..SLH_FORS_T {
+                        let global_idx = (base_leaf + j) as u32;
+                        prf_adrs.set_hash_or_index(global_idx);
+                        let leaf_sk = prf_node(pk_seed, sk_seed, &prf_adrs);
+                        if j == target {
+                            sk_val = leaf_sk;
+                        }
+                        tree_adrs.set_chain_or_height(0);
+                        tree_adrs.set_hash_or_index(global_idx);
+                        nodes[SLH_FORS_T + j] = tweak_hash(pk_seed, &tree_adrs, &leaf_sk);
+                    }
+
+                    for h in 1..=SLH_FORS_A {
+                        let level_size = 1usize << (SLH_FORS_A - h);
+                        let level_base = i * level_size;
+                        tree_adrs.set_chain_or_height(h as u32);
+                        for j in 0..level_size {
+                            tree_adrs.set_hash_or_index((level_base + j) as u32);
+                            let idx = level_size + j;
+                            nodes[idx] = tweak_hash_pair(
+                                pk_seed,
+                                &tree_adrs,
+                                &nodes[2 * idx],
+                                &nodes[2 * idx + 1],
+                            );
+                        }
+                    }
+
+                    let s_off = local * stride;
+                    sig_chunk[s_off..s_off + SLH_N].copy_from_slice(&sk_val);
+                    let mut idx = SLH_FORS_T + target;
+                    for step in 0..SLH_FORS_A {
+                        sig_chunk[s_off + (1 + step) * SLH_N..s_off + (2 + step) * SLH_N]
+                            .copy_from_slice(&nodes[idx ^ 1]);
+                        idx >>= 1;
+                    }
+                    root_chunk[local * SLH_N..(local + 1) * SLH_N].copy_from_slice(&nodes[1]);
+                }
+            });
         }
-
-        for h in 1..=SLH_FORS_A {
-            let level_size = 1usize << (SLH_FORS_A - h);
-            let level_base = i * level_size;
-            tree_adrs.set_chain_or_height(h as u32);
-            for j in 0..level_size {
-                tree_adrs.set_hash_or_index((level_base + j) as u32);
-                let idx = level_size + j;
-                nodes[idx] =
-                    tweak_hash_pair(pk_seed, &tree_adrs, &nodes[2 * idx], &nodes[2 * idx + 1]);
-            }
-        }
-
-        sig.extend_from_slice(&sk_val);
-        let mut idx = SLH_FORS_T + target;
-        for _ in 0..SLH_FORS_A {
-            sig.extend_from_slice(&nodes[idx ^ 1]);
-            idx >>= 1;
-        }
-        roots.extend_from_slice(&nodes[1]);
-    }
+    });
 
     let mut root_adrs = Adrs::new();
     root_adrs.set_layer(0);

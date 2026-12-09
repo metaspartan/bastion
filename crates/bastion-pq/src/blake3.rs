@@ -142,6 +142,26 @@ impl Output {
             output_block_counter += 1;
         }
     }
+
+    fn root_output_bytes_xor(&self, out_slice: &mut [u8]) {
+        let mut output_block_counter = 0u64;
+        for out_block in out_slice.chunks_mut(64) {
+            let words = compress(
+                &self.input_cv,
+                &self.block_words,
+                output_block_counter,
+                self.block_len,
+                self.flags | ROOT,
+            );
+            for (word, out_word) in words.iter().zip(out_block.chunks_mut(4)) {
+                let bytes = word.to_le_bytes();
+                for k in 0..out_word.len() {
+                    out_word[k] ^= bytes[k];
+                }
+            }
+            output_block_counter += 1;
+        }
+    }
 }
 
 struct ChunkState {
@@ -302,14 +322,54 @@ impl Blake3Hasher {
         }
         output.root_output_bytes(out);
     }
+    pub fn finalize_xof_xor(&self, out: &mut [u8]) {
+        let mut output = self.chunk_state.output();
+        let mut parent_nodes_remaining = self.cv_stack_len as usize;
+        while parent_nodes_remaining > 0 {
+            parent_nodes_remaining -= 1;
+            output = parent_output(
+                self.cv_stack[parent_nodes_remaining],
+                output.chaining_value(),
+                self.key_words,
+                self.flags,
+            );
+        }
+        output.root_output_bytes_xor(out);
+    }
 }
 
 pub fn blake3_xof_chunks(chunks: &[&[u8]], out: &mut [u8]) {
+    let total_len: usize = chunks.iter().map(|c| c.len()).sum();
+    if total_len <= CHUNK_LEN {
+        let mut cs = ChunkState::new(IV, 0, 0);
+        for c in chunks {
+            cs.update(c);
+        }
+        cs.output().root_output_bytes(out);
+        return;
+    }
     let mut h = Blake3Hasher::new();
     for c in chunks {
         h.update(c);
     }
     h.finalize_xof(out);
+}
+
+pub fn blake3_xof_chunks_xor(chunks: &[&[u8]], out: &mut [u8]) {
+    let total_len: usize = chunks.iter().map(|c| c.len()).sum();
+    if total_len <= CHUNK_LEN {
+        let mut cs = ChunkState::new(IV, 0, 0);
+        for c in chunks {
+            cs.update(c);
+        }
+        cs.output().root_output_bytes_xor(out);
+        return;
+    }
+    let mut h = Blake3Hasher::new();
+    for c in chunks {
+        h.update(c);
+    }
+    h.finalize_xof_xor(out);
 }
 
 pub fn blake3_512_chunks(chunks: &[&[u8]]) -> [u8; 64] {

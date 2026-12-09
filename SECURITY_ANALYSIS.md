@@ -56,8 +56,8 @@ All values below are reproducibly computed and asserted by [`analysis/security_e
 ### 3.3 `BastionZKP-SD-512` v5 (100% Lattice-Free VOLEitH + QuickSilver)
 - $B = 5$ blocks of $b_n = 212 < 256$, $b_w = 87$ ($n = 1060, k = 487, m = 573, w = 435$), $\mathbb{F}_{2^{264}} = \mathbb{F}_{2^8}[Y]/(Y^{33} + Y^3 + \text{0x02})$, $\tau = 22$ GGM trees × $4096$ leaves.
 - Regular witness entropy `4492.0b` < `4584b` syndrome (unique solution); regular combinatorial loss `-15.51b` explicitly subtracted.
-- Regular-adjusted Peters ISD: **`562.79` bits** → Conservative Regular-BJMM (`0.94×`): **`529.02` bits classical / `264.51` bits quantum**.
-- QuickSilver + VOLEitH soundness: **`263.0` bits** (**+24.28 bits above 10,000-yr Solar Dyson ML!**), formally proven in `HypercubeMpc.lean`.
+- Regular-adjusted Peters ISD: **`562.79` bits** → Conservative Regular-BJMM (`0.94×`) key-recovery: **`529.02` bits classical / `264.51` bits quantum**.
+- QuickSilver + VOLEitH Fiat-Shamir soundness: **`263.0` bits classical / `131.5` bits QROM Grover** (under QROM Fiat-Shamir grinding, $\sqrt{2^{263}} = 2^{131.5}$ quantum queries — exceeding NIST Category 5's 128-bit QROM bar). Full **$\ge 256$-bit QROM signature security** (clearing the $2^{238.72}$ 10,000-yr Solar Dyson ML bound) is achieved by the AND-combined dual signature **`BastionSig-512`** via `BastionSLH-512`'s 256.0b QROM preimage & 256.4b QROM FORS security.
 
 ### 3.4 `BastionSLH-512` v5 (100% Lattice-Free WOTS-128 Dual-Hash Hypertree)
 - Dual `SHA3-512` + `BLAKE3-512` ($n = 64$ B), WOTS-128 ($\ell = 76$), $(h=72, d=12, h'=6)$, FORS $(k=40, a=14)$.

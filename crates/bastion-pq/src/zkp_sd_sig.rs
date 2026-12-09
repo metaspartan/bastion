@@ -395,67 +395,101 @@ pub fn sign_hedged(sk: &ZkpSdSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<
     let master_root =
         bastion_hash_512_chunks(b"BASTION-VOLE-ROOTS-v5", &[&sk.prf_key, &salt, msg]);
 
-    let mut tree_nodes: Vec<Vec<[u8; 64]>> = Vec::with_capacity(ZKP_TREES);
+    let mut tree_nodes: Vec<Vec<[u8; 64]>> = vec![Vec::new(); ZKP_TREES];
+    let mut tree_us: Vec<Vec<u8>> = vec![Vec::new(); ZKP_TREES];
+    let mut tree_com_bufs: Vec<Vec<u8>> = vec![Vec::new(); ZKP_TREES];
     let mut v_cols = vec![vec![0u8; ZKP_VOLE_BYTES]; ZKP_DELTA_BITS];
-    let mut u0 = vec![0u8; ZKP_VOLE_BYTES];
+
+    let threads = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(1)
+        .min(ZKP_TREES);
+    let trees_per_thread = (ZKP_TREES + threads - 1) / threads;
+
+    std::thread::scope(|s| {
+        let salt_ref = &salt;
+        let master_ref = &master_root;
+        for (chunk_idx, (((nodes_chunk, us_chunk), com_chunk), vcols_chunk)) in tree_nodes
+            .chunks_mut(trees_per_thread)
+            .zip(tree_us.chunks_mut(trees_per_thread))
+            .zip(tree_com_bufs.chunks_mut(trees_per_thread))
+            .zip(v_cols.chunks_mut(trees_per_thread * ZKP_GGM_DEPTH))
+            .enumerate()
+        {
+            let start_t = chunk_idx * trees_per_thread;
+            s.spawn(move || {
+                let mut tape = vec![0u8; ZKP_VOLE_BYTES];
+                for local in 0..nodes_chunk.len() {
+                    let t = start_t + local;
+                    let t_bytes = (t as u32).to_le_bytes();
+                    let root_t =
+                        bastion_hash_512_chunks(b"BASTION-VOLE-TROOT-v5", &[master_ref, &t_bytes]);
+                    let nodes = ggm_expand_tree(salt_ref, t as u32, &root_t);
+                    let leaves = &nodes[ZKP_PARTIES..2 * ZKP_PARTIES];
+
+                    let mut u_t = vec![0u8; ZKP_VOLE_BYTES];
+                    let mut com_buf = Vec::with_capacity(ZKP_PARTIES * 64);
+
+                    for j in 0..ZKP_PARTIES {
+                        let j_bytes = (j as u32).to_le_bytes();
+                        let com_j = bastion_tweak_512(
+                            b"BASTION-VOLE-COM-v5",
+                            salt_ref,
+                            &t_bytes,
+                            &j_bytes,
+                            &leaves[j],
+                        );
+                        com_buf.extend_from_slice(&com_j);
+                        expand_leaf_tape(salt_ref, t as u32, j as u32, &leaves[j], &mut tape);
+                        for i in 0..ZKP_VOLE_BYTES {
+                            u_t[i] ^= tape[i];
+                        }
+                        for b in 0..ZKP_GGM_DEPTH {
+                            if ((j >> b) & 1) == 1 {
+                                let col = &mut vcols_chunk[local * ZKP_GGM_DEPTH + b];
+                                for i in 0..ZKP_VOLE_BYTES {
+                                    col[i] ^= tape[i];
+                                }
+                            }
+                        }
+                    }
+                    nodes_chunk[local] = nodes;
+                    us_chunk[local] = u_t;
+                    com_chunk[local] = com_buf;
+                }
+                zeroize_bytes(&mut tape);
+            });
+        }
+    });
+
+    let mut u0 = tree_us[0].clone();
     let mut d_witness = vec![0u8; ZKP_WITNESS_BYTES];
+    for i in 0..ZKP_WITNESS_BYTES {
+        d_witness[i] = witness[i] ^ u0[i];
+    }
     let mut c_corrs: Vec<Vec<u8>> = Vec::with_capacity(ZKP_TREES - 1);
     let mut h_coms = Vec::with_capacity(ZKP_TREES * 64);
-
-    let mut tape = vec![0u8; ZKP_VOLE_BYTES];
-    let mut com_buf = Vec::with_capacity(ZKP_PARTIES * 64);
-
-    for t in 0..ZKP_TREES {
+    let t0_bytes = 0u32.to_le_bytes();
+    let h_com_0 = bastion_hash_512_chunks(
+        b"BASTION-VOLE-RCOM-v5",
+        &[&salt, &t0_bytes, &tree_com_bufs[0], &d_witness],
+    );
+    h_coms.extend_from_slice(&h_com_0);
+    for t in 1..ZKP_TREES {
         let t_bytes = (t as u32).to_le_bytes();
-        let root_t = bastion_hash_512_chunks(b"BASTION-VOLE-TROOT-v5", &[&master_root, &t_bytes]);
-        let nodes = ggm_expand_tree(&salt, t as u32, &root_t);
-        let leaves = &nodes[ZKP_PARTIES..2 * ZKP_PARTIES];
-
-        let mut u_t = vec![0u8; ZKP_VOLE_BYTES];
-        com_buf.clear();
-
-        for j in 0..ZKP_PARTIES {
-            let j_bytes = (j as u32).to_le_bytes();
-            let com_j =
-                bastion_tweak_512(b"BASTION-VOLE-COM-v5", &salt, &t_bytes, &j_bytes, &leaves[j]);
-            com_buf.extend_from_slice(&com_j);
-            expand_leaf_tape(&salt, t as u32, j as u32, &leaves[j], &mut tape);
-            for i in 0..ZKP_VOLE_BYTES {
-                u_t[i] ^= tape[i];
-            }
-            for b in 0..ZKP_GGM_DEPTH {
-                if ((j >> b) & 1) == 1 {
-                    let col = &mut v_cols[t * ZKP_GGM_DEPTH + b];
-                    for i in 0..ZKP_VOLE_BYTES {
-                        col[i] ^= tape[i];
-                    }
-                }
-            }
+        let mut c_t = vec![0u8; ZKP_VOLE_BYTES];
+        for i in 0..ZKP_VOLE_BYTES {
+            c_t[i] = u0[i] ^ tree_us[t][i];
         }
-
-        if t == 0 {
-            u0.copy_from_slice(&u_t);
-            for i in 0..ZKP_WITNESS_BYTES {
-                d_witness[i] = witness[i] ^ u0[i];
-            }
-            let h_com_t = bastion_hash_512_chunks(
-                b"BASTION-VOLE-RCOM-v5",
-                &[&salt, &t_bytes, &com_buf, &d_witness],
-            );
-            h_coms.extend_from_slice(&h_com_t);
-        } else {
-            let mut c_t = vec![0u8; ZKP_VOLE_BYTES];
-            for i in 0..ZKP_VOLE_BYTES {
-                c_t[i] = u0[i] ^ u_t[i];
-            }
-            let h_com_t = bastion_hash_512_chunks(
-                b"BASTION-VOLE-RCOM-v5",
-                &[&salt, &t_bytes, &com_buf, &c_t],
-            );
-            h_coms.extend_from_slice(&h_com_t);
-            c_corrs.push(c_t);
-        }
-        tree_nodes.push(nodes);
+        let h_com_t = bastion_hash_512_chunks(
+            b"BASTION-VOLE-RCOM-v5",
+            &[&salt, &t_bytes, &tree_com_bufs[t], &c_t],
+        );
+        h_coms.extend_from_slice(&h_com_t);
+        c_corrs.push(c_t);
+    }
+    for u in &mut tree_us {
+        zeroize_bytes(u);
     }
 
     let h1 = bastion_hash_512_chunks(b"BASTION-VOLE-CH1-v5", &[&pk_bytes, msg, &salt, &h_coms]);
@@ -538,7 +572,6 @@ pub fn sign_hedged(sk: &ZkpSdSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<
     }
 
     zeroize_bytes(&mut witness);
-    zeroize_bytes(&mut tape);
     zeroize_bytes(&mut u0);
     for nodes in &mut tree_nodes {
         for n in nodes.iter_mut() {
@@ -579,65 +612,95 @@ pub fn verify(pk: &ZkpSdPublicKey, msg: &[u8], sig: &[u8]) -> bool {
     let chis = derive_quicksilver_challenges(&h1);
 
     let mut q_cols = vec![vec![0u8; ZKP_VOLE_BYTES]; ZKP_DELTA_BITS];
-    let mut h_coms = Vec::with_capacity(ZKP_TREES * 64);
-    let mut tape = vec![0u8; ZKP_VOLE_BYTES];
-    let mut com_buf = Vec::with_capacity(ZKP_PARTIES * 64);
+    let mut tree_h_coms = vec![[0u8; 64]; ZKP_TREES];
 
     let path_len = ZKP_GGM_DEPTH * 64;
-    for t in 0..ZKP_TREES {
-        let path = &sig[pos..pos + path_len];
-        pos += path_len;
-        let com_hidden = &sig[pos..pos + 64];
-        pos += 64;
+    let tree_stride = path_len + 64;
+    let trees_sig = &sig[pos..pos + ZKP_TREES * tree_stride];
+    let threads = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(1)
+        .min(ZKP_TREES);
+    let trees_per_thread = (ZKP_TREES + threads - 1) / threads;
 
-        let d_t = deltas[t];
-        let leaves = ggm_reconstruct_leaves(&salt, t as u32, d_t, path);
-        let t_bytes = (t as u32).to_le_bytes();
-        com_buf.clear();
+    std::thread::scope(|s| {
+        let salt_ref = &salt;
+        let deltas_ref = &deltas;
+        let c_slices_ref = &c_slices;
+        for (chunk_idx, (hcom_chunk, qcols_chunk)) in tree_h_coms
+            .chunks_mut(trees_per_thread)
+            .zip(q_cols.chunks_mut(trees_per_thread * ZKP_GGM_DEPTH))
+            .enumerate()
+        {
+            let start_t = chunk_idx * trees_per_thread;
+            s.spawn(move || {
+                let mut tape = vec![0u8; ZKP_VOLE_BYTES];
+                let mut com_buf = Vec::with_capacity(ZKP_PARTIES * 64);
+                for local in 0..hcom_chunk.len() {
+                    let t = start_t + local;
+                    let off = t * tree_stride;
+                    let path = &trees_sig[off..off + path_len];
+                    let com_hidden = &trees_sig[off + path_len..off + tree_stride];
 
-        for j in 0..ZKP_PARTIES {
-            if j == d_t {
-                com_buf.extend_from_slice(com_hidden);
-                continue;
-            }
-            let j_bytes = (j as u32).to_le_bytes();
-            let com_j =
-                bastion_tweak_512(b"BASTION-VOLE-COM-v5", &salt, &t_bytes, &j_bytes, &leaves[j]);
-            com_buf.extend_from_slice(&com_j);
-            expand_leaf_tape(&salt, t as u32, j as u32, &leaves[j], &mut tape);
-            let mask = j ^ d_t;
-            for b in 0..ZKP_GGM_DEPTH {
-                if ((mask >> b) & 1) == 1 {
-                    let col = &mut q_cols[t * ZKP_GGM_DEPTH + b];
-                    for i in 0..ZKP_VOLE_BYTES {
-                        col[i] ^= tape[i];
+                    let d_t = deltas_ref[t];
+                    let leaves = ggm_reconstruct_leaves(salt_ref, t as u32, d_t, path);
+                    let t_bytes = (t as u32).to_le_bytes();
+                    com_buf.clear();
+
+                    for j in 0..ZKP_PARTIES {
+                        if j == d_t {
+                            com_buf.extend_from_slice(com_hidden);
+                            continue;
+                        }
+                        let j_bytes = (j as u32).to_le_bytes();
+                        let com_j = bastion_tweak_512(
+                            b"BASTION-VOLE-COM-v5",
+                            salt_ref,
+                            &t_bytes,
+                            &j_bytes,
+                            &leaves[j],
+                        );
+                        com_buf.extend_from_slice(&com_j);
+                        expand_leaf_tape(salt_ref, t as u32, j as u32, &leaves[j], &mut tape);
+                        let mask = j ^ d_t;
+                        for b in 0..ZKP_GGM_DEPTH {
+                            if ((mask >> b) & 1) == 1 {
+                                let col = &mut qcols_chunk[local * ZKP_GGM_DEPTH + b];
+                                for i in 0..ZKP_VOLE_BYTES {
+                                    col[i] ^= tape[i];
+                                }
+                            }
+                        }
+                    }
+
+                    if t == 0 {
+                        hcom_chunk[local] = bastion_hash_512_chunks(
+                            b"BASTION-VOLE-RCOM-v5",
+                            &[salt_ref, &t_bytes, &com_buf, d_witness],
+                        );
+                    } else {
+                        let c_t = c_slices_ref[t - 1];
+                        for b in 0..ZKP_GGM_DEPTH {
+                            if ((d_t >> b) & 1) == 1 {
+                                let col = &mut qcols_chunk[local * ZKP_GGM_DEPTH + b];
+                                for i in 0..ZKP_VOLE_BYTES {
+                                    col[i] ^= c_t[i];
+                                }
+                            }
+                        }
+                        hcom_chunk[local] = bastion_hash_512_chunks(
+                            b"BASTION-VOLE-RCOM-v5",
+                            &[salt_ref, &t_bytes, &com_buf, c_t],
+                        );
                     }
                 }
-            }
+            });
         }
+    });
 
-        if t == 0 {
-            let h_com_t = bastion_hash_512_chunks(
-                b"BASTION-VOLE-RCOM-v5",
-                &[&salt, &t_bytes, &com_buf, d_witness],
-            );
-            h_coms.extend_from_slice(&h_com_t);
-        } else {
-            let c_t = c_slices[t - 1];
-            for b in 0..ZKP_GGM_DEPTH {
-                if ((d_t >> b) & 1) == 1 {
-                    let col = &mut q_cols[t * ZKP_GGM_DEPTH + b];
-                    for i in 0..ZKP_VOLE_BYTES {
-                        col[i] ^= c_t[i];
-                    }
-                }
-            }
-            let h_com_t = bastion_hash_512_chunks(
-                b"BASTION-VOLE-RCOM-v5",
-                &[&salt, &t_bytes, &com_buf, c_t],
-            );
-            h_coms.extend_from_slice(&h_com_t);
-        }
+    let mut h_coms = Vec::with_capacity(ZKP_TREES * 64);
+    for hc in &tree_h_coms {
+        h_coms.extend_from_slice(hc);
     }
 
     let h1_check = bastion_hash_512_chunks(b"BASTION-VOLE-CH1-v5", &[&pk_bytes, msg, &salt, &h_coms]);

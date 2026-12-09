@@ -203,12 +203,14 @@ ALGORITHMS = [
         "lean4_formal_reductions": True,
     },
     {
-        "name": "BastionZKP-SD-512 v5 (VOLEitH+QuickSilver)",
+        "name": "BastionZKP-SD-512 v5 (VOLEitH+QuickSilver Standalone)",
         "kind": "Sig",
         "maturity": "Experimental Research Prototype",
         "lattice_classification": "100% Lattice-Free (VOLEitH 5-Block F256 SD)",
-        "conservative_classical_bits": 529.0,
-        "conservative_quantum_bits": 264.5,
+        "conservative_classical_bits": 263.0,
+        "conservative_quantum_bits": 131.5,
+        "key_recovery_conservative_classical_bits": 529.0,
+        "key_recovery_conservative_quantum_bits": 264.5,
         "pk_bytes": 637,
         "sk_bytes": 64,
         "output_bytes": 39506,
@@ -217,7 +219,7 @@ ALGORITHMS = [
         "survives_structured_ring_break": True,
         "survives_total_lattice_break": True,
         "survives_single_hash_break": True,
-        "clears_10ky_solar_dyson_ml_bound": True,
+        "clears_10ky_solar_dyson_ml_bound": False,
         "lean4_formal_reductions": True,
     },
     {
@@ -266,12 +268,11 @@ def main() -> int:
     assert set(full_survivors) == {
         "BastionCode-512 v5 (ZeroLattice KEM)",
         "BastionKEM-512 v5 (Hybrid Defense-in-Depth)",
-        "BastionZKP-SD-512 v5 (VOLEitH+QuickSilver)",
         "BastionSig-512 v5 (ZeroLattice Dual Sig)",
     }
 
     report = {
-        "suite_version": "5.0.0",
+        "suite_version": "5.2.0",
         "caveat": "BastionPQ-512 is an experimental research prototype awaiting independent peer review. The 10,000-year Solar Dyson Sphere Margolus-Levitin bound (2^238.72 quantum ops) applies strictly to unstructured/generic search; structural cryptanalysis remains the primary real-world risk.",
         "total_algorithms_evaluated": len(scored),
         "design_criteria": ASSUMPTION_KEYS,

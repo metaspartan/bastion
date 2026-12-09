@@ -310,7 +310,7 @@ def sim_live_binary_entropy():
 
 def main():
     report = {
-        "suite_version": "5.0.0",
+        "suite_version": "5.2.0",
         "simulation_1_kardashev_ii_solar_dyson_bounds": sim_kardashev_ii_solar_dyson_bounds(),
         "simulation_2_empirical_lll_lattice_scaling": sim_lll_lattice_scaling(),
         "simulation_3_empirical_prange_isd_scaling": sim_prange_isd_empirical(),

@@ -119,7 +119,7 @@ fn run_self_test() -> Result<(), String> {
         return Err("Ratchet roundtrip failed".to_string());
     }
 
-    println!("ALL BastionPQ-512 v5.0.0 SELF-TESTS PASSED");
+    println!("ALL BastionPQ-512 v5.2.0 SELF-TESTS PASSED");
     Ok(())
 }
 
@@ -176,7 +176,7 @@ fn run_e2e_demo() -> Result<(), String> {
         return Err("Epoch 1 decrypt mismatch".to_string());
     }
 
-    println!("BASTIONPQ-512 v5.0.0 FULL-STACK E2E PROOF PASSED in {:?}", t_start.elapsed());
+    println!("BASTIONPQ-512 v5.2.0 FULL-STACK E2E PROOF PASSED in {:?}", t_start.elapsed());
     println!("  64-Bit-Time Cert:    Verified valid through year 12,026 against 64-byte compact PK");
     println!(
         "  Ephemeral KEM:       PK={} B, CT={} B, Shared Secret=64 B (512 bits)",
@@ -254,7 +254,7 @@ fn run_benchmark() {
     let enc_mbs = 1.0 / t_aead_enc.as_secs_f64();
     let dec_mbs = 1.0 / t_aead_dec.as_secs_f64();
 
-    println!("BastionPQ-512 v5.0.0 Full-Stack Benchmark Results:");
+    println!("BastionPQ-512 v5.2.0 Full-Stack Benchmark Results:");
     println!(
         "  BastionCode-512 v5 (CT):    keygen={:?}, encaps={:?}, decaps={:?} (pk={} B, ct={} B, wire={} B)",
         t_code_kg,

@@ -338,3 +338,26 @@ fn adv_pki_two_level_certificate_chain_and_field_tamper() {
     bad_caps.capabilities |= cert::CAP_CA;
     assert!(!bad_caps.verify_at(&root_pk, t0));
 }
+
+#[test]
+fn adv_multithreaded_determinism_slh_and_voleith() {
+    let seed = [0x4Bu8; 64];
+    let rand = [0x9Du8; 64];
+    let msg = b"Deterministic parallel execution check";
+
+    let (z_pk1, z_sk1) = zkp_sd_sig::keygen_from_seed(seed);
+    let (z_pk2, z_sk2) = zkp_sd_sig::keygen_from_seed(seed);
+    assert_eq!(z_pk1.to_bytes(), z_pk2.to_bytes());
+    let z_s1 = zkp_sd_sig::sign_hedged(&z_sk1, msg, &rand);
+    let z_s2 = zkp_sd_sig::sign_hedged(&z_sk2, msg, &rand);
+    assert_eq!(z_s1, z_s2);
+    assert!(zkp_sd_sig::verify(&z_pk1, msg, &z_s1));
+
+    let (s_pk1, s_sk1) = slh_sig::keygen_from_seed(seed);
+    let (s_pk2, s_sk2) = slh_sig::keygen_from_seed(seed);
+    assert_eq!(s_pk1.to_bytes(), s_pk2.to_bytes());
+    let s_s1 = slh_sig::sign_hedged(&s_sk1, msg, &rand);
+    let s_s2 = slh_sig::sign_hedged(&s_sk2, msg, &rand);
+    assert_eq!(s_s1, s_s2);
+    assert!(slh_sig::verify(&s_pk1, msg, &s_s1));
+}

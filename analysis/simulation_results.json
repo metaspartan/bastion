@@ -1,5 +1,5 @@
 {
-  "suite_version": "5.0.0",
+  "suite_version": "5.2.0",
   "simulation_1_kardashev_ii_solar_dyson_bounds": {
     "scope_note": "Full Solar Luminosity (3.828e26 W) Margolus-Levitin quantum speed limit and 2.725 K CMB Landauer erasure limit bound unstructured/generic search only; structural cryptanalysis remains the primary real-world risk.",
     "milestones": [
@@ -55,28 +55,28 @@
       {
         "toy_dimension": 8,
         "lll_swaps": 72,
-        "elapsed_ms": 8.58,
+        "elapsed_ms": 8.1,
         "shortest_vector_norm": 29.14,
         "empirical_root_hermite_delta": 0.99
       },
       {
         "toy_dimension": 12,
         "lll_swaps": 213,
-        "elapsed_ms": 69.85,
+        "elapsed_ms": 71.73,
         "shortest_vector_norm": 32.56,
         "empirical_root_hermite_delta": 1.0026
       },
       {
         "toy_dimension": 16,
         "lll_swaps": 368,
-        "elapsed_ms": 349.44,
+        "elapsed_ms": 308.21,
         "shortest_vector_norm": 37.19,
         "empirical_root_hermite_delta": 1.0103
       },
       {
         "toy_dimension": 20,
         "lll_swaps": 637,
-        "elapsed_ms": 1091.09,
+        "elapsed_ms": 1023.0,
         "shortest_vector_norm": 42.94,
         "empirical_root_hermite_delta": 1.0155
       }

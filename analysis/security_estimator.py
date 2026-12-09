@@ -227,15 +227,13 @@ def main():
     min_suite_conservative_quantum = min(
         code_bjmm_conservative / 2.0,
         plwe_qu_paranoid,
-        zkp_bjmm_reg_conservative / 2.0,
-        zkp_soundness_qs,
         256.0,
         -slh_fors_log2 / 2.0,
     )
 
     report = {
         "suite": "BastionPQ-512",
-        "version": "5.0.0",
+        "version": "5.2.0",
         "maturity": "experimental-research-prototype",
         "kardashev_ii_solar_dyson_10000y_physics": {
             "solar_luminosity_watts": l_sun,
@@ -304,7 +302,9 @@ def main():
             "regular_adjusted_peters_classical_bits": round(zkp_peters_reg, 2),
             "conservative_regular_bjmm_classical_bits": round(zkp_bjmm_reg_conservative, 2),
             "conservative_regular_bjmm_quantum_bits": round(zkp_bjmm_reg_conservative / 2.0, 2),
-            "quicksilver_voleith_soundness_bits": round(zkp_soundness_qs, 2),
+            "quicksilver_voleith_classical_soundness_bits": round(zkp_soundness_qs, 2),
+            "quicksilver_voleith_qrom_grover_soundness_bits": round(zkp_soundness_qs / 2.0, 2),
+            "qrom_note": "Standalone ZKP exceeds NIST Category 5 (131.5b QROM Fiat-Shamir, 264.5b Q ISD); full 256b QROM signature floor is achieved via BastionSig-512 dual AND-combiner with BastionSLH-512.",
             "pk_bytes": 637,
             "exact_sig_bytes": 39506,
             "total_wire_pk_plus_sig_bytes": 40143,

@@ -1,5 +1,17 @@
 # Changelog
 
+## [5.2.0] - 2026-12-09
+
+### 6×–20× Speedups (Zero Dependencies) & QROM Claim Audit
+- **Unrolled Keccak-f1600 & Zero-Allocation BLAKE3/XOF (`keccak.rs`, `blake3.rs`, `hash.rs`):** Unrolled `keccak_f1600` into 25 register lanes with compile-time rotations and 8-byte lane squeezing; added single-chunk fast path in `blake3.rs` (avoiding 1,728 B `cv_stack` zeroing on inputs $\le 1024$ B) and in-place `blake3_xof_chunks_xor` (zero temporary heap allocations in `bastion_xof_chunks`).
+- **Deterministic Pure-`std` Multi-Core Parallelism (`slh_sig.rs`, `zkp_sd_sig.rs`):** Parallelized XMSS leaf generation, 40 FORS trees, and all 22 VOLEitH GGM trees in sign & verify via `std::thread::scope` (zero external dependencies, bit-for-bit identical KATs):
+  - `BastionZKP-SD-512` v5: Sign `1.03 s -> 161.2 ms` (**6.4× faster vs v5.0, 19.7× faster vs v4**), Verify `1.02 s -> 133.9 ms` (**7.6× faster vs v5.0, 21.2× faster vs v4**), KeyGen `1.25 ms`.
+  - `BastionSLH-512` v5: Sign `11.97 s -> 1.53 s` (**7.8× faster**), KeyGen `764 ms -> 97.7 ms` (**7.8× faster**).
+  - `BastionSig-512` v5 combined: Sign `~1.69 s`, Verify `~212 ms`.
+  - `BastionAEAD-512` (1 MiB): `94.3–96.5 MiB/s`; `BastionPlainLWE-2048`: `32.6–35.4 ms`.
+- **Forensic QROM Claim Hardening (`security_estimator.py`, `comparison_security_tests.py`, `QuantumBounds.lean`, docs):** Explicitly distinguished standalone `BastionZKP-SD-512` v5's QROM Fiat-Shamir Grover soundness (`131.5b` QROM / `263.0b` classical, exceeding NIST Category 5, alongside `264.5b` Q ISD key-recovery) from full dual `BastionSig-512` v5's `>=256b` QROM security (via `BastionSLH-512`'s 256b preimage + 256.4b QROM FORS).
+- **Multithreaded Determinism Test (`adversarial_tests.rs` — 32 total Rust tests):** Added `adv_multithreaded_determinism_slh_and_voleith` verifying exact byte-for-byte determinism across parallel executions.
+
 ## [5.1.0] - 2026-12-09
 
 ### Constant-Time Hardening, Standalone 39.5 KB VOLEitH C99 ABI, & Expanded Adversarial Tests

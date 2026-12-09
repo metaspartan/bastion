@@ -20,7 +20,7 @@ All figures below are generated and asserted by [`analysis/security_estimator.py
 | **FrodoKEM-1344** *(ISO/BSI)* | Conservative | Unstructured Lattice | ✅ | ✅ | ❌ | ❌ | ❌ (`194.0b`) | ❌ | 2/6 |
 | **`BastionCode-512` v5** | Experimental | **100% Lattice-Free** | ✅ | ✅ | ✅ | ✅ | **✅ (`258.9b`)** | ✅ | **6/6** |
 | **`BastionKEM-512` v5** | Experimental | Lattice-Hedged Hybrid | ✅ | ✅ | ✅ | ✅ | **✅ (`258.9b`/`297.4b`)** | ✅ | **6/6** |
-| **`BastionZKP-SD-512` v5** | Experimental | **100% Lattice-Free** | ✅ | ✅ | ✅ | ✅ | **✅ (`264.5b`/`263.0b`)** | ✅ | **6/6** |
+| **`BastionZKP-SD-512` v5** *(Standalone)* | Experimental | **100% Lattice-Free** | ✅ | ✅ | ✅ | ✅ | ❌ (`131.5b` QROM FS / `264.5b` Q ISD) | ✅ | 5/6 *(NIST L5+)* |
 | **`BastionSig-512` v5** | Experimental | **100% Lattice-Free** | ✅ | ✅ | ✅ | ✅ | **✅ (`256.0b`)** | ✅ | **6/6** |
 
 ---
@@ -47,7 +47,7 @@ All figures below are generated and asserted by [`analysis/security_estimator.py
 | **ML-DSA-87** *(FIPS 204)* | Structured-Ring Lattice | 252.3b / 229.0b | 252.3b / 179.3b (`0.2075β`) | 2,592 B | 4,896 B | 4,627 B | **7,219 B** |
 | **FAEST-256s** *(NIST R3)* | 100% Lattice-Free (VOLEitH) | 256b / 128b | 256b / 128b | 64 B | 32 B | ~11,200 B | **~11,264 B** |
 | **SLH-DSA-256s / 256f** *(FIPS 205)* | 100% Lattice-Free (Hash) | 256b / 128b | 256b / 128b | 64 B | 128 B | 29,792 / 49,856 B | **29,856 / 49,920 B** |
-| **`BastionZKP-SD-512` v5** | **100% Lattice-Free** *(VOLEitH+QS)* | 562.8b / 281.4b *(Reg-Peters)* | **529.0b / 264.5b** *(Reg-BJMM)*, $2^{-263}$ ZKP | 637 B | 64 B | **39,506 B** | **40,143 B** |
+| **`BastionZKP-SD-512` v5** | **100% Lattice-Free** *(VOLEitH+QS)* | 562.8b ISD / 263b FS | **263.0b C / 131.5b QROM** *(FS)*; **529b/264.5b** *(ISD)* | 637 B | 64 B | **39,506 B** | **40,143 B** |
 | **`BastionSLH-512` v5** | **100% Lattice-Free** *(WOTS-128 Dual-Hash)* | 512–512.8b / 256–256.4b | **512.0b / 256.0b** | 128 B | 64 B | **101,440 B** | **101,568 B** |
 | **`BastionSig-512` v5** | **100% Lattice-Free** *(Dual SLH+VOLE)* | >512b / >256b | **512.0b / 256.0b** | 64 B commit *(765 B full)* | 64 B | **140,954 B** | **141,719 B** *(self-contained)* |
 

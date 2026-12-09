@@ -1,9 +1,9 @@
 name: BastionPQ-512
-version: 5.0.0
+version: 5.2.0
 maturity: experimental-research-prototype
 type: hybrid-pqc-suite
 claimed-nist-level: 5+
-claimed-security: IND-CCA2 / SUF-CMA (>=512-bit classical / >=256-bit quantum across every primitive even under conservative DOOM, BJMM, Regular-BJMM, and 0.2075-beta lower bounds; clears 10000-year Solar Dyson Sphere Margolus-Levitin 2^238.72 generic search bound by >=17.3 bits)
+claimed-security: IND-CCA2 / SUF-CMA (>=512-bit classical / >=256-bit quantum/QROM across every primary suite primitive under conservative DOOM, BJMM, Regular-BJMM, and 0.2075-beta lower bounds, clearing the 10000-year Solar Dyson Sphere Margolus-Levitin 2^238.72 generic search bound by >=17.3 bits; standalone BastionZKP-SD-512 provides 264.5b quantum ISD key-recovery and 263b classical / 131.5b QROM Grover Fiat-Shamir soundness, exceeding NIST Cat 5 128b QROM)
 principal-submitters:
   - Carsen Klock
 license: MIT
@@ -79,7 +79,7 @@ signatures:
       - VOLEitH + QuickSilver 5-Block F256 SD (39506 B)
 implementations:
   - name: clean-rust-c99-abi
-    version: 5.0.0
+    version: 5.2.0
     zero-lattice-build-flag: cargo build -p bastion-pq --no-default-features
     supported-platforms:
       - architecture: x86_64

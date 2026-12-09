@@ -1,4 +1,4 @@
-use crate::blake3::{blake3_512_chunks, blake3_xof_chunks};
+use crate::blake3::{blake3_512_chunks, blake3_xof_chunks_xor};
 use crate::keccak::{sha3_512_chunks, shake256_chunks};
 
 pub fn bastion_hash_1024_chunks(domain: &[u8], chunks: &[&[u8]]) -> [u8; 128] {
@@ -69,7 +69,6 @@ pub fn bastion_hash_1024(domain: &[u8], data: &[u8]) -> [u8; 128] {
 
 pub fn bastion_xof_chunks(domain: &[u8], chunks: &[&[u8]], out: &mut [u8]) {
     let dom_len = (domain.len() as u64).to_le_bytes();
-    let mut b3_out = vec![0u8; out.len()];
     if chunks.len() <= 9 {
         let mut sha_buf = [&[][..]; 12];
         let mut b3_buf = [&[][..]; 12];
@@ -85,7 +84,7 @@ pub fn bastion_xof_chunks(domain: &[u8], chunks: &[&[u8]], out: &mut [u8]) {
         }
         let n = 3 + chunks.len();
         shake256_chunks(&sha_buf[..n], out);
-        blake3_xof_chunks(&b3_buf[..n], &mut b3_out);
+        blake3_xof_chunks_xor(&b3_buf[..n], out);
     } else {
         let mut sha_vec = Vec::with_capacity(chunks.len() + 3);
         sha_vec.push(b"\x02BASTION-XOF-SHAKE\x00".as_slice());
@@ -100,12 +99,8 @@ pub fn bastion_xof_chunks(domain: &[u8], chunks: &[&[u8]], out: &mut [u8]) {
         b3_vec.extend_from_slice(chunks);
 
         shake256_chunks(&sha_vec, out);
-        blake3_xof_chunks(&b3_vec, &mut b3_out);
+        blake3_xof_chunks_xor(&b3_vec, out);
     }
-    for i in 0..out.len() {
-        out[i] ^= b3_out[i];
-    }
-    crate::ct::zeroize_bytes(&mut b3_out);
 }
 
 pub fn bastion_xof(domain: &[u8], data: &[u8], out: &mut [u8]) {
