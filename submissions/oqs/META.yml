@@ -1,9 +1,9 @@
 name: BastionPQ-512
-version: 4.0.0
+version: 5.0.0
 maturity: experimental-research-prototype
 type: hybrid-pqc-suite
 claimed-nist-level: 5+
-claimed-security: IND-CCA2 / SUF-CMA (512-bit classical / >=256-bit quantum nominal; conservative DOOM/BJMM/0.2075-beta bounds documented)
+claimed-security: IND-CCA2 / SUF-CMA (>=512-bit classical / >=256-bit quantum across every primitive even under conservative DOOM, BJMM, Regular-BJMM, and 0.2075-beta lower bounds; clears 10000-year Solar Dyson Sphere Margolus-Levitin 2^238.72 generic search bound by >=17.3 bits)
 principal-submitters:
   - Carsen Klock
 license: MIT
@@ -20,7 +20,7 @@ formal-verification:
   prover: Lean 4.36.0
   sorry-count: 0
   custom-axioms: 0
-  scope: algebraic correctness, combiner reductions, and parameter arithmetic inequalities (does not prove asymptotic hardness of SD or LWE)
+  scope: algebraic correctness (including QuickSilver VOLEitH degree-2 completeness/soundness), combiner reductions, and parameter/physics arithmetic inequalities (does not prove asymptotic hardness of SD or LWE)
   modules:
     - BastionProofs.Combiners
     - BastionProofs.HashSignatures
@@ -35,14 +35,14 @@ kems:
     profile: HybridDefenseInDepth
     lattice-free: false
     structured-ring-free: true
-    length-public-key: 88197
+    length-public-key: 84101
     length-secret-key: 64
-    length-ciphertext: 78026
-    length-wire-pk-plus-ct: 166223
+    length-ciphertext: 73930
+    length-wire-pk-plus-ct: 158031
     length-shared-secret: 64
     assumptions:
-      - Quasi-Cyclic Syndrome Decoding (p=180259, w=263)
-      - Unstructured Plain-LWE (n=2048, q=65536, eta=3)
+      - Quasi-Cyclic Syndrome Decoding (p=180259, w=269, wr=275; conservative DOOM+BJMM 517.8b C / 258.9b Q)
+      - Unstructured Plain-LWE (n=2048, q=65536, eta=2, 15b PK / 14b CT; paranoid 0.2075-beta 297.3b Q)
   - name: BastionCode-512
     profile: ZeroLattice
     lattice-free: true
@@ -53,23 +53,33 @@ kems:
     length-wire-pk-plus-ct: 67727
     length-shared-secret: 64
     assumptions:
-      - Quasi-Cyclic Syndrome Decoding (100% Lattice-Free)
+      - Quasi-Cyclic Syndrome Decoding (100% Lattice-Free, conservative DOOM+BJMM 517.8b C / 258.9b Q)
 signatures:
+  - name: BastionZKP-SD-512
+    profile: ZeroLattice
+    lattice-free: true
+    structured-ring-free: true
+    length-public-key: 637
+    length-secret-key: 64
+    length-signature-exact: 39506
+    length-wire-pk-plus-sig: 40143
+    assumptions:
+      - VOLE-in-the-Head + QuickSilver over 5-Block F256 SD (n=1060, k=487, m=573, w=435, 22 trees x 4096 leaves, GF(2^264))
   - name: BastionSig-512
     profile: ZeroLattice
     lattice-free: true
     structured-ring-free: true
     length-public-key-compact: 64
-    length-public-key-full: 792
+    length-public-key-full: 765
     length-secret-key: 64
-    length-signature-exact: 168848
-    length-wire-self-contained-pk-plus-sig: 169640
+    length-signature-exact: 140954
+    length-wire-self-contained-pk-plus-sig: 141719
     assumptions:
-      - Dual-Hash Stateless Hypertree (SHA3-512 + BLAKE3-512, n=64, h=72, d=12, w=64, FORS 44x13)
-      - 5-Block F256 Split-Weight Hypercube-MPCitH over Unstructured GF(256) SD (n=1200, m=600, w=410, B=5, N=2048, R=25)
+      - Dual-Hash Stateless Hypertree (SHA3-512 + BLAKE3-512, n=64, h=72, d=12, w=128, FORS 40x14, 101440 B)
+      - VOLEitH + QuickSilver 5-Block F256 SD (39506 B)
 implementations:
   - name: clean-rust-c99-abi
-    version: 4.0.0
+    version: 5.0.0
     zero-lattice-build-flag: cargo build -p bastion-pq --no-default-features
     supported-platforms:
       - architecture: x86_64

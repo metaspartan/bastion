@@ -122,11 +122,15 @@ theorem cert_u64_timestamp_no_signed_overflow :
   decide
 
 set_option exponentiation.threshold 512 in
-theorem bastion_zkp_v4_soundness_and_wire_bounds :
-    2048 ^ 25 = 2 ^ 275 ∧
-    192 + 25 * (11 * 64 + 64 + 1420 + 60) = 56392 ∧
-    64 + 44 * 14 * 64 + 12 * (89 + 6) * 64 = 112448 ∧
-    8 + 112448 + 56392 = 168848 := by
+theorem bastion_v5_exact_wire_and_soundness_identities :
+    4096 ^ 22 = 2 ^ 264 ∧
+    192 + 33 + 922 + 21 * 955 + 22 * (12 * 64 + 64) = 39506 ∧
+    64 + 40 * 15 * 64 + 12 * (76 + 6) * 64 = 101440 ∧
+    8 + 101440 + 39506 = 140954 ∧
+    64 + (2048 * 16 * 15) / 8 = 61504 ∧
+    (8 * 2048 * 14) / 8 + 128 = 28800 ∧
+    22597 + 61504 = 84101 ∧
+    45130 + 28800 = 73930 := by
   decide
 
 end BastionProofs.FullStack

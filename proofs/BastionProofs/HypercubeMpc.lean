@@ -179,13 +179,84 @@ theorem split_weight_5block_total_bound {F : Type} [Char2Field F] [DecidableEq F
   rw [countPred_append, countPred_append, countPred_append, countPred_append]
   omega
 
+theorem quicksilver_vole_identity {F : Type} [Char2Field F]
+    (delta ms mq s q : F) :
+    let ks := Char2Field.add ms (Char2Field.mul delta s)
+    let kq := Char2Field.add mq (Char2Field.mul delta q)
+    Char2Field.mul ks kq =
+      Char2Field.add
+        (Char2Field.add
+          (Char2Field.mul ms mq)
+          (Char2Field.mul delta
+            (Char2Field.add (Char2Field.mul ms q) (Char2Field.mul mq s))))
+        (Char2Field.mul (Char2Field.mul delta delta) (Char2Field.mul s q)) := by
+  dsimp only
+  have h1 : Char2Field.mul (Char2Field.add ms (Char2Field.mul delta s))
+                           (Char2Field.add mq (Char2Field.mul delta q)) =
+            Char2Field.add
+              (Char2Field.add (Char2Field.mul ms mq) (Char2Field.mul ms (Char2Field.mul delta q)))
+              (Char2Field.add (Char2Field.mul (Char2Field.mul delta s) mq)
+                              (Char2Field.mul (Char2Field.mul delta s) (Char2Field.mul delta q))) := by
+    rw [Char2Field.right_distrib, Char2Field.left_distrib, Char2Field.left_distrib]
+  have h2 : Char2Field.mul ms (Char2Field.mul delta q) = Char2Field.mul delta (Char2Field.mul ms q) := by
+    rw [← Char2Field.mul_assoc, Char2Field.mul_comm ms delta, Char2Field.mul_assoc]
+  have h3 : Char2Field.mul (Char2Field.mul delta s) mq = Char2Field.mul delta (Char2Field.mul mq s) := by
+    rw [Char2Field.mul_assoc, Char2Field.mul_comm s mq]
+  have h4 : Char2Field.mul (Char2Field.mul delta s) (Char2Field.mul delta q) =
+            Char2Field.mul (Char2Field.mul delta delta) (Char2Field.mul s q) := by
+    calc
+      Char2Field.mul (Char2Field.mul delta s) (Char2Field.mul delta q)
+          = Char2Field.mul delta (Char2Field.mul s (Char2Field.mul delta q)) := Char2Field.mul_assoc _ _ _
+      _ = Char2Field.mul delta (Char2Field.mul (Char2Field.mul s delta) q) := by rw [← Char2Field.mul_assoc s delta q]
+      _ = Char2Field.mul delta (Char2Field.mul (Char2Field.mul delta s) q) := by rw [Char2Field.mul_comm s delta]
+      _ = Char2Field.mul delta (Char2Field.mul delta (Char2Field.mul s q)) := by rw [Char2Field.mul_assoc delta s q]
+      _ = Char2Field.mul (Char2Field.mul delta delta) (Char2Field.mul s q) := (Char2Field.mul_assoc _ _ _).symm
+  rw [h1, h2, h3, h4, ← Char2Field.add_assoc, Char2Field.add_assoc (Char2Field.mul ms mq),
+      ← Char2Field.left_distrib delta]
+
+theorem quicksilver_vole_completeness {F : Type} [Char2Field F]
+    (delta ms mq s q : F) (hzero : Char2Field.mul s q = Char2Field.zero) :
+    let ks := Char2Field.add ms (Char2Field.mul delta s)
+    let kq := Char2Field.add mq (Char2Field.mul delta q)
+    Char2Field.mul ks kq =
+      Char2Field.add
+        (Char2Field.mul ms mq)
+        (Char2Field.mul delta (Char2Field.add (Char2Field.mul ms q) (Char2Field.mul mq s))) := by
+  dsimp only
+  rw [quicksilver_vole_identity, hzero, Char2Field.mul_zero, Char2Field.add_zero]
+
+theorem quicksilver_vole_soundness {F : Type} [Char2Field F]
+    (delta ms mq s q : F) (hdelta : delta ≠ Char2Field.zero)
+    (hpass :
+      let ks := Char2Field.add ms (Char2Field.mul delta s)
+      let kq := Char2Field.add mq (Char2Field.mul delta q)
+      Char2Field.mul ks kq =
+        Char2Field.add
+          (Char2Field.mul ms mq)
+          (Char2Field.mul delta (Char2Field.add (Char2Field.mul ms q) (Char2Field.mul mq s)))) :
+    Char2Field.mul s q = Char2Field.zero := by
+  dsimp only at hpass
+  rw [quicksilver_vole_identity] at hpass
+  let base := Char2Field.add (Char2Field.mul ms mq)
+    (Char2Field.mul delta (Char2Field.add (Char2Field.mul ms q) (Char2Field.mul mq s)))
+  have h1 := congrArg (Char2Field.add base) hpass
+  change Char2Field.add base (Char2Field.add base (Char2Field.mul (Char2Field.mul delta delta) (Char2Field.mul s q))) =
+         Char2Field.add base base at h1
+  rw [← Char2Field.add_assoc, Char2Field.add_self, char2_zero_add] at h1
+  rcases Char2Field.no_zero_div (Char2Field.mul delta delta) (Char2Field.mul s q) h1 with hdd | hsq
+  · rcases Char2Field.no_zero_div delta delta hdd with hd | hd
+    · exact False.elim (hdelta hd)
+    · exact False.elim (hdelta hd)
+  · exact hsq
+
 set_option exponentiation.threshold 512 in
-theorem bastion_hypercube_v4_5block_f256_and_wots64 :
-    5 * 240 = 1200 ∧
-    5 * 82 = 410 ∧
-    240 < 256 ∧
-    2048 ^ 25 = 2 ^ 275 ∧
-    (64 - 1) * 86 < 64 ^ 3 := by
+theorem bastion_voleith_v5_params_and_wots128 :
+    5 * 212 = 1060 ∧
+    5 * 87 = 435 ∧
+    212 < 256 ∧
+    22 * 12 = 264 ∧
+    4096 ^ 22 = 2 ^ 264 ∧
+    (128 - 1) * 74 < 128 ^ 2 := by
   decide
 
 end BastionProofs.HypercubeMpc

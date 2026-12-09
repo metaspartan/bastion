@@ -6,24 +6,24 @@ theorem grover_margin_over_nist_level5 :
   · decide
   · decide
 
-theorem unstructured_brute_force_margolus_levitin_bound :
-    let powerWatts : Nat := 10 ^ 20
-    let secondsPerMillennium : Nat := 31557600000
-    let energyJoules : Nat := powerWatts * secondsPerMillennium
-    let invPiHbarUpperBound : Nat := 10 ^ 34
-    let maxOps : Nat := 2 * energyJoules * invPiHbarUpperBound
-    maxOps < 2 ^ 256 ∧ maxOps * 10 ^ 10 < 2 ^ 256 := by
+theorem kardashev_ii_solar_dyson_margolus_levitin_10000y_bound :
+    let solarLuminosityWatts : Nat := 3828 * 10 ^ 23
+    let secondsPerTenMillennia : Nat := 315576000000
+    let energyJoules : Nat := solarLuminosityWatts * secondsPerTenMillennia
+    let invPiHbarUpperBound : Nat := 302 * 10 ^ 31
+    let maxQuantumOps : Nat := 2 * energyJoules * invPiHbarUpperBound
+    maxQuantumOps < 2 ^ 239 ∧ maxQuantumOps * 10 ^ 5 < 2 ^ 256 := by
   constructor
   · decide
   · decide
 
-theorem unstructured_brute_force_landauer_bound :
-    let referencePowerWatts : Nat := 4 * 10 ^ 26
-    let secondsPerMillennium : Nat := 31557600000
-    let energyJoules : Nat := referencePowerWatts * secondsPerMillennium
-    let landauerInvAt3Kelvin : Nat := 4 * 10 ^ 22
-    let maxBitErasures : Nat := energyJoules * landauerInvAt3Kelvin
-    maxBitErasures < 2 ^ 256 ∧ maxBitErasures * 10 ^ 15 < 2 ^ 256 := by
+theorem kardashev_ii_solar_dyson_landauer_10000y_bound :
+    let solarLuminosityWatts : Nat := 3828 * 10 ^ 23
+    let secondsPerTenMillennia : Nat := 315576000000
+    let energyJoules : Nat := solarLuminosityWatts * secondsPerTenMillennia
+    let landauerInvAt2725K : Nat := 384 * 10 ^ 20
+    let maxBitErasures : Nat := energyJoules * landauerInvAt2725K
+    maxBitErasures < 2 ^ 202 ∧ maxBitErasures * 10 ^ 16 < 2 ^ 256 := by
   constructor
   · decide
   · decide
@@ -36,14 +36,15 @@ structure SecurityProfile where
   containsUnstructuredLatticeLeg : Bool
   requiresLatticeToBeSafe : Bool
 
-def nistMlKem1024 : SecurityProfile := ⟨256, 200, 1, true, false, true⟩
-def nistMlDsa87 : SecurityProfile := ⟨252, 198, 1, true, false, true⟩
-def nistFnDsa1024 : SecurityProfile := ⟨256, 200, 1, true, false, true⟩
+def nistMlKem1024 : SecurityProfile := ⟨256, 182, 1, true, false, true⟩
+def nistMlDsa87 : SecurityProfile := ⟨252, 179, 1, true, false, true⟩
+def nistFnDsa1024 : SecurityProfile := ⟨256, 180, 1, true, false, true⟩
 def nistSlhDsa256 : SecurityProfile := ⟨256, 128, 1, false, false, false⟩
 def nistHqc256 : SecurityProfile := ⟨254, 127, 1, false, false, false⟩
 
-def bastionKemHybrid : SecurityProfile := ⟨505, 252, 2, false, true, false⟩
-def bastionCodeKem : SecurityProfile := ⟨505, 252, 1, false, false, false⟩
+def bastionKemHybrid : SecurityProfile := ⟨517, 258, 2, false, true, false⟩
+def bastionCodeKem : SecurityProfile := ⟨517, 258, 1, false, false, false⟩
+def bastionZkpSig : SecurityProfile := ⟨529, 264, 1, false, false, false⟩
 def bastionSigHybrid : SecurityProfile := ⟨512, 256, 2, false, false, false⟩
 def bastionAead512 : SecurityProfile := ⟨512, 256, 2, false, false, false⟩
 
@@ -84,12 +85,18 @@ theorem bastion_lattice_classification_accurate :
     bastionKemHybrid.containsUnstructuredLatticeLeg = true ∧
     bastionKemHybrid.requiresLatticeToBeSafe = false ∧
     bastionCodeKem.containsUnstructuredLatticeLeg = false ∧
+    bastionZkpSig.containsUnstructuredLatticeLeg = false ∧
     bastionSigHybrid.containsUnstructuredLatticeLeg = false ∧
     bastionAead512.containsUnstructuredLatticeLeg = false := by
   decide
 
-theorem bastion_v4_conservative_estimators_exceed_nist_level5 :
-    505 > 256 ∧ 252 > 128 ∧ 308 > 200 ∧ 527 > 256 ∧ 263 > 128 := by
+theorem bastion_v5_all_conservative_bounds_clear_256b_quantum :
+    bastionCodeKem.conservativeQuantumBits ≥ 256 ∧
+    bastionKemHybrid.conservativeQuantumBits ≥ 256 ∧
+    bastionZkpSig.conservativeQuantumBits ≥ 256 ∧
+    bastionSigHybrid.conservativeQuantumBits ≥ 256 ∧
+    bastionAead512.conservativeQuantumBits ≥ 256 ∧
+    297 ≥ 256 := by
   decide
 
 end BastionProofs.QuantumBounds

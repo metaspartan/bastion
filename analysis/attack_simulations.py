@@ -7,37 +7,38 @@ import sys
 import time
 
 
-def sim_thermodynamic_unstructured_bounds():
+def sim_kardashev_ii_solar_dyson_bounds():
     seconds_per_year = 31_557_600.0
     hbar = 1.054571817e-34
     k_b = 1.380649e-23
     t_cmb = 2.725
     landauer_j = k_b * t_cmb * math.log(2.0)
+    solar_luminosity_w = 3.828e26
 
     milestones = []
     for years in [100, 500, 1000, 5000, 10000]:
         total_secs = years * seconds_per_year
-        ref_power_a = 1e20
-        ref_power_b = 3.828e26
-        ml_ops_a = 2.0 * (ref_power_a * total_secs) / (math.pi * hbar)
-        landauer_ops_b = (ref_power_b * total_secs) / landauer_j
+        energy_j = solar_luminosity_w * total_secs
+        ml_ops_solar = 2.0 * energy_j / (math.pi * hbar)
+        landauer_ops_solar = energy_j / landauer_j
 
         nist_l5_grover_bits = 128.0
-        bastion_grover_bits = 256.0
+        bastion_min_conservative_quantum_bits = 256.0
 
         milestones.append({
             "horizon_years": years,
-            "margolus_levitin_1e20W_log2_ops": round(math.log2(ml_ops_a), 2),
-            "landauer_383yW_cmb_log2_bit_erasures": round(math.log2(landauer_ops_b), 2),
-            "nist_level5_128b_margin_bits": round(nist_l5_grover_bits - math.log2(ml_ops_a), 2),
-            "bastion512_256b_ml_margin_bits": round(bastion_grover_bits - math.log2(ml_ops_a), 2),
-            "bastion512_256b_landauer_margin_bits": round(bastion_grover_bits - math.log2(landauer_ops_b), 2),
-            "exceeds_unstructured_physical_upper_bound": (
-                math.log2(ml_ops_a) < bastion_grover_bits and math.log2(landauer_ops_b) < bastion_grover_bits
+            "solar_dyson_margolus_levitin_log2_ops": round(math.log2(ml_ops_solar), 2),
+            "solar_dyson_landauer_2725K_log2_erasures": round(math.log2(landauer_ops_solar), 2),
+            "nist_level5_128b_vs_dyson_ml_bits": round(nist_l5_grover_bits - math.log2(ml_ops_solar), 2),
+            "bastion512_v5_vs_dyson_ml_margin_bits": round(bastion_min_conservative_quantum_bits - math.log2(ml_ops_solar), 2),
+            "bastion512_v5_vs_dyson_landauer_margin_bits": round(bastion_min_conservative_quantum_bits - math.log2(landauer_ops_solar), 2),
+            "clears_solar_dyson_ml_and_landauer": (
+                math.log2(ml_ops_solar) < bastion_min_conservative_quantum_bits
+                and math.log2(landauer_ops_solar) < bastion_min_conservative_quantum_bits
             ),
         })
     return {
-        "scope_note": "Informational physical upper bounds on unstructured black-box search only; structural cryptanalysis remains the primary real-world threat model.",
+        "scope_note": "Full Solar Luminosity (3.828e26 W) Margolus-Levitin quantum speed limit and 2.725 K CMB Landauer erasure limit bound unstructured/generic search only; structural cryptanalysis remains the primary real-world risk.",
         "milestones": milestones,
     }
 
@@ -114,13 +115,16 @@ def sim_lll_lattice_scaling():
         })
     return {
         "toy_lll_benchmarks": results,
-        "bastion_plain_lwe_dimension": 2048,
+        "bastion_plain_lwe_v5_dimension": 2048,
+        "eta": 2,
+        "pk_bits": 15,
+        "ct_bits": 14,
         "is_unstructured_lattice_problem": True,
         "uses_structured_ring": False,
-        "required_bkz_blocksize_beta": 1488,
-        "extrapolated_classical_0292_bits": 434.5,
-        "extrapolated_quantum_0265_bits": 394.32,
-        "paranoid_quantum_walk_02075_bits": 308.76,
+        "required_bkz_blocksize_beta": 1433,
+        "extrapolated_classical_0292_bits": 418.44,
+        "extrapolated_quantum_0265_bits": 379.75,
+        "paranoid_quantum_walk_02075_bits": 297.35,
     }
 
 
@@ -186,13 +190,13 @@ def sim_prange_isd_empirical():
         })
     return {
         "empirical_prange_isd_validation": results,
-        "bastion_code_512_prange_classical_bits": 526.55,
-        "bastion_code_512_doom_adjusted_classical_bits": 517.82,
-        "bastion_code_512_conservative_doom_bjmm_classical_bits": 505.82,
-        "bastion_code_512_conservative_doom_bjmm_quantum_bits": 252.91,
-        "bastion_zkp_sd_512_v4_regular_peters_classical_bits": 555.07,
-        "bastion_zkp_sd_512_v4_conservative_regular_bjmm_classical_bits": 527.31,
-        "bastion_zkp_sd_512_v4_conservative_regular_bjmm_quantum_bits": 263.66,
+        "bastion_code_512_v5_prange_classical_bits": 538.55,
+        "bastion_code_512_v5_doom_adjusted_classical_bits": 529.82,
+        "bastion_code_512_v5_conservative_doom_bjmm_classical_bits": 517.82,
+        "bastion_code_512_v5_conservative_doom_bjmm_quantum_bits": 258.91,
+        "bastion_zkp_sd_512_v5_regular_peters_classical_bits": 562.80,
+        "bastion_zkp_sd_512_v5_conservative_regular_bjmm_classical_bits": 529.03,
+        "bastion_zkp_sd_512_v5_conservative_regular_bjmm_quantum_bits": 264.52,
     }
 
 
@@ -200,7 +204,7 @@ def sim_zkp_cheating_prover():
     rng = random.Random(20261210)
     trials = 100_000
     per_round_results = []
-    for parties in [4, 16, 64, 256, 2048]:
+    for parties in [4, 16, 64, 256, 4096]:
         successes = 0
         for _ in range(trials):
             cheated_party = rng.randrange(parties)
@@ -210,19 +214,19 @@ def sim_zkp_cheating_prover():
         emp_rate = successes / float(trials)
         theory_rate = 1.0 / float(parties)
         per_round_results.append({
-            "parties_N": parties,
+            "leaves_N": parties,
             "trials": trials,
-            "single_round_cheating_successes": successes,
+            "single_tree_cheating_successes": successes,
             "empirical_prob": round(emp_rate, 6),
             "theoretical_bound": round(theory_rate, 6),
         })
     return {
-        "hypercube_mpcit_cheating_prover_simulations": per_round_results,
-        "full_bastion_zkp_v4_blocks": 5,
-        "full_bastion_zkp_v4_parties": 2048,
-        "full_bastion_zkp_v4_rounds": 25,
-        "tree_soundness_error_log2": -275.0,
-        "exact_combined_sz_mpc_soundness_log2": -273.26,
+        "voleith_ggm_cheating_prover_simulations": per_round_results,
+        "full_bastion_zkp_v5_blocks": 5,
+        "full_bastion_zkp_v5_leaves_per_tree": 4096,
+        "full_bastion_zkp_v5_trees": 22,
+        "delta_bits": 264,
+        "quicksilver_voleith_soundness_error_log2": -263.0,
     }
 
 
@@ -236,10 +240,15 @@ def sim_monte_carlo_dfr():
     for _ in range(samples_plwe):
         acc = 0
         for _ in range(2 * n_plwe):
-            a = rng.getrandbits(3).bit_count() - rng.getrandbits(3).bit_count()
-            b = rng.getrandbits(3).bit_count() - rng.getrandbits(3).bit_count()
+            a = rng.getrandbits(2).bit_count() - rng.getrandbits(2).bit_count()
+            b = rng.getrandbits(2).bit_count() - rng.getrandbits(2).bit_count()
             acc += a * b
-        e_extra = rng.getrandbits(3).bit_count() - rng.getrandbits(3).bit_count()
+        for _ in range(n_plwe):
+            a = rng.getrandbits(2).bit_count() - rng.getrandbits(2).bit_count()
+            acc += a * rng.randint(-1, 0)
+            b = rng.getrandbits(2).bit_count() - rng.getrandbits(2).bit_count()
+            acc += b * rng.randint(-2, 1)
+        e_extra = rng.getrandbits(2).bit_count() - rng.getrandbits(2).bit_count()
         c_round = rng.randint(-128, 127)
         total = abs(acc + e_extra + c_round)
         if total > max_abs_noise:
@@ -247,7 +256,7 @@ def sim_monte_carlo_dfr():
         if total > 2047:
             failures_plwe += 1
 
-    p_bit = 0.4010
+    p_bit = 0.4048
     rm_trials = 20000
     rm_block_failures = 0
     for _ in range(rm_trials):
@@ -256,20 +265,20 @@ def sim_monte_carlo_dfr():
             rm_block_failures += 1
 
     return {
-        "plain_lwe_2048_monte_carlo": {
+        "plain_lwe_2048_v5_monte_carlo": {
             "samples": samples_plwe,
             "max_observed_abs_noise": max_abs_noise,
             "lean4_proven_safe_threshold": 2047,
             "safety_headroom_ratio": round(2047.0 / max(1, max_abs_noise), 2),
             "observed_failures": failures_plwe,
-            "theoretical_dfr_log2": -270.7,
+            "theoretical_dfr_log2": -311.55,
         },
-        "code_512_rm_monte_carlo": {
+        "code_512_v5_rm_monte_carlo": {
             "rm_block_trials": rm_trials,
             "simulated_bit_error_rate": p_bit,
             "observed_rm_block_failures": rm_block_failures,
             "rs_error_correction_capacity_bytes": 32,
-            "theoretical_rs_dfr_log2": -304.4,
+            "theoretical_rs_dfr_log2": -271.22,
         },
     }
 
@@ -301,8 +310,8 @@ def sim_live_binary_entropy():
 
 def main():
     report = {
-        "suite_version": "4.0.0",
-        "simulation_1_thermodynamic_unstructured_bounds": sim_thermodynamic_unstructured_bounds(),
+        "suite_version": "5.0.0",
+        "simulation_1_kardashev_ii_solar_dyson_bounds": sim_kardashev_ii_solar_dyson_bounds(),
         "simulation_2_empirical_lll_lattice_scaling": sim_lll_lattice_scaling(),
         "simulation_3_empirical_prange_isd_scaling": sim_prange_isd_empirical(),
         "simulation_4_empirical_zkp_cheating_prover": sim_zkp_cheating_prover(),
@@ -311,11 +320,11 @@ def main():
     }
 
     assert all(
-        m["exceeds_unstructured_physical_upper_bound"]
-        for m in report["simulation_1_thermodynamic_unstructured_bounds"]["milestones"]
+        m["clears_solar_dyson_ml_and_landauer"]
+        for m in report["simulation_1_kardashev_ii_solar_dyson_bounds"]["milestones"]
     )
-    assert report["simulation_5_monte_carlo_dfr_stress_test"]["plain_lwe_2048_monte_carlo"]["observed_failures"] == 0
-    assert report["simulation_5_monte_carlo_dfr_stress_test"]["code_512_rm_monte_carlo"]["observed_rm_block_failures"] == 0
+    assert report["simulation_5_monte_carlo_dfr_stress_test"]["plain_lwe_2048_v5_monte_carlo"]["observed_failures"] == 0
+    assert report["simulation_5_monte_carlo_dfr_stress_test"]["code_512_v5_rm_monte_carlo"]["observed_rm_block_failures"] == 0
     assert report["simulation_6_live_rust_binary_entropy"]["passed_statistical_randomness"]
 
     with open(os.path.join("analysis", "simulation_results.json"), "w", encoding="utf-8") as f:

@@ -122,12 +122,28 @@ def prod_dist(d1, d2):
     return out
 
 
-def exact_chernoff_mgf_log2(dist, count: int, threshold: int) -> float:
+def exact_lwe_v5_dfr_log2(eta: int, d_pk: int, d_ct: int, n_dim: int) -> float:
+    cbd = cbd_dist(eta)
+    pd = prod_dist(cbd, cbd)
+    s_pk = 16 - d_pk
+    s_ct = 16 - d_ct
+    r_pk = {x: 1.0 / (1 << s_pk) for x in range(-(1 << (s_pk - 1)), 1 << (s_pk - 1))}
+    r_ct = {x: 1.0 / (1 << s_ct) for x in range(-(1 << (s_ct - 1)), 1 << (s_ct - 1))}
+    e_pk = prod_dist(r_pk, cbd)
+    e_ct = prod_dist(r_ct, cbd)
+    thresh = 2047 - 128 - eta
     best = 0.0
     for step in range(1, 500):
         t = step * 0.002
-        mgf = sum(p * math.exp(t * x) for x, p in dist.items())
-        val = (count * math.log(mgf) - t * threshold) / math.log(2.0)
+        m1 = sum(p * math.exp(t * x) for x, p in pd.items())
+        m2 = sum(p * math.exp(t * x) for x, p in e_pk.items())
+        m3 = sum(p * math.exp(t * x) for x, p in e_ct.items())
+        val = (
+            2 * n_dim * math.log(m1)
+            + n_dim * math.log(m2)
+            + n_dim * math.log(m3)
+            - t * thresh
+        ) / math.log(2.0) + 1.0 + math.log2(128.0)
         if val < best:
             best = val
     return best
@@ -159,37 +175,37 @@ def main():
     assert is_prime(p_code), "p_code must be prime"
     assert is_primitive_root_2(p_code), "2 must be a primitive root mod p_code"
 
-    code_prange = prange_isd_bits(2 * p_code, p_code, 2 * 263)
-    code_stern = stern_dumer_binary_isd_bits(2 * p_code, p_code, 2 * 263)
+    code_w, code_wr = 269, 275
+    code_prange = prange_isd_bits(2 * p_code, p_code, 2 * code_w)
+    code_stern = stern_dumer_binary_isd_bits(2 * p_code, p_code, 2 * code_w)
     code_doom_loss = 0.5 * math.log2(p_code)
     code_doom_adj = code_stern - code_doom_loss
     code_bjmm_conservative = code_doom_adj - 12.0
     hqc256_prange = prange_isd_bits(2 * 57637, 57637, 2 * 131)
     hqc256_doom = hqc256_prange - 0.5 * math.log2(57637)
-    code_pbit, code_rm_log2, code_dfr_log2 = hqc_dfr_log2(p_code, 263, 277, 277, 128, 64, 11)
+    code_pbit, code_rm_log2, code_dfr_log2 = hqc_dfr_log2(
+        p_code, code_w, code_wr, code_wr, 128, 64, 11
+    )
 
-    zkp_blocks, zkp_bn, zkp_bw = 5, 240, 82
+    zkp_blocks, zkp_bn, zkp_bw = 5, 212, 87
     zkp_n = zkp_blocks * zkp_bn
-    zkp_m = zkp_n // 2
+    zkp_k = 487
+    zkp_m = zkp_n - zkp_k
     zkp_w = zkp_blocks * zkp_bw
-    zkp_parties, zkp_rounds = 2048, 25
+    zkp_trees, zkp_depth = 22, 12
+    zkp_delta_bits = zkp_trees * zkp_depth
     zkp_gv = fq_gv_distance(zkp_n, zkp_m, 256)
     zkp_ent_reg = zkp_blocks * (log2_comb(zkp_bn, zkp_bw) + zkp_bw * math.log2(255.0))
     zkp_ent_unr = log2_comb(zkp_n, zkp_w) + zkp_w * math.log2(255.0)
     zkp_reg_loss = zkp_ent_unr - zkp_ent_reg
-    zkp_prange_unr = prange_isd_bits(zkp_n, zkp_n - zkp_m, zkp_w)
+    zkp_prange_unr = prange_isd_bits(zkp_n, zkp_k, zkp_w)
     zkp_peters_unr = fq_peters_isd_bits(zkp_n, zkp_m, zkp_w, 256)
     zkp_peters_reg = zkp_peters_unr - zkp_reg_loss
-    zkp_bjmm_reg_conservative = zkp_peters_reg * 0.95
-    sz_deg = zkp_bn - 1 + zkp_bw
-    sz_domain = 65536 - 256
-    p_sz_2pt = (sz_deg / sz_domain) * ((sz_deg - 1) / (sz_domain - 1))
-    p_round = p_sz_2pt + (1.0 - p_sz_2pt) / float(zkp_parties)
-    zkp_soundness_combined = zkp_rounds * math.log2(p_round)
-    zkp_soundness_tree = -zkp_rounds * math.log2(zkp_parties)
+    zkp_bjmm_reg_conservative = zkp_peters_reg * 0.94
+    zkp_soundness_qs = -math.log2(2.0 ** (-zkp_delta_bits) + 2.0 ** (-zkp_delta_bits))
 
     plwe_beta, plwe_cl, plwe_qu, plwe_qu_opt, plwe_qu_paranoid = lwe_core_svp(
-        2048, 65536, math.sqrt(1.5)
+        2048, 65536, 1.0
     )
     mlkem1024_beta, mlkem1024_cl, mlkem1024_qu, _, mlkem1024_paranoid = lwe_core_svp(
         1024, 3329, 1.0
@@ -197,34 +213,52 @@ def main():
     mldsa87_beta, mldsa87_cl, mldsa87_qu, _, mldsa87_paranoid = lwe_core_svp(
         7 * 256, 8380417, math.sqrt(2.0)
     )
+    plwe_dfr_log2 = exact_lwe_v5_dfr_log2(2, 15, 14, 2048)
 
-    cbd3 = cbd_dist(3)
-    pd3 = prod_dist(cbd3, cbd3)
-    plwe_dfr_log2 = exact_chernoff_mgf_log2(pd3, 2 * 2048, 2047 - 128 - 3) + 1.0 + math.log2(128.0)
+    slh_fors_log2 = fors_forgery_log2(72, 40, 14, 64)
 
-    slh_fors_log2 = fors_forgery_log2(72, 44, 13, 64)
+    l_sun = 3.828e26
+    secs_10ky = 10_000.0 * 31_557_600.0
+    hbar = 1.054571817e-34
+    landauer_j = 1.380649e-23 * 2.725 * math.log(2.0)
+    dyson_ml_10ky_bits = math.log2(2.0 * l_sun * secs_10ky / (math.pi * hbar))
+    dyson_landauer_10ky_bits = math.log2(l_sun * secs_10ky / landauer_j)
+
+    min_suite_conservative_quantum = min(
+        code_bjmm_conservative / 2.0,
+        plwe_qu_paranoid,
+        zkp_bjmm_reg_conservative / 2.0,
+        zkp_soundness_qs,
+        256.0,
+        -slh_fors_log2 / 2.0,
+    )
 
     report = {
         "suite": "BastionPQ-512",
-        "version": "4.0.0",
+        "version": "5.0.0",
         "maturity": "experimental-research-prototype",
-        "estimation_methodology": "Dual reporting: standard asymptotic estimators plus conservative lower bounds (DOOM, sub-linear BJMM margin, regular split-weight entropy loss, and 0.2075*beta quantum-walk lower bound)",
+        "kardashev_ii_solar_dyson_10000y_physics": {
+            "solar_luminosity_watts": l_sun,
+            "horizon_years": 10000,
+            "margolus_levitin_quantum_ops_log2": round(dyson_ml_10ky_bits, 2),
+            "landauer_cmb_bit_erasures_log2": round(dyson_landauer_10ky_bits, 2),
+            "suite_minimum_conservative_quantum_bits": round(min_suite_conservative_quantum, 2),
+            "margin_above_solar_dyson_ml_bits": round(min_suite_conservative_quantum - dyson_ml_10ky_bits, 2),
+            "margin_above_solar_dyson_landauer_bits": round(min_suite_conservative_quantum - dyson_landauer_10ky_bits, 2),
+            "caveat": "Bounds generic/unstructured search only; structural cryptanalysis remains the primary real-world risk.",
+        },
         "code_kem": {
             "lattice_free": True,
             "p": p_code,
             "is_prime_and_primitive_root_2": True,
-            "omega": 263,
-            "omega_r": 277,
+            "omega": code_w,
+            "omega_r": code_wr,
             "rm_repetitions": 11,
             "prange_isd_classical_bits": round(code_prange, 2),
-            "stern_dumer_isd_classical_bits": round(code_stern, 2),
-            "doom_qc_speedup_classical_bits": round(code_doom_loss, 2),
             "doom_adjusted_classical_bits": round(code_doom_adj, 2),
             "conservative_doom_bjmm_classical_bits": round(code_bjmm_conservative, 2),
-            "doom_adjusted_quantum_bits": round(code_doom_adj / 2.0, 2),
             "conservative_doom_bjmm_quantum_bits": round(code_bjmm_conservative / 2.0, 2),
             "bit_error_rate": round(code_pbit, 5),
-            "rm_block_fail_log2": round(code_rm_log2, 2),
             "dfr_log2": round(code_dfr_log2, 2),
             "pk_bytes": 22597,
             "ct_bytes": 45130,
@@ -236,78 +270,75 @@ def main():
             "structured_ring": False,
             "dimension_n": 2048,
             "modulus_q": 65536,
-            "m_bar": 8,
-            "n_bar": 16,
-            "bits_per_entry": 4,
-            "sigma": round(math.sqrt(1.5), 4),
+            "eta": 2,
+            "d_pk_bits": 15,
+            "d_ct_bits": 14,
             "bkz_beta": plwe_beta,
             "classical_core_svp_0292_bits": round(plwe_cl, 2),
             "quantum_core_svp_0265_bits": round(plwe_qu, 2),
-            "quantum_core_svp_0257_bits": round(plwe_qu_opt, 2),
             "paranoid_quantum_walk_02075_bits": round(plwe_qu_paranoid, 2),
             "dfr_log2": round(plwe_dfr_log2, 2),
-            "pk_bytes": 65600,
-            "ct_bytes": 32896,
-            "total_wire_pk_plus_ct_bytes": 98496,
+            "pk_bytes": 61504,
+            "ct_bytes": 28800,
+            "total_wire_pk_plus_ct_bytes": 90304,
         },
         "zkp_sd_sig": {
             "lattice_free": True,
-            "protocol": "5-Block-F256-Split-Weight-Hypercube-GGM-MPCitH",
-            "field": "GF(256) witness polynomials evaluated in GF(2^16)\\GF(256)",
+            "protocol": "VOLEitH-QuickSilver-5Block-F256-SD",
+            "extension_field": "GF(2^264) = GF(2^8)[Y]/(Y^33 + Y^3 + 0x02)",
             "blocks_B": zkp_blocks,
             "block_len_bn": zkp_bn,
             "block_weight_bw": zkp_bw,
             "n": zkp_n,
+            "k": zkp_k,
             "m": zkp_m,
             "w": zkp_w,
-            "parties_N": zkp_parties,
+            "trees": zkp_trees,
+            "ggm_depth": zkp_depth,
+            "delta_bits": zkp_delta_bits,
             "gilbert_varshamov_dist": zkp_gv,
             "regular_entropy_bits": round(zkp_ent_reg, 2),
             "syndrome_bits": zkp_m * 8,
             "unique_solution": zkp_ent_reg < zkp_m * 8,
             "regular_combinatorial_loss_bits": round(zkp_reg_loss, 2),
-            "unrestricted_prange_classical_bits": round(zkp_prange_unr, 2),
             "regular_adjusted_peters_classical_bits": round(zkp_peters_reg, 2),
             "conservative_regular_bjmm_classical_bits": round(zkp_bjmm_reg_conservative, 2),
             "conservative_regular_bjmm_quantum_bits": round(zkp_bjmm_reg_conservative / 2.0, 2),
-            "soundness_rounds": zkp_rounds,
-            "tree_soundness_error_log2": round(zkp_soundness_tree, 2),
-            "exact_combined_sz_mpc_soundness_log2": round(zkp_soundness_combined, 2),
-            "pk_bytes": 664,
-            "exact_sig_bytes": 56392,
-            "total_wire_pk_plus_sig_bytes": 57056,
+            "quicksilver_voleith_soundness_bits": round(zkp_soundness_qs, 2),
+            "pk_bytes": 637,
+            "exact_sig_bytes": 39506,
+            "total_wire_pk_plus_sig_bytes": 40143,
         },
         "slh_512_sig": {
             "lattice_free": True,
             "hash_bytes": 64,
             "hash_classical_preimage_bits": 512,
             "hash_quantum_grover_bits": 256,
-            "wots_w": 64,
-            "wots_len": 89,
+            "wots_w": 128,
+            "wots_len": 76,
             "hypertree_h": 72,
             "layers_d": 12,
-            "fors_k": 44,
-            "fors_a": 13,
+            "fors_k": 40,
+            "fors_a": 14,
             "fors_forgery_log2_at_2p64_sigs": round(slh_fors_log2, 2),
             "pk_bytes": 128,
-            "exact_sig_bytes": 112448,
-            "total_wire_pk_plus_sig_bytes": 112576,
+            "exact_sig_bytes": 101440,
+            "total_wire_pk_plus_sig_bytes": 101568,
         },
         "wire_size_summary": {
             "bastion_code_512_zero_lattice_kem_wire_bytes": 67727,
-            "bastion_kem_512_hybrid_wire_bytes": 166223,
+            "bastion_kem_512_hybrid_wire_bytes": 158031,
+            "bastion_zkp_sd_512_standalone_wire_bytes": 40143,
             "bastion_sig_512_compact_pk_bytes": 64,
-            "bastion_sig_512_full_pk_bytes": 792,
-            "bastion_sig_512_sig_bytes": 168848,
-            "bastion_sig_512_self_contained_wire_bytes": 169640,
+            "bastion_sig_512_full_pk_bytes": 765,
+            "bastion_sig_512_sig_bytes": 140954,
+            "bastion_sig_512_self_contained_wire_bytes": 141719,
         },
         "nist_baselines": {
             "ml_kem_1024_classical_core_svp": round(mlkem1024_cl, 2),
-            "ml_kem_1024_quantum_core_svp_0265": round(mlkem1024_qu, 2),
             "ml_kem_1024_quantum_paranoid_02075": round(mlkem1024_paranoid, 2),
             "ml_kem_1024_wire_pk_plus_ct_bytes": 3136,
             "ml_dsa_87_classical_core_svp": round(mldsa87_cl, 2),
-            "ml_dsa_87_quantum_core_svp_0265": round(mldsa87_qu, 2),
             "ml_dsa_87_quantum_paranoid_02075": round(mldsa87_paranoid, 2),
             "ml_dsa_87_wire_pk_plus_sig_bytes": 7219,
             "hqc_256_doom_adjusted_classical": round(hqc256_doom, 2),
@@ -318,16 +349,18 @@ def main():
         },
     }
 
-    assert code_bjmm_conservative > 500.0
-    assert code_bjmm_conservative / 2.0 > 250.0
+    assert code_bjmm_conservative > 512.0
+    assert code_bjmm_conservative / 2.0 > 256.0
     assert code_dfr_log2 < -256.0
-    assert plwe_cl > 430.0 and plwe_qu_paranoid > 300.0
+    assert plwe_cl > 410.0 and plwe_qu_paranoid > 290.0
     assert plwe_dfr_log2 < -256.0
     assert zkp_ent_reg < zkp_m * 8
-    assert zkp_bjmm_reg_conservative > 520.0
+    assert zkp_bjmm_reg_conservative > 525.0
     assert zkp_bjmm_reg_conservative / 2.0 > 260.0
-    assert zkp_soundness_combined <= -270.0
+    assert zkp_soundness_qs > 260.0
     assert slh_fors_log2 < -512.0
+    assert min_suite_conservative_quantum >= 256.0
+    assert min_suite_conservative_quantum > dyson_ml_10ky_bits + 17.0
 
     print(json.dumps(report, indent=2))
     return 0

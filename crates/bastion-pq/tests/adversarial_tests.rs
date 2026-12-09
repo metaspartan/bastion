@@ -44,7 +44,7 @@ fn adv_hybrid_kem_single_leg_compromise_and_cross_key_rejection() {
     assert_ne!(ss_a, hybrid_kem::decaps(&sk_a, &flip_code_tag));
 
     let mut flip_lwe_bp = ct_a.clone();
-    flip_lwe_bp.plwe_ct.bp_mat[512] ^= 0x0001;
+    flip_lwe_bp.plwe_ct.bp_mat[512] ^= 0x0004;
     assert_ne!(ss_a, hybrid_kem::decaps(&sk_a, &flip_lwe_bp));
 }
 
