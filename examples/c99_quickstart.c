@@ -30,8 +30,26 @@ int main(void) {
     mac_tag[0] ^= 0x01;
     if (bastion_mac_verify(mac_tag, derived_key, msg, sizeof(msg) - 1) == 0) return 9;
 
+    unsigned char zkp_seed[64];
+    unsigned char zkp_rand[64];
+    memset(zkp_seed, 0x3C, 64);
+    memset(zkp_rand, 0x7A, 64);
+    unsigned char zkp_pk[BASTION_ZKPSD512_PUBLICKEYBYTES];
+    unsigned char zkp_sk[BASTION_ZKPSD512_SECRETKEYBYTES];
+    unsigned char *zkp_sig = (unsigned char *)malloc(BASTION_ZKPSD512_SIGBYTES);
+    unsigned long long zkp_siglen = 0;
+
+    if (bastion_zkpsd512_keypair_derand(zkp_pk, zkp_sk, zkp_seed) != 0) return 10;
+    if (bastion_zkpsd512_sign_derand(zkp_sig, &zkp_siglen, msg, sizeof(msg) - 1, zkp_sk, zkp_rand) != 0) return 11;
+    if (zkp_siglen != BASTION_ZKPSD512_SIGBYTES) return 12;
+    if (bastion_zkpsd512_verify(zkp_sig, zkp_siglen, msg, sizeof(msg) - 1, zkp_pk) != 0) return 13;
+
+    zkp_sig[200] ^= 0x01;
+    if (bastion_zkpsd512_verify(zkp_sig, zkp_siglen, msg, sizeof(msg) - 1, zkp_pk) == 0) return 14;
+
     free(pk);
     free(ct);
-    printf("C99 Quickstart Example PASSED (KEM + HKDF-512 + MAC-512 + tamper rejection)\n");
+    free(zkp_sig);
+    printf("C99 Quickstart Example PASSED (KEM + HKDF-512 + MAC-512 + 39.5 KB VOLEitH ZKP Sig + tamper rejection)\n");
     return 0;
 }

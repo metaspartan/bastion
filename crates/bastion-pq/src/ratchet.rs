@@ -54,10 +54,15 @@ impl BastionRatchetSession {
         nonce
     }
 
-    fn advance_chain(chain: &mut [u8; 64], counter: u64) -> [u8; 64] {
+    fn peek_chain(chain: &[u8; 64], counter: u64) -> ([u8; 64], [u8; 64]) {
         let cb = counter.to_le_bytes();
         let msg_key = bastion_hash_512_chunks(b"BASTION-RATCHET-MSGKEY-v3", &[chain, &cb]);
         let next_chain = bastion_hash_512_chunks(b"BASTION-RATCHET-NEXT-v3", &[chain, &cb]);
+        (msg_key, next_chain)
+    }
+
+    fn advance_chain(chain: &mut [u8; 64], counter: u64) -> [u8; 64] {
+        let (msg_key, next_chain) = Self::peek_chain(chain, counter);
         zeroize_bytes(chain);
         *chain = next_chain;
         msg_key
@@ -87,7 +92,7 @@ impl BastionRatchetSession {
         if pkt.epoch != self.epoch || pkt.counter != self.recv_counter {
             return Err("Ratchet epoch/counter mismatch or replay detected");
         }
-        let mut msg_key = Self::advance_chain(&mut self.recv_chain, pkt.counter);
+        let (mut msg_key, mut next_chain) = Self::peek_chain(&self.recv_chain, pkt.counter);
         let nonce = Self::derive_nonce(pkt.epoch, pkt.counter, b"DATA");
 
         let mut full_aad = Vec::with_capacity(16 + aad.len());
@@ -98,7 +103,11 @@ impl BastionRatchetSession {
         let res = aead::decrypt(&msg_key, &nonce, &full_aad, &pkt.ciphertext_and_tag);
         zeroize_bytes(&mut msg_key);
         if res.is_ok() {
+            zeroize_bytes(&mut self.recv_chain);
+            self.recv_chain = next_chain;
             self.recv_counter = self.recv_counter.checked_add(1).unwrap();
+        } else {
+            zeroize_bytes(&mut next_chain);
         }
         res
     }

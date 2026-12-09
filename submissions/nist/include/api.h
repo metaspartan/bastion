@@ -23,6 +23,10 @@ extern "C" {
 #define BASTION_SIGN_SECRETKEYBYTES 64
 #define BASTION_SIGN_MAX_BYTES 142000
 
+#define BASTION_ZKPSD512_PUBLICKEYBYTES 637
+#define BASTION_ZKPSD512_SECRETKEYBYTES 64
+#define BASTION_ZKPSD512_SIGBYTES 39506
+
 #define BASTION_AEAD_KEYBYTES 64
 #define BASTION_AEAD_NONCEBYTES 32
 #define BASTION_AEAD_TAGBYTES 64
@@ -50,6 +54,10 @@ int bastion_kdf_extract(unsigned char *prk, const unsigned char *salt, unsigned 
 int bastion_kdf_expand(unsigned char *out, unsigned long long outlen, const unsigned char *prk, const unsigned char *info, unsigned long long infolen);
 int bastion_mac_compute(unsigned char *tag, const unsigned char *key, const unsigned char *msg, unsigned long long msglen);
 int bastion_mac_verify(const unsigned char *tag, const unsigned char *key, const unsigned char *msg, unsigned long long msglen);
+
+int bastion_zkpsd512_keypair_derand(unsigned char *pk, unsigned char *sk, const unsigned char *seed);
+int bastion_zkpsd512_sign_derand(unsigned char *sig, unsigned long long *siglen, const unsigned char *m, unsigned long long mlen, const unsigned char *sk, const unsigned char *opt_rand);
+int bastion_zkpsd512_verify(const unsigned char *sig, unsigned long long siglen, const unsigned char *m, unsigned long long mlen, const unsigned char *pk);
 
 #ifdef __cplusplus
 }

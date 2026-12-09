@@ -59,13 +59,6 @@ fn f264_xor_inplace(dst: &mut F264, src: &F264) {
 
 #[inline]
 fn f264_xor_mul_f8(dst: &mut F264, src: &F264, scalar: u8) {
-    if scalar == 0 {
-        return;
-    }
-    if scalar == 1 {
-        f264_xor_inplace(dst, src);
-        return;
-    }
     for i in 0..F264_BYTES {
         dst[i] ^= gf256_mul_ct(src[i], scalar);
     }
@@ -74,10 +67,8 @@ fn f264_xor_mul_f8(dst: &mut F264, src: &F264, scalar: u8) {
 #[inline]
 fn f264_mul_f8(src: &F264, scalar: u8) -> F264 {
     let mut out = [0u8; F264_BYTES];
-    if scalar != 0 {
-        for i in 0..F264_BYTES {
-            out[i] = gf256_mul_ct(src[i], scalar);
-        }
+    for i in 0..F264_BYTES {
+        out[i] = gf256_mul_ct(src[i], scalar);
     }
     out
 }
@@ -93,21 +84,14 @@ fn f264_mul(a: &F264, b: &F264) -> F264 {
     let mut prod = [0u8; 2 * F264_BYTES - 1];
     for i in 0..F264_BYTES {
         let ai = a[i];
-        if ai != 0 {
-            for j in 0..F264_BYTES {
-                let bj = b[j];
-                if bj != 0 {
-                    prod[i + j] ^= gf256_mul_ct(ai, bj);
-                }
-            }
+        for j in 0..F264_BYTES {
+            prod[i + j] ^= gf256_mul_ct(ai, b[j]);
         }
     }
     for i in (F264_BYTES..(2 * F264_BYTES - 1)).rev() {
         let v = prod[i];
-        if v != 0 {
-            prod[i - F264_BYTES + 3] ^= v;
-            prod[i - F264_BYTES] ^= gf256_xtime(v);
-        }
+        prod[i - F264_BYTES + 3] ^= v;
+        prod[i - F264_BYTES] ^= gf256_xtime(v);
     }
     let mut out = [0u8; F264_BYTES];
     out.copy_from_slice(&prod[..F264_BYTES]);
@@ -136,10 +120,7 @@ fn mat_mul_systematic(h_tilde: &[u8], v: &[u8; ZKP_N]) -> [u8; ZKP_M] {
         let row = &h_tilde[r * ZKP_K..(r + 1) * ZKP_K];
         let mut acc = out[r];
         for c in 0..ZKP_K {
-            let vc = v[ZKP_M + c];
-            if vc != 0 {
-                acc ^= gf256_mul_ct(row[c], vc);
-            }
+            acc ^= gf256_mul_ct(row[c], v[ZKP_M + c]);
         }
         out[r] = acc;
     }
@@ -324,10 +305,7 @@ fn combine_vole_columns_to_f264(cols: &[Vec<u8>]) -> Vec<F264> {
         let basis_f8 = 1u8 << (p & 7);
         let col = &cols[p];
         for i in 0..ZKP_VOLE_BYTES {
-            let v = col[i];
-            if v != 0 {
-                out[i][byte_idx] ^= gf256_mul_ct(basis_f8, v);
-            }
+            out[i][byte_idx] ^= gf256_mul_ct(basis_f8, col[i]);
         }
     }
     out
@@ -508,9 +486,7 @@ pub fn sign_hedged(sk: &ZkpSdSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<
         for k in 0..ZKP_BLOCK_W {
             let pk_coeff = sk.q_poly[b * ZKP_BLOCK_W + k];
             let pwk = pows[k];
-            if pk_coeff != 0 {
-                q_i ^= gf256_mul_ct(pk_coeff, pwk);
-            }
+            q_i ^= gf256_mul_ct(pk_coeff, pwk);
             f264_xor_mul_f8(&mut m_qi, &m_tags[q_base + k], pwk);
         }
 

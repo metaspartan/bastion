@@ -1,6 +1,9 @@
-use bastion_pq::{aead, code_kem, ct, hash, hybrid_sig, kdf, rng, threshold};
+use bastion_pq::{
+    aead, armor, cert, code_kem, ct, hash, hybrid_sig, kdf, ratchet, rng, slh_sig, threshold,
+    zkp_sd_sig,
+};
 #[cfg(feature = "plain-lwe")]
-use bastion_pq::hybrid_kem;
+use bastion_pq::{hybrid_kem, plain_lwe_kem};
 use std::collections::HashSet;
 
 #[test]
@@ -162,4 +165,176 @@ fn adv_pwkdf_avalanche_and_ct_gf256_algebraic_laws() {
         );
         x = x.wrapping_add(1);
     }
+}
+
+#[test]
+fn adv_voleith_quicksilver_every_section_forgery_and_truncation() {
+    let mut drbg = rng::BastionDrbg::from_seed([0xE5u8; 64]);
+    let (pk, sk) = zkp_sd_sig::keygen_from_seed(drbg.next_64());
+    assert_eq!(pk.to_bytes().len(), 637);
+    let msg = b"VOLEitH+QuickSilver adversarial section tamper coverage";
+    let sig = zkp_sd_sig::sign_hedged(&sk, msg, &drbg.next_64());
+    assert_eq!(sig.len(), 39_506);
+    assert!(zkp_sd_sig::verify(&pk, msg, &sig));
+
+    let section_offsets = [
+        0usize,
+        64,
+        128,
+        192,
+        225,
+        1147,
+        1147 + 20 * 955 + 100,
+        21202,
+        21202 + 768,
+        39506 - 832,
+        39505,
+    ];
+    for pos in section_offsets {
+        let mut forged = sig.clone();
+        forged[pos] ^= 0x01;
+        assert!(!zkp_sd_sig::verify(&pk, msg, &forged));
+    }
+
+    assert!(!zkp_sd_sig::verify(&pk, msg, &[]));
+    assert!(!zkp_sd_sig::verify(&pk, msg, &sig[..191]));
+    assert!(!zkp_sd_sig::verify(&pk, msg, &sig[..sig.len() - 1]));
+    let mut overlong = sig.clone();
+    overlong.push(0x00);
+    assert!(!zkp_sd_sig::verify(&pk, msg, &overlong));
+    let zeros = vec![0u8; zkp_sd_sig::ZKP_SIG_BYTES];
+    assert!(!zkp_sd_sig::verify(&pk, msg, &zeros));
+}
+
+#[cfg(feature = "plain-lwe")]
+#[test]
+fn adv_plain_lwe_15bit_14bit_packing_roundtrip_and_bit_tamper() {
+    let mut drbg = rng::BastionDrbg::from_seed([0xF6u8; 64]);
+    let (pk, sk) = plain_lwe_kem::keygen_from_seed(drbg.next_64());
+    let pk_raw = pk.to_bytes();
+    assert_eq!(pk_raw.len(), 61_504);
+    let pk_rt = plain_lwe_kem::PlainLwePublicKey::from_bytes(&pk_raw).unwrap();
+    assert_eq!(pk_rt.to_bytes(), pk_raw);
+
+    let (ct, ss_enc) = plain_lwe_kem::encaps_from_seed(&pk_rt, drbg.next_64());
+    let ct_raw = ct.to_bytes();
+    assert_eq!(ct_raw.len(), 28_800);
+    let ct_rt = plain_lwe_kem::PlainLweCiphertext::from_bytes(&ct_raw).unwrap();
+    assert_eq!(ct_rt.to_bytes(), ct_raw);
+    assert_eq!(plain_lwe_kem::decaps(&sk, &ct_rt), ss_enc);
+
+    for byte_pos in [0usize, 6, 7, 14335, 28671, 28672, 28799] {
+        let mut raw = ct_raw.clone();
+        raw[byte_pos] ^= 0x01;
+        let bad_ct = plain_lwe_kem::PlainLweCiphertext::from_bytes(&raw).unwrap();
+        assert_ne!(plain_lwe_kem::decaps(&sk, &bad_ct), ss_enc);
+    }
+}
+
+#[test]
+fn adv_malformed_wire_deserialization_fuzz_rejection() {
+    for len in [0usize, 1, 3, 7, 63, 65, 127, 129, 636, 638, 1024] {
+        let buf = vec![0xAAu8; len];
+        assert!(code_kem::CodePublicKey::from_bytes(&buf).is_err());
+        assert!(code_kem::CodeCiphertext::from_bytes(&buf).is_err());
+        assert!(slh_sig::SlhPublicKey::from_bytes(&buf).is_err());
+        assert!(zkp_sd_sig::ZkpSdPublicKey::from_bytes(&buf).is_err());
+        assert!(hybrid_sig::BastionSigPublicKey::from_bytes(&buf).is_err());
+        assert!(hybrid_sig::BastionSignature::from_bytes(&buf).is_err());
+        assert!(hybrid_sig::CompactSigPublicKey::from_bytes(&buf).is_err());
+        assert!(hybrid_sig::CompactSigSecretKey::from_bytes(&buf).is_err());
+        assert!(threshold::KeyShare::from_bytes(&buf).is_err());
+        assert!(cert::BastionCertificate::from_bytes(&buf).is_err());
+        #[cfg(feature = "plain-lwe")]
+        {
+            assert!(plain_lwe_kem::PlainLwePublicKey::from_bytes(&buf).is_err());
+            assert!(plain_lwe_kem::PlainLweCiphertext::from_bytes(&buf).is_err());
+            assert!(hybrid_kem::BastionKemPublicKey::from_bytes(&buf).is_err());
+            assert!(hybrid_kem::BastionKemCiphertext::from_bytes(&buf).is_err());
+        }
+    }
+    assert!(armor::decode_pem("TEST", "").is_err());
+    assert!(armor::decode_pem("TEST", "-----BEGIN TEST-----\n!!!invalid!!!\n-----END TEST-----").is_err());
+}
+
+#[test]
+fn adv_ratchet_out_of_order_epoch_spoof_reflection_and_multiepoch_rekey() {
+    let mut drbg = rng::BastionDrbg::from_seed([0x39u8; 64]);
+    let init_ss = drbg.next_64();
+    let (mut alice, mut bob) = ratchet::BastionRatchetSession::init_pair(&init_ss);
+
+    let p0 = alice.encrypt_next(b"hdr0", b"msg-0");
+    let p1 = alice.encrypt_next(b"hdr1", b"msg-1");
+
+    assert!(alice.decrypt_next(b"hdr0", &p0).is_err());
+    assert!(bob.decrypt_next(b"hdr1", &p1).is_err());
+    assert!(bob.decrypt_next(b"wrong-aad", &p0).is_err());
+
+    let mut spoof_epoch = p0.clone();
+    spoof_epoch.epoch = 1;
+    assert!(bob.decrypt_next(b"hdr0", &spoof_epoch).is_err());
+
+    assert_eq!(bob.decrypt_next(b"hdr0", &p0).unwrap(), b"msg-0");
+    assert_eq!(bob.decrypt_next(b"hdr1", &p1).unwrap(), b"msg-1");
+
+    for expected_epoch in 1u64..=2u64 {
+        let (rekey_pk, rekey_sk) = code_kem::keygen_from_seed(drbg.next_64());
+        let rekey_ct = alice.rekey_initiate(&rekey_pk, drbg.next_64());
+        bob.rekey_respond(&rekey_sk, &rekey_ct);
+        assert_eq!(alice.epoch(), expected_epoch);
+        assert_eq!(bob.epoch(), expected_epoch);
+        let pkt = alice.encrypt_next(b"rekeyed", b"fresh-epoch-payload");
+        assert_eq!(bob.decrypt_next(b"rekeyed", &pkt).unwrap(), b"fresh-epoch-payload");
+        assert!(bob.decrypt_next(b"hdr0", &p0).is_err());
+    }
+}
+
+#[test]
+fn adv_code_512_v5_25_trial_empirical_dfr_stress() {
+    let mut drbg = rng::BastionDrbg::from_seed([0x7Eu8; 64]);
+    for _ in 0..25 {
+        let (pk, sk) = code_kem::keygen_from_seed(drbg.next_64());
+        let (ct, ss1) = code_kem::encaps_from_seed(&pk, drbg.next_64());
+        let ss2 = code_kem::decaps(&sk, &ct);
+        assert_eq!(ss1, ss2);
+    }
+}
+
+#[test]
+fn adv_pki_two_level_certificate_chain_and_field_tamper() {
+    let mut drbg = rng::BastionDrbg::from_seed([0x91u8; 64]);
+    let (root_full_pk, root_sk) = hybrid_sig::keygen_from_seed(drbg.next_64());
+    let root_pk = hybrid_sig::CompactSigPublicKey::from_full(&root_full_pk);
+
+    let (leaf_full_pk, _leaf_sk) = hybrid_sig::keygen_from_seed(drbg.next_64());
+    let leaf_pk = hybrid_sig::CompactSigPublicKey::from_full(&leaf_full_pk);
+
+    let t0: u64 = 1_800_000_000;
+    let t1: u64 = t0 + 31_557_600 * 500;
+    let leaf_cert = cert::BastionCertificate::issue_hedged(
+        &root_sk,
+        777,
+        t0,
+        t1,
+        cert::CAP_SIGN | cert::CAP_KEY_EXCHANGE,
+        "leaf.bastion-pki.example",
+        leaf_pk,
+        drbg.next_64(),
+        &drbg.next_64(),
+    );
+
+    let parsed = cert::BastionCertificate::from_bytes(&leaf_cert.to_bytes()).unwrap();
+    assert!(parsed.verify_at(&root_pk, t0));
+    assert!(parsed.verify_at(&root_pk, t1));
+    assert!(!parsed.verify_at(&root_pk, t0 - 1));
+    assert!(!parsed.verify_at(&root_pk, t1 + 1));
+    assert!(!parsed.verify_at(&leaf_pk, t0));
+
+    let mut bad_serial = parsed.clone();
+    bad_serial.serial += 1;
+    assert!(!bad_serial.verify_at(&root_pk, t0));
+
+    let mut bad_caps = parsed.clone();
+    bad_caps.capabilities |= cert::CAP_CA;
+    assert!(!bad_caps.verify_at(&root_pk, t0));
 }

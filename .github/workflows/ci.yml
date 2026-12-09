@@ -26,6 +26,7 @@ jobs:
           cargo run --release --example 03_pq_ratchet_messaging
           cargo run --release --example 04_shamir_threshold_custody
           cargo run --release --example 05_ten_thousand_year_certificates
+          cargo run --release -p bastion-pq --no-default-features --example 06_zero_lattice_voleith_39kb
       - name: Compile and execute C99 NIST KATs, quickstart, and e2e proof
         run: |
           gcc -O3 submissions/nist/kat/PQCgenKAT_kem.c target/release/libbastion_capi.so -Wl,-rpath,'$ORIGIN/target/release' -o PQCgenKAT_kem

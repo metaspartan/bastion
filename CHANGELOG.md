@@ -1,5 +1,14 @@
 # Changelog
 
+## [5.1.0] - 2026-12-09
+
+### Constant-Time Hardening, Standalone 39.5 KB VOLEitH C99 ABI, & Expanded Adversarial Tests
+- **100% Branchless Constant-Time VOLEitH / QuickSilver Arithmetic (`zkp_sd_sig.rs`):** Removed all secret-dependent zero/one branches from `f264_mul`, `f264_mul_f8`, `f264_xor_mul_f8`, `mat_mul_systematic`, `combine_vole_columns_to_f264`, and QuickSilver witness polynomial evaluation.
+- **Standalone 39.5 KB VOLEitH C99 ABI (`bastion-capi`, `submissions/nist/include/api.h`, `examples/c99_quickstart.c`):** Exported `bastion_zkpsd512_keypair_derand`, `bastion_zkpsd512_sign_derand`, and `bastion_zkpsd512_verify` for direct C99 access to the 39,506-byte 100%-lattice-free VOLEitH+QuickSilver signature.
+- **6th Runnable Rust Example (`06_zero_lattice_voleith_39kb.rs`):** Demonstrates a strictly `--no-default-features` 100% lattice-free end-to-end session (`BastionCode-512` + `BastionZKP-SD-512` v5 + `BastionAEAD-512`).
+- **Atomic Receive-State Ratchet Fix (`ratchet.rs`):** Fixed a state-desync bug caught by our new adversarial ratchet test: `decrypt_next` now peeks `next_chain` and commits it only after AEAD tag verification succeeds (zeroizing `next_chain` on failure), preventing active MitM AAD/tag tampering from desynchronizing sessions.
+- **Expanded Adversarial & Fuzz Test Suite (`adversarial_tests.rs` — 31 total Rust tests):** Added 6 new tests covering every VOLEitH wire section tamper & truncation, 15b/14b Plain-LWE packing bit-tamper, malformed wire deserialization fuzzing across 14 parsers, ratchet out-of-order/epoch-spoof/reflection/multi-epoch attacks, 25-trial live `BastionCode-512` v5 DFR stress testing, and PKI certificate chain & capability tamper rejection.
+
 ## [5.0.0] - 2026-12-09
 
 ### Frontier Compression, 3× Faster ZKP, & Full Conservative Solar Dyson Sphere Quantum Margin
