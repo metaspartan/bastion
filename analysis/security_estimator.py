@@ -164,7 +164,7 @@ def main():
     hqc256_prange = prange_isd_bits(2 * 57637, 57637, 2 * 131)
     code_pbit, code_rm_log2, code_dfr_log2 = hqc_dfr_log2(p_code, 263, 277, 277, 128, 64, 11)
 
-    zkp_n, zkp_m, zkp_w, zkp_parties, zkp_rounds = 1088, 544, 384, 1024, 27
+    zkp_n, zkp_m, zkp_w, zkp_parties, zkp_rounds = 1088, 544, 384, 2048, 25
     zkp_gv = fq_gv_distance(zkp_n, zkp_m, 256)
     zkp_prange = prange_isd_bits(zkp_n, zkp_n - zkp_m, zkp_w)
     zkp_peters = fq_peters_isd_bits(zkp_n, zkp_m, zkp_w, 256)
@@ -223,7 +223,7 @@ def main():
             "grover_isd_quantum_bits": round(zkp_peters / 2.0, 2),
             "soundness_rounds": zkp_rounds,
             "soundness_error_log2": round(zkp_soundness, 2),
-            "exact_sig_bytes": 75684,
+            "exact_sig_bytes": 71692,
         },
         "slh_512_sig": {
             "hash_bytes": 64,

@@ -1,4 +1,4 @@
-use crate::ct::{ct_eq, zeroize_bytes};
+use crate::ct::{ct_eq, gf256_inv_ct, gf256_mul_ct, zeroize_bytes};
 use crate::hash::{bastion_hash_512_chunks, bastion_tweak_512, bastion_xof_chunks};
 use std::sync::OnceLock;
 
@@ -6,9 +6,9 @@ pub const ZKP_N: usize = 1088;
 pub const ZKP_M: usize = 544;
 pub const ZKP_K: usize = ZKP_N - ZKP_M;
 pub const ZKP_W: usize = 384;
-pub const ZKP_GGM_DEPTH: usize = 10;
+pub const ZKP_GGM_DEPTH: usize = 11;
 pub const ZKP_PARTIES: usize = 1 << ZKP_GGM_DEPTH;
-pub const ZKP_ROUNDS: usize = 27;
+pub const ZKP_ROUNDS: usize = 25;
 
 pub const ZKP_PK_BYTES: usize = 64 + ZKP_M;
 pub const ZKP_WITNESS_BYTES: usize = ZKP_K + ZKP_W * 2 + ZKP_W * 2;
@@ -16,40 +16,15 @@ pub const ZKP_TAPE_BYTES: usize = ZKP_WITNESS_BYTES + 12;
 pub const ZKP_ROUND_BYTES: usize = ZKP_GGM_DEPTH * 64 + 64 + ZKP_WITNESS_BYTES + 12;
 pub const ZKP_SIG_BYTES: usize = 192 + ZKP_ROUNDS * ZKP_ROUND_BYTES;
 
-const GF8_POLY: u16 = 0x11D;
 const GF16_EXT_C: u8 = 0x20;
 
 struct Gf16Context {
-    mul8: Vec<u8>,
-    inv8: [u8; 256],
     weights: [u16; ZKP_N],
 }
 
 impl Gf16Context {
     fn build() -> Self {
-        let mut exp = [0u8; 512];
-        let mut log = [0u8; 256];
-        let mut x: u16 = 1;
-        for i in 0..255 {
-            exp[i] = x as u8;
-            exp[i + 255] = x as u8;
-            log[x as usize] = i as u8;
-            x <<= 1;
-            if x & 0x100 != 0 {
-                x ^= GF8_POLY;
-            }
-        }
-        let mut mul8 = vec![0u8; 65536];
-        let mut inv8 = [0u8; 256];
-        for a in 1..256usize {
-            inv8[a] = exp[255 - log[a] as usize];
-            for b in 1..256usize {
-                mul8[(a << 8) | b] = exp[log[a] as usize + log[b] as usize];
-            }
-        }
         let mut ctx = Self {
-            mul8,
-            inv8,
             weights: [0u16; ZKP_N],
         };
         for i in 0..ZKP_N {
@@ -67,7 +42,7 @@ impl Gf16Context {
 
     #[inline]
     fn mul8(&self, a: u8, b: u8) -> u8 {
-        self.mul8[((a as usize) << 8) | (b as usize)]
+        gf256_mul_ct(a, b)
     }
 
     #[inline]
@@ -76,9 +51,9 @@ impl Gf16Context {
         let a1 = (a >> 8) as u8;
         let b0 = (b & 0xFF) as u8;
         let b1 = (b >> 8) as u8;
-        let a1b1 = self.mul8(a1, b1);
-        let c0 = self.mul8(a0, b0) ^ self.mul8(GF16_EXT_C, a1b1);
-        let c1 = self.mul8(a0, b1) ^ self.mul8(a1, b0) ^ a1b1;
+        let a1b1 = gf256_mul_ct(a1, b1);
+        let c0 = gf256_mul_ct(a0, b0) ^ gf256_mul_ct(GF16_EXT_C, a1b1);
+        let c1 = gf256_mul_ct(a0, b1) ^ gf256_mul_ct(a1, b0) ^ a1b1;
         (c0 as u16) | ((c1 as u16) << 8)
     }
 
@@ -86,7 +61,7 @@ impl Gf16Context {
     fn mul16_by_f8(&self, a: u16, b: u8) -> u16 {
         let a0 = (a & 0xFF) as u8;
         let a1 = (a >> 8) as u8;
-        (self.mul8(a0, b) as u16) | ((self.mul8(a1, b) as u16) << 8)
+        (gf256_mul_ct(a0, b) as u16) | ((gf256_mul_ct(a1, b) as u16) << 8)
     }
 
     #[inline]
@@ -94,9 +69,9 @@ impl Gf16Context {
         let a0 = (a & 0xFF) as u8;
         let a1 = (a >> 8) as u8;
         let a01 = a0 ^ a1;
-        let norm = self.mul8(a0, a01) ^ self.mul8(GF16_EXT_C, self.mul8(a1, a1));
-        let ni = self.inv8[norm as usize];
-        (self.mul8(a01, ni) as u16) | ((self.mul8(a1, ni) as u16) << 8)
+        let norm = gf256_mul_ct(a0, a01) ^ gf256_mul_ct(GF16_EXT_C, gf256_mul_ct(a1, a1));
+        let ni = gf256_inv_ct(norm);
+        (gf256_mul_ct(a01, ni) as u16) | ((gf256_mul_ct(a1, ni) as u16) << 8)
     }
 }
 

@@ -1,4 +1,4 @@
-use bastion_pq::{aead, code_kem, hybrid_kem, hybrid_sig, rng};
+use bastion_pq::{aead, code_kem, hybrid_kem, hybrid_sig, kdf, rng};
 use core::slice;
 
 const CTX_NIST_SIGN: &[u8] = b"BASTION-NIST-SIGN-v1";
@@ -353,5 +353,102 @@ pub unsafe extern "C" fn bastion_aead_decrypt(
             0
         }
         Err(_) => -1,
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bastion_kdf_extract(
+    prk: *mut u8,
+    salt: *const u8,
+    saltlen: u64,
+    ikm: *const u8,
+    ikmlen: u64,
+) -> i32 {
+    if prk.is_null() {
+        return -1;
+    }
+    let s = if saltlen == 0 {
+        &[]
+    } else {
+        slice::from_raw_parts(salt, saltlen as usize)
+    };
+    let i = if ikmlen == 0 {
+        &[]
+    } else {
+        slice::from_raw_parts(ikm, ikmlen as usize)
+    };
+    let out = kdf::hkdf_extract(s, i);
+    slice::from_raw_parts_mut(prk, 64).copy_from_slice(&out);
+    0
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bastion_kdf_expand(
+    out: *mut u8,
+    outlen: u64,
+    prk: *const u8,
+    info: *const u8,
+    infolen: u64,
+) -> i32 {
+    if out.is_null() || prk.is_null() {
+        return -1;
+    }
+    let mut p = [0u8; 64];
+    p.copy_from_slice(slice::from_raw_parts(prk, 64));
+    let inf = if infolen == 0 {
+        &[]
+    } else {
+        slice::from_raw_parts(info, infolen as usize)
+    };
+    let dst = slice::from_raw_parts_mut(out, outlen as usize);
+    kdf::hkdf_expand(&p, inf, dst);
+    0
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bastion_mac_compute(
+    tag: *mut u8,
+    key: *const u8,
+    msg: *const u8,
+    msglen: u64,
+) -> i32 {
+    if tag.is_null() || key.is_null() {
+        return -1;
+    }
+    let mut k = [0u8; 64];
+    k.copy_from_slice(slice::from_raw_parts(key, 64));
+    let m = if msglen == 0 {
+        &[]
+    } else {
+        slice::from_raw_parts(msg, msglen as usize)
+    };
+    let t = kdf::mac_compute(&k, m);
+    slice::from_raw_parts_mut(tag, 64).copy_from_slice(&t);
+    0
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bastion_mac_verify(
+    tag: *const u8,
+    key: *const u8,
+    msg: *const u8,
+    msglen: u64,
+) -> i32 {
+    if tag.is_null() || key.is_null() {
+        return -1;
+    }
+    let mut k = [0u8; 64];
+    let mut t = [0u8; 64];
+    k.copy_from_slice(slice::from_raw_parts(key, 64));
+    t.copy_from_slice(slice::from_raw_parts(tag, 64));
+    let m = if msglen == 0 {
+        &[]
+    } else {
+        slice::from_raw_parts(msg, msglen as usize)
+    };
+    if kdf::mac_verify(&k, m, &t) {
+        0
+    } else {
+        -1
     }
 }

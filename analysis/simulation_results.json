@@ -56,28 +56,28 @@
       {
         "toy_dimension": 8,
         "lll_swaps": 72,
-        "elapsed_ms": 7.43,
+        "elapsed_ms": 7.59,
         "shortest_vector_norm": 29.14,
         "empirical_root_hermite_delta": 0.99
       },
       {
         "toy_dimension": 12,
         "lll_swaps": 213,
-        "elapsed_ms": 70.04,
+        "elapsed_ms": 85.24,
         "shortest_vector_norm": 32.56,
         "empirical_root_hermite_delta": 1.0026
       },
       {
         "toy_dimension": 16,
         "lll_swaps": 368,
-        "elapsed_ms": 302.72,
+        "elapsed_ms": 276.32,
         "shortest_vector_norm": 37.19,
         "empirical_root_hermite_delta": 1.0103
       },
       {
         "toy_dimension": 20,
         "lll_swaps": 637,
-        "elapsed_ms": 1018.12,
+        "elapsed_ms": 1040.96,
         "shortest_vector_norm": 42.94,
         "empirical_root_hermite_delta": 1.0155
       }
@@ -163,16 +163,16 @@
         "theoretical_bound": 0.003906
       },
       {
-        "parties_N": 1024,
+        "parties_N": 2048,
         "trials": 100000,
-        "single_round_cheating_successes": 100,
-        "empirical_prob": 0.001,
-        "theoretical_bound": 0.000977
+        "single_round_cheating_successes": 48,
+        "empirical_prob": 0.00048,
+        "theoretical_bound": 0.000488
       }
     ],
-    "full_bastion_zkp_parties": 1024,
-    "full_bastion_zkp_rounds": 27,
-    "proven_soundness_error_log2": -270.0
+    "full_bastion_zkp_parties": 2048,
+    "full_bastion_zkp_rounds": 25,
+    "proven_soundness_error_log2": -275.0
   },
   "simulation_5_monte_carlo_dfr_stress_test": {
     "plain_lwe_2048_monte_carlo": {

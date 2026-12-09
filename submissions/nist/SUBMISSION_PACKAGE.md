@@ -3,7 +3,7 @@
 ## 1. Official Cover Sheet
 
 - **Name of Submitted Cryptosystem:** BastionPQ-512 (`BastionKEM-512`, `BastionCode-512`, `BastionSig-512`)
-- **Version:** 2.0.0
+- **Version:** 3.0.0
 - **Principal Submitter & Author:** Carsen Klock
 - **Repository:** `https://github.com/metaspartan/bastion`
 - **License & Intellectual Property:** MIT License (Copyright (c) 2026 Carsen Klock)

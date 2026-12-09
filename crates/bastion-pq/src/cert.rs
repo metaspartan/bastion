@@ -1,0 +1,168 @@
+use crate::hybrid_sig::{
+    self, BastionSigPublicKey, BastionSigSecretKey, BastionSignature, CompactSigPublicKey,
+    SelfContainedSignature, HYBRID_SIG_BYTES, HYBRID_SIG_PK_BYTES,
+};
+
+pub const CERT_CTX: &[u8] = b"BASTION-X509-PQ-CERT-v3";
+pub const CAP_SIGN: u32 = 1 << 0;
+pub const CAP_KEY_EXCHANGE: u32 = 1 << 1;
+pub const CAP_CA: u32 = 1 << 2;
+
+#[derive(Clone)]
+pub struct BastionCertificate {
+    pub version: u16,
+    pub serial: u64,
+    pub not_before_unix: u64,
+    pub not_after_unix: u64,
+    pub capabilities: u32,
+    pub subject: String,
+    pub subject_sig_pk: CompactSigPublicKey,
+    pub subject_kem_pk_hash: [u8; 64],
+    pub issuer_sig: SelfContainedSignature,
+}
+
+impl BastionCertificate {
+    fn tbs_bytes(
+        version: u16,
+        serial: u64,
+        not_before_unix: u64,
+        not_after_unix: u64,
+        capabilities: u32,
+        subject: &str,
+        subject_sig_pk: &CompactSigPublicKey,
+        subject_kem_pk_hash: &[u8; 64],
+    ) -> Vec<u8> {
+        let subj_bytes = subject.as_bytes();
+        let mut out = Vec::with_capacity(2 + 8 + 8 + 8 + 4 + 4 + subj_bytes.len() + 64 + 64);
+        out.extend_from_slice(&version.to_le_bytes());
+        out.extend_from_slice(&serial.to_le_bytes());
+        out.extend_from_slice(&not_before_unix.to_le_bytes());
+        out.extend_from_slice(&not_after_unix.to_le_bytes());
+        out.extend_from_slice(&capabilities.to_le_bytes());
+        out.extend_from_slice(&(subj_bytes.len() as u32).to_le_bytes());
+        out.extend_from_slice(subj_bytes);
+        out.extend_from_slice(&subject_sig_pk.to_bytes());
+        out.extend_from_slice(subject_kem_pk_hash);
+        out
+    }
+
+    pub fn issue_hedged(
+        issuer_sk: &BastionSigSecretKey,
+        serial: u64,
+        not_before_unix: u64,
+        not_after_unix: u64,
+        capabilities: u32,
+        subject: &str,
+        subject_sig_pk: CompactSigPublicKey,
+        subject_kem_pk_hash: [u8; 64],
+        opt_rand: &[u8; 64],
+    ) -> Self {
+        let version = 3u16;
+        let tbs = Self::tbs_bytes(
+            version,
+            serial,
+            not_before_unix,
+            not_after_unix,
+            capabilities,
+            subject,
+            &subject_sig_pk,
+            &subject_kem_pk_hash,
+        );
+        let issuer_sig = hybrid_sig::sign_compact_hedged(issuer_sk, CERT_CTX, &tbs, opt_rand);
+        Self {
+            version,
+            serial,
+            not_before_unix,
+            not_after_unix,
+            capabilities,
+            subject: subject.to_string(),
+            subject_sig_pk,
+            subject_kem_pk_hash,
+            issuer_sig,
+        }
+    }
+
+    pub fn verify_at(
+        &self,
+        issuer_compact_pk: &CompactSigPublicKey,
+        current_unix_time: u64,
+    ) -> bool {
+        if current_unix_time < self.not_before_unix || current_unix_time > self.not_after_unix {
+            return false;
+        }
+        let tbs = Self::tbs_bytes(
+            self.version,
+            self.serial,
+            self.not_before_unix,
+            self.not_after_unix,
+            self.capabilities,
+            &self.subject,
+            &self.subject_sig_pk,
+            &self.subject_kem_pk_hash,
+        );
+        hybrid_sig::verify_compact(issuer_compact_pk, CERT_CTX, &tbs, &self.issuer_sig)
+    }
+
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let tbs = Self::tbs_bytes(
+            self.version,
+            self.serial,
+            self.not_before_unix,
+            self.not_after_unix,
+            self.capabilities,
+            &self.subject,
+            &self.subject_sig_pk,
+            &self.subject_kem_pk_hash,
+        );
+        let mut out = Vec::with_capacity(4 + tbs.len() + HYBRID_SIG_PK_BYTES + HYBRID_SIG_BYTES);
+        out.extend_from_slice(&(tbs.len() as u32).to_le_bytes());
+        out.extend_from_slice(&tbs);
+        out.extend_from_slice(&self.issuer_sig.full_pk.to_bytes());
+        out.extend_from_slice(&self.issuer_sig.sig.to_bytes());
+        out
+    }
+
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, &'static str> {
+        if bytes.len() < 4 {
+            return Err("Certificate truncated");
+        }
+        let tbs_len = u32::from_le_bytes(bytes[0..4].try_into().unwrap()) as usize;
+        let expected = 4 + tbs_len + HYBRID_SIG_PK_BYTES + HYBRID_SIG_BYTES;
+        if bytes.len() != expected || tbs_len < 162 {
+            return Err("Invalid certificate framing");
+        }
+        let tbs = &bytes[4..4 + tbs_len];
+        let version = u16::from_le_bytes(tbs[0..2].try_into().unwrap());
+        let serial = u64::from_le_bytes(tbs[2..10].try_into().unwrap());
+        let not_before_unix = u64::from_le_bytes(tbs[10..18].try_into().unwrap());
+        let not_after_unix = u64::from_le_bytes(tbs[18..26].try_into().unwrap());
+        let capabilities = u32::from_le_bytes(tbs[26..30].try_into().unwrap());
+        let subj_len = u32::from_le_bytes(tbs[30..34].try_into().unwrap()) as usize;
+        if 34 + subj_len + 128 != tbs_len {
+            return Err("Invalid certificate subject length");
+        }
+        let subject = core::str::from_utf8(&tbs[34..34 + subj_len])
+            .map_err(|_| "Invalid UTF-8 subject")?
+            .to_string();
+        let pk_off = 34 + subj_len;
+        let subject_sig_pk = CompactSigPublicKey::from_bytes(&tbs[pk_off..pk_off + 64])?;
+        let mut subject_kem_pk_hash = [0u8; 64];
+        subject_kem_pk_hash.copy_from_slice(&tbs[pk_off + 64..pk_off + 128]);
+
+        let sig_pk_start = 4 + tbs_len;
+        let sig_start = sig_pk_start + HYBRID_SIG_PK_BYTES;
+        let full_pk = BastionSigPublicKey::from_bytes(&bytes[sig_pk_start..sig_start])?;
+        let sig = BastionSignature::from_bytes(&bytes[sig_start..])?;
+        Ok(Self {
+            version,
+            serial,
+            not_before_unix,
+            not_after_unix,
+            capabilities,
+            subject,
+            subject_sig_pk,
+            subject_kem_pk_hash,
+            issuer_sig: SelfContainedSignature { full_pk, sig },
+        })
+    }
+}

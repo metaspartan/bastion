@@ -18,6 +18,7 @@ formal-verification:
     - BastionProofs.LatticeAlgebra
     - BastionProofs.CodeBased
     - BastionProofs.QuantumBounds
+    - BastionProofs.FullStack
 kems:
   - name: BastionKEM-512
     length-public-key: 88197
@@ -39,14 +40,14 @@ signatures:
     length-public-key-compact: 64
     length-public-key-full: 736
     length-secret-key: 64
-    length-signature-exact: 201196
+    length-signature-exact: 197204
     assumptions:
       - Dual-Hash Stateless Hypertree (SHA3-512 + BLAKE3-512, n=64, h=72, d=12, w=32, FORS 44x13)
-      - Hypercube Polynomial-Identity GGM-Tree MPCitH over Unstructured GF(256) SD (n=1088, m=544, w=384, N=1024, R=27)
+      - Hypercube Polynomial-Identity GGM-Tree MPCitH over Unstructured GF(256) SD (n=1088, m=544, w=384, N=2048, R=25)
     lattice-free: true
 implementations:
   - name: clean-rust-c99-abi
-    version: 2.0.0
+    version: 3.0.0
     supported-platforms:
       - architecture: x86_64
       - architecture: aarch64

@@ -1,0 +1,155 @@
+use crate::aead;
+use crate::code_kem::{self, CodeCiphertext, CodePublicKey, CodeSecretKey};
+use crate::ct::zeroize_bytes;
+use crate::hash::bastion_hash_512_chunks;
+use crate::kdf::hkdf_extract;
+
+pub struct BastionRatchetSession {
+    root_key: [u8; 64],
+    send_chain: [u8; 64],
+    recv_chain: [u8; 64],
+    epoch: u64,
+    send_counter: u64,
+    recv_counter: u64,
+}
+
+#[derive(Clone)]
+pub struct RatchetPacket {
+    pub epoch: u64,
+    pub counter: u64,
+    pub ciphertext_and_tag: Vec<u8>,
+}
+
+impl BastionRatchetSession {
+    pub fn init_pair(shared_secret: &[u8; 64]) -> (Self, Self) {
+        let root_key = hkdf_extract(b"BASTION-RATCHET-ROOT-v3", shared_secret);
+        let chain_a2b = hkdf_extract(b"BASTION-RATCHET-A2B-v3", &root_key);
+        let chain_b2a = hkdf_extract(b"BASTION-RATCHET-B2A-v3", &root_key);
+        let initiator = Self {
+            root_key,
+            send_chain: chain_a2b,
+            recv_chain: chain_b2a,
+            epoch: 0,
+            send_counter: 0,
+            recv_counter: 0,
+        };
+        let responder = Self {
+            root_key,
+            send_chain: chain_b2a,
+            recv_chain: chain_a2b,
+            epoch: 0,
+            send_counter: 0,
+            recv_counter: 0,
+        };
+        (initiator, responder)
+    }
+
+    fn derive_nonce(epoch: u64, counter: u64, dir_tag: &[u8]) -> [u8; 32] {
+        let h = bastion_hash_512_chunks(
+            b"BASTION-RATCHET-NONCE-v3",
+            &[dir_tag, &epoch.to_le_bytes(), &counter.to_le_bytes()],
+        );
+        let mut nonce = [0u8; 32];
+        nonce.copy_from_slice(&h[..32]);
+        nonce
+    }
+
+    fn advance_chain(chain: &mut [u8; 64], counter: u64) -> [u8; 64] {
+        let cb = counter.to_le_bytes();
+        let msg_key = bastion_hash_512_chunks(b"BASTION-RATCHET-MSGKEY-v3", &[chain, &cb]);
+        let next_chain = bastion_hash_512_chunks(b"BASTION-RATCHET-NEXT-v3", &[chain, &cb]);
+        zeroize_bytes(chain);
+        *chain = next_chain;
+        msg_key
+    }
+
+    pub fn encrypt_next(&mut self, aad: &[u8], plaintext: &[u8]) -> RatchetPacket {
+        let counter = self.send_counter;
+        self.send_counter = self.send_counter.checked_add(1).unwrap();
+        let mut msg_key = Self::advance_chain(&mut self.send_chain, counter);
+        let nonce = Self::derive_nonce(self.epoch, counter, b"DATA");
+
+        let mut full_aad = Vec::with_capacity(16 + aad.len());
+        full_aad.extend_from_slice(&self.epoch.to_le_bytes());
+        full_aad.extend_from_slice(&counter.to_le_bytes());
+        full_aad.extend_from_slice(aad);
+
+        let ct = aead::encrypt(&msg_key, &nonce, &full_aad, plaintext);
+        zeroize_bytes(&mut msg_key);
+        RatchetPacket {
+            epoch: self.epoch,
+            counter,
+            ciphertext_and_tag: ct,
+        }
+    }
+
+    pub fn decrypt_next(&mut self, aad: &[u8], pkt: &RatchetPacket) -> Result<Vec<u8>, &'static str> {
+        if pkt.epoch != self.epoch || pkt.counter != self.recv_counter {
+            return Err("Ratchet epoch/counter mismatch or replay detected");
+        }
+        let mut msg_key = Self::advance_chain(&mut self.recv_chain, pkt.counter);
+        let nonce = Self::derive_nonce(pkt.epoch, pkt.counter, b"DATA");
+
+        let mut full_aad = Vec::with_capacity(16 + aad.len());
+        full_aad.extend_from_slice(&pkt.epoch.to_le_bytes());
+        full_aad.extend_from_slice(&pkt.counter.to_le_bytes());
+        full_aad.extend_from_slice(aad);
+
+        let res = aead::decrypt(&msg_key, &nonce, &full_aad, &pkt.ciphertext_and_tag);
+        zeroize_bytes(&mut msg_key);
+        if res.is_ok() {
+            self.recv_counter = self.recv_counter.checked_add(1).unwrap();
+        }
+        res
+    }
+
+    pub fn rekey_initiate(
+        &mut self,
+        peer_code_pk: &CodePublicKey,
+        seed: [u8; 64],
+    ) -> CodeCiphertext {
+        let (ct, fresh_ss) = code_kem::encaps_from_seed(peer_code_pk, seed);
+        self.apply_rekey(&fresh_ss, true);
+        ct
+    }
+
+    pub fn rekey_respond(&mut self, my_code_sk: &CodeSecretKey, ct: &CodeCiphertext) {
+        let fresh_ss = code_kem::decaps(my_code_sk, ct);
+        self.apply_rekey(&fresh_ss, false);
+    }
+
+    fn apply_rekey(&mut self, fresh_ss: &[u8; 64], is_initiator: bool) {
+        let next_root = bastion_hash_512_chunks(
+            b"BASTION-RATCHET-REKEY-v3",
+            &[&self.root_key, fresh_ss, &self.epoch.to_le_bytes()],
+        );
+        let chain_a2b = hkdf_extract(b"BASTION-RATCHET-A2B-v3", &next_root);
+        let chain_b2a = hkdf_extract(b"BASTION-RATCHET-B2A-v3", &next_root);
+        zeroize_bytes(&mut self.root_key);
+        zeroize_bytes(&mut self.send_chain);
+        zeroize_bytes(&mut self.recv_chain);
+        self.root_key = next_root;
+        if is_initiator {
+            self.send_chain = chain_a2b;
+            self.recv_chain = chain_b2a;
+        } else {
+            self.send_chain = chain_b2a;
+            self.recv_chain = chain_a2b;
+        }
+        self.epoch = self.epoch.checked_add(1).unwrap();
+        self.send_counter = 0;
+        self.recv_counter = 0;
+    }
+
+    pub fn epoch(&self) -> u64 {
+        self.epoch
+    }
+}
+
+impl Drop for BastionRatchetSession {
+    fn drop(&mut self) {
+        zeroize_bytes(&mut self.root_key);
+        zeroize_bytes(&mut self.send_chain);
+        zeroize_bytes(&mut self.recv_chain);
+    }
+}

@@ -192,7 +192,7 @@ def sim_zkp_cheating_prover():
     rng = random.Random(20261210)
     trials = 100_000
     per_round_results = []
-    for parties in [4, 16, 64, 256, 1024]:
+    for parties in [4, 16, 64, 256, 2048]:
         successes = 0
         for _ in range(trials):
             cheated_party = rng.randrange(parties)
@@ -210,9 +210,9 @@ def sim_zkp_cheating_prover():
         })
     return {
         "hypercube_mpcit_cheating_prover_simulations": per_round_results,
-        "full_bastion_zkp_parties": 1024,
-        "full_bastion_zkp_rounds": 27,
-        "proven_soundness_error_log2": -270.0,
+        "full_bastion_zkp_parties": 2048,
+        "full_bastion_zkp_rounds": 25,
+        "proven_soundness_error_log2": -275.0,
     }
 
 

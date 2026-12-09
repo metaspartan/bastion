@@ -1,5 +1,18 @@
 # Changelog
 
+## [3.0.0] - 2026-12-08
+
+### Added — Full-Stack 10,000-Year Cryptography Replacement
+- **Constant-Time Branchless `GF(2^8)` / `GF(2^{16})` Arithmetic (`ct::gf256_mul_ct`, `ct::gf256_inv_ct`):** Eliminated all secret-indexed finite-field lookup tables in `BastionCode-512`, `BastionZKP-SD-512`, and `threshold.rs` for full cache-timing side-channel resistance.
+- **`BastionZKP-SD-512` v3 ($N = 2048$ parties, $R = 25$ rounds):** Further compressed ZKP signature to **`71,692 B` (70.0 KB)** (**6.72× smaller than v1.0**) while increasing soundness to **275 bits** ($2048^{25} = 2^{275}$); combined `BastionSig-512` reduced to **`197,204 B`**.
+- **`BastionKDF-512` & `BastionMac-512` (`kdf.rs`):** Dual-family 512-bit HKDF extract/expand, 512-bit MAC, and side-channel-safe memory-hard password KDF (`derive_password_key`).
+- **`BastionRatchet-512` (`ratchet.rs`):** Forward-secret & post-compromise-secure session ratchet with monotonic replay protection and live post-quantum `BastionCode-512` re-keying.
+- **Information-Theoretic Shamir $t$-of-$n$ Secret Sharing (`threshold.rs`):** Constant-time `GF(2^8)` threshold custody for 64-byte compact secret keys.
+- **PEM / ASCII Armor (`armor.rs`) & 10,000-Year PQ Certificates (`cert.rs`):** Interoperable PEM encoding with 512-bit integrity checksums and 64-bit timestamp certificates valid from year 2026 through year 12,026+.
+- **Drop-In Everyday CLI (`bastion-cli`):** Added `keygen-sig`, `keygen-kem`, `sign`, `verify`, `encrypt`, `decrypt`, and expanded full-stack `benchmark` and `e2e-demo`.
+- **Expanded C99 ABI (`bastion-capi`):** Added `bastion_kdf_extract`, `bastion_kdf_expand`, `bastion_mac_compute`, and `bastion_mac_verify`.
+- **8th Lean 4 Formal Proof Module (`proofs/BastionProofs/FullStack.lean`):** Machine-checked Shamir secrecy & reconstruction, CT `GF(2^8)` Fermat inversion, ratchet nonce injectivity, 10,000-year timestamp bounds, and $2048^{25} = 2^{275}$ soundness (20/20 jobs, 0 `sorry`).
+
 ## [2.0.0] - 2026-12-08
 
 ### Breakthrough Signature Compression (3.45× Smaller Total, 6.36× Smaller ZKP)

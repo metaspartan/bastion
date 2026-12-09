@@ -21,7 +21,7 @@ extern "C" {
 #define BASTION_SIGN_ALGNAME "BastionSig-512"
 #define BASTION_SIGN_PUBLICKEYBYTES 64
 #define BASTION_SIGN_SECRETKEYBYTES 64
-#define BASTION_SIGN_MAX_BYTES 202000
+#define BASTION_SIGN_MAX_BYTES 198000
 
 #define BASTION_AEAD_KEYBYTES 64
 #define BASTION_AEAD_NONCEBYTES 32
@@ -45,6 +45,11 @@ int crypto_sign_open(unsigned char *m, unsigned long long *mlen, const unsigned 
 
 int bastion_aead_encrypt(unsigned char *ct, unsigned long long *ctlen, const unsigned char *key, const unsigned char *nonce, const unsigned char *aad, unsigned long long aadlen, const unsigned char *pt, unsigned long long ptlen);
 int bastion_aead_decrypt(unsigned char *pt, unsigned long long *ptlen, const unsigned char *key, const unsigned char *nonce, const unsigned char *aad, unsigned long long aadlen, const unsigned char *ct, unsigned long long ctlen);
+
+int bastion_kdf_extract(unsigned char *prk, const unsigned char *salt, unsigned long long saltlen, const unsigned char *ikm, unsigned long long ikmlen);
+int bastion_kdf_expand(unsigned char *out, unsigned long long outlen, const unsigned char *prk, const unsigned char *info, unsigned long long infolen);
+int bastion_mac_compute(unsigned char *tag, const unsigned char *key, const unsigned char *msg, unsigned long long msglen);
+int bastion_mac_verify(const unsigned char *tag, const unsigned char *key, const unsigned char *msg, unsigned long long msglen);
 
 #ifdef __cplusplus
 }

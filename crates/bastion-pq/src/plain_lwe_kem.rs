@@ -160,13 +160,16 @@ pub fn keygen_from_seed(seed: [u8; 64]) -> (PlainLwePublicKey, PlainLweSecretKey
     for i in 0..PLWE_N {
         expand_a_row(&seed_a, i, &mut a_row);
         let b_row = &mut b_mat[i * PLWE_NBAR..(i + 1) * PLWE_NBAR];
+        let mut acc = [0u16; PLWE_NBAR];
+        acc.copy_from_slice(b_row);
         for k in 0..PLWE_N {
             let aik = a_row[k];
             let s_row = &s_mat[k * PLWE_NBAR..(k + 1) * PLWE_NBAR];
             for j in 0..PLWE_NBAR {
-                b_row[j] = b_row[j].wrapping_add(aik.wrapping_mul(s_row[j]));
+                acc[j] = acc[j].wrapping_add(aik.wrapping_mul(s_row[j]));
             }
         }
+        b_row.copy_from_slice(&acc);
     }
 
     let pk = PlainLwePublicKey { seed_a, b_mat };

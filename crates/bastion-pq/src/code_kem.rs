@@ -1,4 +1,4 @@
-use crate::ct::{ct_eq, ct_select, zeroize_bytes, zeroize_u64};
+use crate::ct::{ct_eq, ct_select, gf256_inv_ct, gf256_mul_ct, zeroize_bytes, zeroize_u64};
 use crate::hash::{bastion_hash_512_chunks, bastion_xof_chunks};
 
 pub const PARAM_P: usize = 180_259;
@@ -20,17 +20,14 @@ const GF_POLY: u16 = 0x11D;
 
 struct GfTables {
     exp: [u8; 512],
-    log: [u8; 256],
 }
 
 fn build_gf_tables() -> GfTables {
     let mut exp = [0u8; 512];
-    let mut log = [0u8; 256];
     let mut x: u16 = 1;
     for i in 0..255 {
         exp[i] = x as u8;
         exp[i + 255] = x as u8;
-        log[x as usize] = i as u8;
         x <<= 1;
         if x & 0x100 != 0 {
             x ^= GF_POLY;
@@ -38,20 +35,17 @@ fn build_gf_tables() -> GfTables {
     }
     exp[510] = exp[0];
     exp[511] = exp[1];
-    GfTables { exp, log }
+    GfTables { exp }
 }
 
 #[inline]
-fn gf_mul(t: &GfTables, a: u8, b: u8) -> u8 {
-    if a == 0 || b == 0 {
-        return 0;
-    }
-    t.exp[t.log[a as usize] as usize + t.log[b as usize] as usize]
+fn gf_mul(_t: &GfTables, a: u8, b: u8) -> u8 {
+    gf256_mul_ct(a, b)
 }
 
 #[inline]
-fn gf_inv(t: &GfTables, a: u8) -> u8 {
-    t.exp[255 - t.log[a as usize] as usize]
+fn gf_inv(_t: &GfTables, a: u8) -> u8 {
+    gf256_inv_ct(a)
 }
 
 fn rs_generator(t: &GfTables) -> [u8; 65] {

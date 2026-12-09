@@ -1,6 +1,6 @@
 use bastion_pq::{
-    aead, blake3, code_kem, ct, hash, hybrid_kem, hybrid_sig, keccak, plain_lwe_kem, rng, slh_sig,
-    zkp_sd_sig,
+    aead, armor, blake3, cert, code_kem, ct, hash, hybrid_kem, hybrid_sig, kdf, keccak,
+    plain_lwe_kem, ratchet, rng, slh_sig, threshold, zkp_sd_sig,
 };
 
 fn to_hex(bytes: &[u8]) -> String {
@@ -210,7 +210,7 @@ fn test_zkp_sd_512_sign_verify_and_forgery_rejection() {
     let msg = b"Hypercube polynomial-identity GGM-tree MPCitH GF(256) SD signature";
     let sig = zkp_sd_sig::sign_hedged(&sk, msg, &drbg.next_64());
     assert_eq!(sig.len(), zkp_sd_sig::ZKP_SIG_BYTES);
-    assert_eq!(sig.len(), 75_684);
+    assert_eq!(sig.len(), 71_692);
     assert!(zkp_sd_sig::verify(&pk, msg, &sig));
 
     assert!(!zkp_sd_sig::verify(&pk, b"altered message", &sig));
@@ -322,4 +322,139 @@ fn test_ct_and_os_csprng() {
     assert_ne!(a, b);
     ct::zeroize_bytes(&mut a);
     assert_eq!(a, [0u8; 64]);
+}
+
+#[test]
+fn test_ct_gf256_exhaustive_255_inverses_and_field_axioms() {
+    for a in 1u8..=255u8 {
+        let inv = ct::gf256_inv_ct(a);
+        assert_eq!(ct::gf256_mul_ct(a, inv), 1);
+        assert_eq!(ct::gf256_mul_ct(inv, a), 1);
+        assert_eq!(ct::gf256_mul_ct(a, 0), 0);
+        assert_eq!(ct::gf256_mul_ct(0, a), 0);
+        assert_eq!(ct::gf256_mul_ct(a, 1), a);
+    }
+    assert_eq!(ct::gf256_inv_ct(0), 0);
+}
+
+#[test]
+fn test_kdf_mac_and_memory_hard_pwkdf() {
+    let prk = kdf::hkdf_extract(b"salt-512", b"input-key-material");
+    let k1 = kdf::derive_subkey(&prk, b"ctx-encrypt");
+    let k2 = kdf::derive_subkey(&prk, b"ctx-authenticate");
+    assert_ne!(k1, k2);
+
+    let tag = kdf::mac_compute(&k1, b"authenticated message");
+    assert!(kdf::mac_verify(&k1, b"authenticated message", &tag));
+    assert!(!kdf::mac_verify(&k1, b"tampered message", &tag));
+    let mut bad_tag = tag;
+    bad_tag[0] ^= 0x01;
+    assert!(!kdf::mac_verify(&k1, b"authenticated message", &bad_tag));
+
+    let salt = [0x77u8; 32];
+    let pw1 = kdf::derive_password_key(b"ultra-strong-passphrase", &salt, 64, 2).unwrap();
+    let pw2 = kdf::derive_password_key(b"ultra-strong-passphrase", &salt, 64, 2).unwrap();
+    let pw3 = kdf::derive_password_key(b"wrong-passphrase", &salt, 64, 2).unwrap();
+    assert_eq!(pw1, pw2);
+    assert_ne!(pw1, pw3);
+}
+
+#[test]
+fn test_shamir_threshold_secret_sharing_all_subsets() {
+    let mut drbg = rng::BastionDrbg::from_seed([0x21u8; 64]);
+    let secret = drbg.next_64();
+    let shares = threshold::split_secret_64_with_seed(&secret, 3, 5, drbg.next_64()).unwrap();
+    assert_eq!(shares.len(), 5);
+
+    for i in 0..5 {
+        for j in (i + 1)..5 {
+            for k in (j + 1)..5 {
+                let s_i = threshold::KeyShare::from_bytes(&shares[i].to_bytes()).unwrap();
+                let s_j = threshold::KeyShare::from_bytes(&shares[j].to_bytes()).unwrap();
+                let s_k = threshold::KeyShare::from_bytes(&shares[k].to_bytes()).unwrap();
+                let rec = threshold::combine_secret_64(&[s_i, s_j, s_k]).unwrap();
+                assert_eq!(rec, secret);
+            }
+        }
+    }
+
+    assert!(threshold::combine_secret_64(&shares[..2]).is_err());
+    assert!(threshold::combine_secret_64(&[shares[0].clone(), shares[0].clone(), shares[1].clone()]).is_err());
+}
+
+#[test]
+fn test_ratchet_forward_secrecy_replay_rejection_and_pq_rekey() {
+    let mut drbg = rng::BastionDrbg::from_seed([0x44u8; 64]);
+    let init_ss = drbg.next_64();
+    let (mut alice, mut bob) = ratchet::BastionRatchetSession::init_pair(&init_ss);
+
+    for i in 0..5 {
+        let msg = format!("message-{}", i);
+        let pkt = alice.encrypt_next(b"stream", msg.as_bytes());
+        let dec = bob.decrypt_next(b"stream", &pkt).unwrap();
+        assert_eq!(dec, msg.as_bytes());
+        assert!(bob.decrypt_next(b"stream", &pkt).is_err());
+    }
+
+    let (bob_pk, bob_sk) = code_kem::keygen_from_seed(drbg.next_64());
+    let rekey_ct = alice.rekey_initiate(&bob_pk, drbg.next_64());
+    bob.rekey_respond(&bob_sk, &rekey_ct);
+    assert_eq!(alice.epoch(), 1);
+    assert_eq!(bob.epoch(), 1);
+
+    let pkt_e1 = alice.encrypt_next(b"epoch1", b"healed after compromise");
+    let dec_e1 = bob.decrypt_next(b"epoch1", &pkt_e1).unwrap();
+    assert_eq!(dec_e1, b"healed after compromise");
+
+    let pkt_reply = bob.encrypt_next(b"reply", b"bob response");
+    let dec_reply = alice.decrypt_next(b"reply", &pkt_reply).unwrap();
+    assert_eq!(dec_reply, b"bob response");
+}
+
+#[test]
+fn test_pem_armor_roundtrip_and_tamper_detection() {
+    let payload = [0xABu8; 64];
+    let pem = armor::encode_pem("BASTION-512 SIG PUBLIC KEY", &payload);
+    assert!(pem.starts_with("-----BEGIN BASTION-512 SIG PUBLIC KEY-----"));
+    let decoded = armor::decode_pem("BASTION-512 SIG PUBLIC KEY", &pem).unwrap();
+    assert_eq!(decoded, payload);
+
+    assert!(armor::decode_pem("WRONG LABEL", &pem).is_err());
+    let tampered = pem.replacen('A', "B", 1);
+    assert!(armor::decode_pem("BASTION-512 SIG PUBLIC KEY", &tampered).is_err());
+}
+
+#[test]
+fn test_10000_year_pq_certificate_issue_verify_and_expiry() {
+    let mut drbg = rng::BastionDrbg::from_seed([0x88u8; 64]);
+    let (ca_full_pk, ca_sk) = hybrid_sig::keygen_from_seed(drbg.next_64());
+    let ca_pk = hybrid_sig::CompactSigPublicKey::from_full(&ca_full_pk);
+
+    let not_before: u64 = 1_796_790_000;
+    let not_after: u64 = not_before + 10_000 * 31_557_600;
+    let kem_hash = drbg.next_64();
+
+    let c = cert::BastionCertificate::issue_hedged(
+        &ca_sk,
+        42,
+        not_before,
+        not_after,
+        cert::CAP_SIGN | cert::CAP_CA,
+        "root.bastion-10000y.org",
+        ca_pk,
+        kem_hash,
+        &drbg.next_64(),
+    );
+    let ser = c.to_bytes();
+    let parsed = cert::BastionCertificate::from_bytes(&ser).unwrap();
+
+    assert!(parsed.verify_at(&ca_pk, not_before));
+    assert!(parsed.verify_at(&ca_pk, not_before + 5000 * 31_557_600));
+    assert!(parsed.verify_at(&ca_pk, not_after));
+    assert!(!parsed.verify_at(&ca_pk, not_before - 1));
+    assert!(!parsed.verify_at(&ca_pk, not_after + 1));
+
+    let mut forged = parsed.clone();
+    forged.subject = "evil.attacker.org".to_string();
+    assert!(!forged.verify_at(&ca_pk, not_before));
 }

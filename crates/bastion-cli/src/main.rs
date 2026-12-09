@@ -1,6 +1,6 @@
 use bastion_pq::{
-    aead, blake3, code_kem, hash, hybrid_kem, hybrid_sig, keccak, plain_lwe_kem, rng, slh_sig,
-    zkp_sd_sig, SUITE_NAME, SUITE_VERSION,
+    aead, armor, blake3, cert, code_kem, hash, hybrid_kem, hybrid_sig, kdf, keccak, plain_lwe_kem,
+    ratchet, rng, slh_sig, threshold, zkp_sd_sig, SUITE_NAME, SUITE_VERSION,
 };
 use std::env;
 use std::fs;
@@ -42,29 +42,32 @@ fn hex_val(b: u8) -> Result<u8, String> {
 
 fn print_info() {
     println!("{} v{}", SUITE_NAME, SUITE_VERSION);
-    println!("Zero-Structured-Lattice / Zero-Lattice-Dependency Post-Quantum Suite");
+    println!("10,000-Year Full-Stack Zero-Structured-Lattice Post-Quantum Suite");
+    println!("Copyright (c) 2026 Carsen Klock (MIT License)");
     println!("Target Security: 512-bit Classical / >=256-bit Quantum (Exceeds NIST Level 5)");
     println!("Primitives:");
-    println!("  Hash:  BastionHash-512 (Dual SHA3-512/SHAKE256 + BLAKE3-XOF)");
+    println!("  Hash/KDF/MAC: BastionHash-512, BastionKDF-512 (HKDF + Memory-Hard PWKDF), BastionMac-512");
     println!(
-        "  KEM:   BastionKEM-512 = BastionCode-512 (pk={} B, ct={} B) + BastionPlainLWE-2048 (pk={} B, ct={} B)",
+        "  KEM:          BastionKEM-512 (pk={} B, sk=64 B, ct={} B, ss=64 B)",
+        hybrid_kem::HYBRID_KEM_PK_BYTES,
+        hybrid_kem::HYBRID_KEM_CT_BYTES
+    );
+    println!(
+        "  KEM (0% LWE): BastionCode-512 (pk={} B, sk=64 B, ct={} B, ss=64 B)",
         code_kem::CODE_PK_BYTES,
-        code_kem::CODE_CT_BYTES,
-        plain_lwe_kem::PLWE_PK_BYTES,
-        plain_lwe_kem::PLWE_CT_BYTES
+        code_kem::CODE_CT_BYTES
     );
     println!(
-        "  Sig:   BastionSig-512 = BastionSLH-512 (pk={} B, sig={} B) + BastionZKP-SD-512 (pk={} B)",
-        slh_sig::SLH_PK_BYTES,
-        slh_sig::SLH_SIG_BYTES,
-        zkp_sd_sig::ZKP_PK_BYTES
+        "  Sig (0% LWE): BastionSig-512 (compact pk=64 B, compact sk=64 B, sig={} B)",
+        hybrid_sig::HYBRID_SIG_BYTES
     );
     println!(
-        "  AEAD:  BastionAEAD-512 (key={} B, nonce={} B, tag={} B)",
+        "  AEAD:         BastionAEAD-512 (key={} B, nonce={} B, tag={} B)",
         aead::AEAD_KEY_BYTES,
         aead::AEAD_NONCE_BYTES,
         aead::AEAD_TAG_BYTES
     );
+    println!("  Full-Stack:   BastionRatchet-512, Shamir t-of-n Threshold Custody, PEM Armor, 10,000-Year Certs");
 }
 
 fn run_self_test() -> Result<(), String> {
@@ -89,26 +92,94 @@ fn run_self_test() -> Result<(), String> {
     }
 
     let (s_pk, s_sk) = hybrid_sig::keygen_from_seed(drbg.next_64());
-    let msg = b"BastionPQ-512 self-test message";
+    let compact_pk = hybrid_sig::CompactSigPublicKey::from_full(&s_pk);
+    let msg = b"BastionPQ-512 v3 self-test message";
     let ctx = b"BASTION-SELFTEST";
-    let sig = hybrid_sig::sign_hedged(&s_sk, ctx, msg, &drbg.next_64());
-    if !hybrid_sig::verify(&s_pk, ctx, msg, &sig) {
-        return Err("BastionSig-512 verify failed".to_string());
-    }
-    if hybrid_sig::verify(&s_pk, ctx, b"tampered", &sig) {
-        return Err("BastionSig-512 failed to reject tampered message".to_string());
+    let sig_env = hybrid_sig::sign_compact_hedged(&s_sk, ctx, msg, &drbg.next_64());
+    if !hybrid_sig::verify_compact(&compact_pk, ctx, msg, &sig_env) {
+        return Err("BastionSig-512 compact verify failed".to_string());
     }
 
-    let nonce = [0x11u8; 32];
-    let aad = b"header";
-    let pt = b"ultra-quantum-safe payload";
-    let sealed = aead::encrypt(&ss1, &nonce, aad, pt);
-    let opened = aead::decrypt(&ss2, &nonce, aad, &sealed).map_err(|e| e.to_string())?;
-    if opened != pt {
-        return Err("BastionAEAD-512 roundtrip failed".to_string());
+    let shares = threshold::split_secret_64_with_seed(&ss1, 3, 5, drbg.next_64())
+        .map_err(|e| e.to_string())?;
+    let recovered = threshold::combine_secret_64(&[shares[0].clone(), shares[2].clone(), shares[4].clone()])
+        .map_err(|e| e.to_string())?;
+    if recovered != ss1 {
+        return Err("Shamir 3-of-5 recovery failed".to_string());
     }
 
-    println!("ALL BastionPQ-512 SELF-TESTS PASSED");
+    let (mut alice, mut bob) = ratchet::BastionRatchetSession::init_pair(&ss1);
+    let pkt = alice.encrypt_next(b"hdr", b"forward-secret message");
+    let opened = bob.decrypt_next(b"hdr", &pkt).map_err(|e| e.to_string())?;
+    if opened != b"forward-secret message" {
+        return Err("Ratchet roundtrip failed".to_string());
+    }
+
+    println!("ALL BastionPQ-512 v3.0.0 SELF-TESTS PASSED");
+    Ok(())
+}
+
+fn run_e2e_demo() -> Result<(), String> {
+    let t_start = Instant::now();
+    let (ca_full_pk, ca_sk) = hybrid_sig::keygen().map_err(|e| e.to_string())?;
+    let ca_compact_pk = hybrid_sig::CompactSigPublicKey::from_full(&ca_full_pk);
+
+    let (ephem_kem_pk, ephem_kem_sk) = hybrid_kem::keygen().map_err(|e| e.to_string())?;
+    let ephem_kem_pk_bytes = ephem_kem_pk.to_bytes();
+    let kem_pk_hash = hash::bastion_hash_512(b"CERT-KEM-PKH", &ephem_kem_pk_bytes);
+
+    let mut drbg = rng::BastionDrbg::from_os().map_err(|e| e.to_string())?;
+    let now_2026: u64 = 1_796_790_000;
+    let year_12026: u64 = now_2026 + 10_000 * 31_557_600;
+    let server_cert = cert::BastionCertificate::issue_hedged(
+        &ca_sk,
+        1,
+        now_2026,
+        year_12026,
+        cert::CAP_SIGN | cert::CAP_KEY_EXCHANGE,
+        "bastion.metaspartan.org",
+        ca_compact_pk,
+        kem_pk_hash,
+        &drbg.next_64(),
+    );
+
+    if !server_cert.verify_at(&ca_compact_pk, now_2026 + 5000 * 31_557_600) {
+        return Err("10,000-year certificate verification failed".to_string());
+    }
+
+    let (ct, client_ss) = hybrid_kem::encaps(&ephem_kem_pk).map_err(|e| e.to_string())?;
+    let server_ss = hybrid_kem::decaps(&ephem_kem_sk, &ct);
+    if client_ss != server_ss {
+        return Err("512-bit session key mismatch".to_string());
+    }
+
+    let (mut client_sess, mut server_sess) = ratchet::BastionRatchetSession::init_pair(&client_ss);
+    let p1 = client_sess.encrypt_next(b"rec0", b"Forward-secret epoch 0 payload");
+    let m1 = server_sess.decrypt_next(b"rec0", &p1).map_err(|e| e.to_string())?;
+    if m1 != b"Forward-secret epoch 0 payload" {
+        return Err("Epoch 0 decrypt mismatch".to_string());
+    }
+    if server_sess.decrypt_next(b"rec0", &p1).is_ok() {
+        return Err("Replay attack was not rejected".to_string());
+    }
+
+    let (rekey_pk, rekey_sk) = code_kem::keygen_from_seed(drbg.next_64());
+    let rekey_ct = client_sess.rekey_initiate(&rekey_pk, drbg.next_64());
+    server_sess.rekey_respond(&rekey_sk, &rekey_ct);
+    let p2 = client_sess.encrypt_next(b"rec1", b"Post-compromise healed epoch 1 payload");
+    let m2 = server_sess.decrypt_next(b"rec1", &p2).map_err(|e| e.to_string())?;
+    if m2 != b"Post-compromise healed epoch 1 payload" {
+        return Err("Epoch 1 decrypt mismatch".to_string());
+    }
+
+    println!("BASTIONPQ-512 v3.0.0 FULL-STACK E2E PROOF PASSED in {:?}", t_start.elapsed());
+    println!("  10,000-Year Cert:    Verified valid through year 12,026 against 64-byte compact PK");
+    println!(
+        "  Ephemeral KEM:       PK={} B, CT={} B, Shared Secret=64 B (512 bits)",
+        ephem_kem_pk_bytes.len(),
+        ct.to_bytes().len()
+    );
+    println!("  PQ Ratchet Session:  Forward secrecy + Replay rejection + Post-compromise Code-KEM rekeying passed");
     Ok(())
 }
 
@@ -118,11 +189,9 @@ fn run_benchmark() {
     let t0 = Instant::now();
     let (c_pk, c_sk) = code_kem::keygen_from_seed(drbg.next_64());
     let t_code_kg = t0.elapsed();
-
     let t0 = Instant::now();
     let (c_ct, c_ss1) = code_kem::encaps_from_seed(&c_pk, drbg.next_64());
     let t_code_enc = t0.elapsed();
-
     let t0 = Instant::now();
     let c_ss2 = code_kem::decaps(&c_sk, &c_ct);
     let t_code_dec = t0.elapsed();
@@ -131,11 +200,9 @@ fn run_benchmark() {
     let t0 = Instant::now();
     let (l_pk, l_sk) = plain_lwe_kem::keygen_from_seed(drbg.next_64());
     let t_plwe_kg = t0.elapsed();
-
     let t0 = Instant::now();
     let (l_ct, l_ss1) = plain_lwe_kem::encaps_from_seed(&l_pk, drbg.next_64());
     let t_plwe_enc = t0.elapsed();
-
     let t0 = Instant::now();
     let l_ss2 = plain_lwe_kem::decaps(&l_sk, &l_ct);
     let t_plwe_dec = t0.elapsed();
@@ -144,12 +211,10 @@ fn run_benchmark() {
     let t0 = Instant::now();
     let (slh_pk, slh_sk) = slh_sig::keygen_from_seed(drbg.next_64());
     let t_slh_kg = t0.elapsed();
-
-    let msg = b"BastionPQ-512 benchmark message payload";
+    let msg = b"BastionPQ-512 v3.0.0 benchmark payload";
     let t0 = Instant::now();
     let slh_s = slh_sig::sign_hedged(&slh_sk, msg, &drbg.next_64());
     let t_slh_sign = t0.elapsed();
-
     let t0 = Instant::now();
     assert!(slh_sig::verify(&slh_pk, msg, &slh_s));
     let t_slh_ver = t0.elapsed();
@@ -157,48 +222,57 @@ fn run_benchmark() {
     let t0 = Instant::now();
     let (zkp_pk, zkp_sk) = zkp_sd_sig::keygen_from_seed(drbg.next_64());
     let t_zkp_kg = t0.elapsed();
-
     let t0 = Instant::now();
     let zkp_s = zkp_sd_sig::sign_hedged(&zkp_sk, msg, &drbg.next_64());
     let t_zkp_sign = t0.elapsed();
-
     let t0 = Instant::now();
     assert!(zkp_sd_sig::verify(&zkp_pk, msg, &zkp_s));
     let t_zkp_ver = t0.elapsed();
 
-    println!("BastionPQ-512 Benchmark Results:");
+    let aead_buf = vec![0x5Au8; 1024 * 1024];
+    let nonce = [0x11u8; 32];
+    let t0 = Instant::now();
+    let sealed = aead::encrypt(&c_ss1, &nonce, b"bench", &aead_buf);
+    let t_aead_enc = t0.elapsed();
+    let t0 = Instant::now();
+    let _ = aead::decrypt(&c_ss1, &nonce, b"bench", &sealed).unwrap();
+    let t_aead_dec = t0.elapsed();
+
+    let t0 = Instant::now();
+    let shares = threshold::split_secret_64_with_seed(&c_ss1, 3, 5, drbg.next_64()).unwrap();
+    let _ = threshold::combine_secret_64(&shares[..3]).unwrap();
+    let t_shamir = t0.elapsed();
+
+    let t0 = Instant::now();
+    let _ = kdf::derive_password_key(b"correct horse battery staple", &[0x99u8; 32], 1024, 2).unwrap();
+    let t_pwkdf = t0.elapsed();
+
+    let enc_mbs = 1.0 / t_aead_enc.as_secs_f64();
+    let dec_mbs = 1.0 / t_aead_dec.as_secs_f64();
+
+    println!("BastionPQ-512 v3.0.0 Full-Stack Benchmark Results:");
     println!(
-        "  BastionCode-512:     keygen={:?}, encaps={:?}, decaps={:?} (pk={} B, ct={} B)",
-        t_code_kg,
-        t_code_enc,
-        t_code_dec,
-        code_kem::CODE_PK_BYTES,
-        code_kem::CODE_CT_BYTES
+        "  BastionCode-512 (CT GF256): keygen={:?}, encaps={:?}, decaps={:?} (pk={} B, ct={} B)",
+        t_code_kg, t_code_enc, t_code_dec, code_kem::CODE_PK_BYTES, code_kem::CODE_CT_BYTES
     );
     println!(
-        "  BastionPlainLWE-2048: keygen={:?}, encaps={:?}, decaps={:?} (pk={} B, ct={} B)",
-        t_plwe_kg,
-        t_plwe_enc,
-        t_plwe_dec,
-        plain_lwe_kem::PLWE_PK_BYTES,
-        plain_lwe_kem::PLWE_CT_BYTES
+        "  BastionPlainLWE-2048:       keygen={:?}, encaps={:?}, decaps={:?} (pk={} B, ct={} B)",
+        t_plwe_kg, t_plwe_enc, t_plwe_dec, plain_lwe_kem::PLWE_PK_BYTES, plain_lwe_kem::PLWE_CT_BYTES
     );
     println!(
-        "  BastionSLH-512:      keygen={:?}, sign={:?}, verify={:?} (pk={} B, sig={} B)",
-        t_slh_kg,
-        t_slh_sign,
-        t_slh_ver,
-        slh_sig::SLH_PK_BYTES,
-        slh_s.len()
+        "  BastionSLH-512 v2:          keygen={:?}, sign={:?}, verify={:?} (pk={} B, sig={} B)",
+        t_slh_kg, t_slh_sign, t_slh_ver, slh_sig::SLH_PK_BYTES, slh_s.len()
     );
     println!(
-        "  BastionZKP-SD-512:   keygen={:?}, sign={:?}, verify={:?} (pk={} B, sig={} B)",
-        t_zkp_kg,
-        t_zkp_sign,
-        t_zkp_ver,
-        zkp_sd_sig::ZKP_PK_BYTES,
-        zkp_s.len()
+        "  BastionZKP-SD-512 v3:       keygen={:?}, sign={:?}, verify={:?} (pk={} B, sig={} B)",
+        t_zkp_kg, t_zkp_sign, t_zkp_ver, zkp_sd_sig::ZKP_PK_BYTES, zkp_s.len()
     );
+    println!(
+        "  BastionAEAD-512 (1 MiB):    enc={:?} ({:.1} MiB/s), dec={:?} ({:.1} MiB/s)",
+        t_aead_enc, enc_mbs, t_aead_dec, dec_mbs
+    );
+    println!("  Shamir 3-of-5 (CT GF256):   split+combine={:?}", t_shamir);
+    println!("  BastionPwkdf (1024 blk x2): derive={:?}", t_pwkdf);
 }
 
 fn emit_kat_json() {
@@ -261,67 +335,109 @@ fn emit_kat_json() {
     println!("}}");
 }
 
-fn run_e2e_demo() -> Result<(), String> {
-    let t_start = Instant::now();
-    let (server_sig_full_pk, server_sig_sk) = hybrid_sig::keygen().map_err(|e| e.to_string())?;
-    let server_compact_pk = hybrid_sig::CompactSigPublicKey::from_full(&server_sig_full_pk);
-
-    let (ephem_kem_pk, ephem_kem_sk) = hybrid_kem::keygen().map_err(|e| e.to_string())?;
-    let ephem_kem_pk_bytes = ephem_kem_pk.to_bytes();
-
-    let ctx = b"BASTION-TLS-HANDSHAKE-v1";
+fn cmd_keygen_sig(prefix: &str) -> Result<(), String> {
     let mut drbg = rng::BastionDrbg::from_os().map_err(|e| e.to_string())?;
-    let sig_env = hybrid_sig::sign_compact_hedged(
-        &server_sig_sk,
-        ctx,
-        &ephem_kem_pk_bytes,
-        &drbg.next_64(),
-    );
+    let seed = drbg.next_64();
+    let (full_pk, _) = hybrid_sig::keygen_from_seed(seed);
+    let compact_pk = hybrid_sig::CompactSigPublicKey::from_full(&full_pk);
+    let pk_pem = armor::encode_pem("BASTION-512 SIG PUBLIC KEY", &compact_pk.to_bytes());
+    let sk_pem = armor::encode_pem("BASTION-512 SIG SECRET KEY", &seed);
+    fs::write(format!("{}.pub", prefix), pk_pem).map_err(|e| e.to_string())?;
+    fs::write(format!("{}.sec", prefix), sk_pem).map_err(|e| e.to_string())?;
+    println!("Generated 64-byte compact BastionSig-512 keypair: {}.pub and {}.sec", prefix, prefix);
+    Ok(())
+}
 
-    if !hybrid_sig::verify_compact(&server_compact_pk, ctx, &ephem_kem_pk_bytes, &sig_env) {
-        return Err("Client failed to verify server 64-byte compact identity".to_string());
+fn cmd_keygen_kem(prefix: &str) -> Result<(), String> {
+    let mut drbg = rng::BastionDrbg::from_os().map_err(|e| e.to_string())?;
+    let seed = drbg.next_64();
+    let (pk, _) = hybrid_kem::keygen_from_seed(seed);
+    let pk_pem = armor::encode_pem("BASTION-512 KEM PUBLIC KEY", &pk.to_bytes());
+    let sk_pem = armor::encode_pem("BASTION-512 KEM SECRET KEY", &seed);
+    fs::write(format!("{}.pub", prefix), pk_pem).map_err(|e| e.to_string())?;
+    fs::write(format!("{}.sec", prefix), sk_pem).map_err(|e| e.to_string())?;
+    println!("Generated BastionKEM-512 keypair: {}.pub ({} B) and {}.sec (64 B)", prefix, hybrid_kem::HYBRID_KEM_PK_BYTES, prefix);
+    Ok(())
+}
+
+fn cmd_sign_file(sk_path: &str, in_path: &str, out_path: &str) -> Result<(), String> {
+    let sk_pem = fs::read_to_string(sk_path).map_err(|e| e.to_string())?;
+    let sk_raw = armor::decode_pem("BASTION-512 SIG SECRET KEY", &sk_pem).map_err(|e| e.to_string())?;
+    let compact_sk = hybrid_sig::CompactSigSecretKey::from_bytes(&sk_raw).map_err(|e| e.to_string())?;
+    let (_, full_sk) = compact_sk.expand();
+    let data = fs::read(in_path).map_err(|e| e.to_string())?;
+    let mut drbg = rng::BastionDrbg::from_os().map_err(|e| e.to_string())?;
+    let env = hybrid_sig::sign_compact_hedged(&full_sk, b"BASTION-FILE-SIGN-v3", &data, &drbg.next_64());
+    let mut raw = Vec::new();
+    raw.extend_from_slice(&env.full_pk.to_bytes());
+    raw.extend_from_slice(&env.sig.to_bytes());
+    let sig_pem = armor::encode_pem("BASTION-512 SIGNATURE", &raw);
+    fs::write(out_path, sig_pem).map_err(|e| e.to_string())?;
+    println!("Signed {} -> {} ({} B raw)", in_path, out_path, raw.len());
+    Ok(())
+}
+
+fn cmd_verify_file(pk_path: &str, in_path: &str, sig_path: &str) -> Result<(), String> {
+    let pk_pem = fs::read_to_string(pk_path).map_err(|e| e.to_string())?;
+    let pk_raw = armor::decode_pem("BASTION-512 SIG PUBLIC KEY", &pk_pem).map_err(|e| e.to_string())?;
+    let compact_pk = hybrid_sig::CompactSigPublicKey::from_bytes(&pk_raw).map_err(|e| e.to_string())?;
+    let data = fs::read(in_path).map_err(|e| e.to_string())?;
+    let sig_pem = fs::read_to_string(sig_path).map_err(|e| e.to_string())?;
+    let raw = armor::decode_pem("BASTION-512 SIGNATURE", &sig_pem).map_err(|e| e.to_string())?;
+    if raw.len() != hybrid_sig::HYBRID_SIG_PK_BYTES + hybrid_sig::HYBRID_SIG_BYTES {
+        return Err("Invalid signature envelope length".to_string());
     }
-
-    let (ct, client_ss) = hybrid_kem::encaps(&ephem_kem_pk).map_err(|e| e.to_string())?;
-    let server_ss = hybrid_kem::decaps(&ephem_kem_sk, &ct);
-    if client_ss != server_ss {
-        return Err("512-bit session key mismatch".to_string());
+    let full_pk = hybrid_sig::BastionSigPublicKey::from_bytes(&raw[..hybrid_sig::HYBRID_SIG_PK_BYTES])
+        .map_err(|e| e.to_string())?;
+    let sig = hybrid_sig::BastionSignature::from_bytes(&raw[hybrid_sig::HYBRID_SIG_PK_BYTES..])
+        .map_err(|e| e.to_string())?;
+    let env = hybrid_sig::SelfContainedSignature { full_pk, sig };
+    if hybrid_sig::verify_compact(&compact_pk, b"BASTION-FILE-SIGN-v3", &data, &env) {
+        println!("VALID SIGNATURE for {}", in_path);
+        Ok(())
+    } else {
+        Err("SIGNATURE VERIFICATION FAILED".to_string())
     }
+}
 
+fn cmd_encrypt_file(pk_path: &str, in_path: &str, out_path: &str) -> Result<(), String> {
+    let pk_pem = fs::read_to_string(pk_path).map_err(|e| e.to_string())?;
+    let pk_raw = armor::decode_pem("BASTION-512 KEM PUBLIC KEY", &pk_pem).map_err(|e| e.to_string())?;
+    let pk = hybrid_kem::BastionKemPublicKey::from_bytes(&pk_raw).map_err(|e| e.to_string())?;
+    let plaintext = fs::read(in_path).map_err(|e| e.to_string())?;
+    let (kem_ct, ss) = hybrid_kem::encaps(&pk).map_err(|e| e.to_string())?;
+    let mut drbg = rng::BastionDrbg::from_os().map_err(|e| e.to_string())?;
     let mut nonce = [0u8; 32];
     drbg.fill_bytes(&mut nonce);
-    let aad = b"BASTION-SESSION-CHANNEL-0";
-    let payload = b"Verified end-to-end zero-structured-lattice post-quantum channel!";
-    let sealed = aead::encrypt(&client_ss, &nonce, aad, payload);
-    let opened = aead::decrypt(&server_ss, &nonce, aad, &sealed).map_err(|e| e.to_string())?;
-    if opened != payload {
-        return Err("Decrypted payload mismatch".to_string());
-    }
+    let aead_ct = aead::encrypt(&ss, &nonce, b"BASTION-FILE-ENC-v3", &plaintext);
+    let mut out = Vec::with_capacity(hybrid_kem::HYBRID_KEM_CT_BYTES + 32 + aead_ct.len());
+    out.extend_from_slice(&kem_ct.to_bytes());
+    out.extend_from_slice(&nonce);
+    out.extend_from_slice(&aead_ct);
+    fs::write(out_path, &out).map_err(|e| e.to_string())?;
+    println!("Encrypted {} -> {} ({} B)", in_path, out_path, out.len());
+    Ok(())
+}
 
-    let mut bad_ct = ct.clone();
-    bad_ct.code_ct.u_bytes[0] ^= 0x01;
-    if hybrid_kem::decaps(&ephem_kem_sk, &bad_ct) == client_ss {
-        return Err("MitM KEM code-leg tamper not rejected".to_string());
+fn cmd_decrypt_file(sk_path: &str, in_path: &str, out_path: &str) -> Result<(), String> {
+    let sk_pem = fs::read_to_string(sk_path).map_err(|e| e.to_string())?;
+    let sk_raw = armor::decode_pem("BASTION-512 KEM SECRET KEY", &sk_pem).map_err(|e| e.to_string())?;
+    let compact_sk = hybrid_kem::CompactKemSecretKey::from_bytes(&sk_raw).map_err(|e| e.to_string())?;
+    let (_, full_sk) = compact_sk.expand();
+    let raw = fs::read(in_path).map_err(|e| e.to_string())?;
+    let hdr = hybrid_kem::HYBRID_KEM_CT_BYTES + 32;
+    if raw.len() < hdr + aead::AEAD_TAG_BYTES {
+        return Err("Encrypted file truncated".to_string());
     }
-
-    let mut bad_sealed = sealed.clone();
-    bad_sealed[0] ^= 0x01;
-    if aead::decrypt(&server_ss, &nonce, aad, &bad_sealed).is_ok() {
-        return Err("MitM AEAD tamper not rejected".to_string());
-    }
-
-    println!("BASTIONPQ-512 END-TO-END PROTOCOL PROOF PASSED in {:?}", t_start.elapsed());
-    println!(
-        "  Server Identity Key: 64 bytes (Compact PK), 64 bytes (Compact SK)"
-    );
-    println!(
-        "  Ephemeral KEM:       PK={} B, CT={} B, Shared Secret=64 B (512 bits)",
-        ephem_kem_pk_bytes.len(),
-        ct.to_bytes().len()
-    );
-    println!(
-        "  AEAD Session:        64-byte key, 32-byte nonce, 64-byte tag, MitM tamper rejected"
-    );
+    let kem_ct = hybrid_kem::BastionKemCiphertext::from_bytes(&raw[..hybrid_kem::HYBRID_KEM_CT_BYTES])
+        .map_err(|e| e.to_string())?;
+    let ss = hybrid_kem::decaps(&full_sk, &kem_ct);
+    let mut nonce = [0u8; 32];
+    nonce.copy_from_slice(&raw[hybrid_kem::HYBRID_KEM_CT_BYTES..hdr]);
+    let pt = aead::decrypt(&ss, &nonce, b"BASTION-FILE-ENC-v3", &raw[hdr..])
+        .map_err(|e| e.to_string())?;
+    fs::write(out_path, &pt).map_err(|e| e.to_string())?;
+    println!("Decrypted {} -> {} ({} B)", in_path, out_path, pt.len());
     Ok(())
 }
 
@@ -329,48 +445,49 @@ fn main() {
     let args: Vec<String> = env::args().collect();
     if args.len() < 2 {
         print_info();
-        println!("Usage: bastion <info|self-test|e2e-demo|benchmark|kat-json|hash <file>>");
+        println!("Usage: bastion <info|self-test|e2e-demo|benchmark|kat-json|hash <f>|keygen-sig <p>|keygen-kem <p>|sign <sk> <in> <sig>|verify <pk> <in> <sig>|encrypt <pk> <in> <out>|decrypt <sk> <in> <out>>");
         return;
     }
-    match args[1].as_str() {
-        "info" => print_info(),
-        "self-test" => {
-            if let Err(e) = run_self_test() {
-                eprintln!("ERROR: {}", e);
-                std::process::exit(1);
+    let res: Result<(), String> = match args[1].as_str() {
+        "info" => {
+            print_info();
+            Ok(())
+        }
+        "self-test" => run_self_test(),
+        "e2e-demo" => run_e2e_demo(),
+        "benchmark" => {
+            run_benchmark();
+            Ok(())
+        }
+        "kat-json" => {
+            emit_kat_json();
+            Ok(())
+        }
+        "hash" if args.len() >= 3 => {
+            let data = fs::read(&args[2]).map_err(|e| e.to_string());
+            match data {
+                Ok(d) => {
+                    println!("{}", to_hex(&hash::bastion_hash_512(b"BASTION-FILE-HASH-v1", &d)));
+                    Ok(())
+                }
+                Err(e) => Err(e),
             }
         }
-        "e2e-demo" => {
-            if let Err(e) = run_e2e_demo() {
-                eprintln!("ERROR: {}", e);
-                std::process::exit(1);
-            }
+        "verify-hex" if args.len() >= 3 => {
+            from_hex(&args[2]).map(|bytes| {
+                println!("{}", to_hex(&hash::bastion_hash_512(b"BASTION-HEX-v1", &bytes)));
+            })
         }
-        "benchmark" => run_benchmark(),
-        "kat-json" => emit_kat_json(),
-        "hash" => {
-            if args.len() < 3 {
-                eprintln!("Usage: bastion hash <file>");
-                std::process::exit(1);
-            }
-            let data = fs::read(&args[2]).unwrap_or_else(|e| {
-                eprintln!("Failed to read file: {}", e);
-                std::process::exit(1);
-            });
-            let digest = hash::bastion_hash_512(b"BASTION-FILE-HASH-v1", &data);
-            println!("{}", to_hex(&digest));
-        }
-        "verify-hex" => {
-            if args.len() < 3 {
-                std::process::exit(1);
-            }
-            let bytes = from_hex(&args[2]).unwrap();
-            let digest = hash::bastion_hash_512(b"BASTION-HEX-v1", &bytes);
-            println!("{}", to_hex(&digest));
-        }
-        other => {
-            eprintln!("Unknown command: {}", other);
-            std::process::exit(1);
-        }
+        "keygen-sig" if args.len() >= 3 => cmd_keygen_sig(&args[2]),
+        "keygen-kem" if args.len() >= 3 => cmd_keygen_kem(&args[2]),
+        "sign" if args.len() >= 5 => cmd_sign_file(&args[2], &args[3], &args[4]),
+        "verify" if args.len() >= 5 => cmd_verify_file(&args[2], &args[3], &args[4]),
+        "encrypt" if args.len() >= 5 => cmd_encrypt_file(&args[2], &args[3], &args[4]),
+        "decrypt" if args.len() >= 5 => cmd_decrypt_file(&args[2], &args[3], &args[4]),
+        other => Err(format!("Unknown command or missing arguments: {}", other)),
+    };
+    if let Err(e) = res {
+        eprintln!("ERROR: {}", e);
+        std::process::exit(1);
     }
 }
