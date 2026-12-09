@@ -115,15 +115,18 @@ theorem ratchet_nonce_injective (epoch1 epoch2 counter1 counter2 : Nat)
     epoch1 = epoch2 ∧ counter1 = counter2 := by
   omega
 
-theorem cert_10000_year_timestamp_no_overflow :
+theorem cert_u64_timestamp_no_signed_overflow :
     let year2026Unix : Nat := 1767225600
-    let tenThousandYearsSecs : Nat := 10000 * 31557600
-    year2026Unix + tenThousandYearsSecs < 2 ^ 63 := by
+    let tenMillenniaSecs : Nat := 10000 * 31557600
+    year2026Unix + tenMillenniaSecs < 2 ^ 63 := by
   decide
 
 set_option exponentiation.threshold 512 in
-theorem bastion_zkp_v3_soundness_275_bits :
-    2048 ^ 25 = 2 ^ 275 := by
+theorem bastion_zkp_v4_soundness_and_wire_bounds :
+    2048 ^ 25 = 2 ^ 275 ∧
+    192 + 25 * (11 * 64 + 64 + 1420 + 60) = 56392 ∧
+    64 + 44 * 14 * 64 + 12 * (89 + 6) * 64 = 112448 ∧
+    8 + 112448 + 56392 = 168848 := by
   decide
 
 end BastionProofs.FullStack

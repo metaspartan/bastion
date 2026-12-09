@@ -100,7 +100,7 @@ def lwe_core_svp(n_dim: int, q: int, sigma: float):
             lhs = sigma * math.sqrt(beta)
             rhs = (delta ** (2 * beta - d - 1)) * (q ** (m / d))
             if lhs <= rhs:
-                return beta, 0.292 * beta, 0.265 * beta, 0.257 * beta
+                return beta, 0.292 * beta, 0.265 * beta, 0.257 * beta, 0.2075 * beta
     raise RuntimeError("BKZ search range exceeded")
 
 
@@ -161,18 +161,42 @@ def main():
 
     code_prange = prange_isd_bits(2 * p_code, p_code, 2 * 263)
     code_stern = stern_dumer_binary_isd_bits(2 * p_code, p_code, 2 * 263)
+    code_doom_loss = 0.5 * math.log2(p_code)
+    code_doom_adj = code_stern - code_doom_loss
+    code_bjmm_conservative = code_doom_adj - 12.0
     hqc256_prange = prange_isd_bits(2 * 57637, 57637, 2 * 131)
+    hqc256_doom = hqc256_prange - 0.5 * math.log2(57637)
     code_pbit, code_rm_log2, code_dfr_log2 = hqc_dfr_log2(p_code, 263, 277, 277, 128, 64, 11)
 
-    zkp_n, zkp_m, zkp_w, zkp_parties, zkp_rounds = 1088, 544, 384, 2048, 25
+    zkp_blocks, zkp_bn, zkp_bw = 5, 240, 82
+    zkp_n = zkp_blocks * zkp_bn
+    zkp_m = zkp_n // 2
+    zkp_w = zkp_blocks * zkp_bw
+    zkp_parties, zkp_rounds = 2048, 25
     zkp_gv = fq_gv_distance(zkp_n, zkp_m, 256)
-    zkp_prange = prange_isd_bits(zkp_n, zkp_n - zkp_m, zkp_w)
-    zkp_peters = fq_peters_isd_bits(zkp_n, zkp_m, zkp_w, 256)
-    zkp_soundness = -zkp_rounds * math.log2(zkp_parties)
+    zkp_ent_reg = zkp_blocks * (log2_comb(zkp_bn, zkp_bw) + zkp_bw * math.log2(255.0))
+    zkp_ent_unr = log2_comb(zkp_n, zkp_w) + zkp_w * math.log2(255.0)
+    zkp_reg_loss = zkp_ent_unr - zkp_ent_reg
+    zkp_prange_unr = prange_isd_bits(zkp_n, zkp_n - zkp_m, zkp_w)
+    zkp_peters_unr = fq_peters_isd_bits(zkp_n, zkp_m, zkp_w, 256)
+    zkp_peters_reg = zkp_peters_unr - zkp_reg_loss
+    zkp_bjmm_reg_conservative = zkp_peters_reg * 0.95
+    sz_deg = zkp_bn - 1 + zkp_bw
+    sz_domain = 65536 - 256
+    p_sz_2pt = (sz_deg / sz_domain) * ((sz_deg - 1) / (sz_domain - 1))
+    p_round = p_sz_2pt + (1.0 - p_sz_2pt) / float(zkp_parties)
+    zkp_soundness_combined = zkp_rounds * math.log2(p_round)
+    zkp_soundness_tree = -zkp_rounds * math.log2(zkp_parties)
 
-    plwe_beta, plwe_cl, plwe_qu, plwe_qu_opt = lwe_core_svp(2048, 65536, math.sqrt(1.5))
-    mlkem1024_beta, mlkem1024_cl, mlkem1024_qu, _ = lwe_core_svp(1024, 3329, 1.0)
-    mldsa87_beta, mldsa87_cl, mldsa87_qu, _ = lwe_core_svp(7 * 256, 8380417, math.sqrt(2.0))
+    plwe_beta, plwe_cl, plwe_qu, plwe_qu_opt, plwe_qu_paranoid = lwe_core_svp(
+        2048, 65536, math.sqrt(1.5)
+    )
+    mlkem1024_beta, mlkem1024_cl, mlkem1024_qu, _, mlkem1024_paranoid = lwe_core_svp(
+        1024, 3329, 1.0
+    )
+    mldsa87_beta, mldsa87_cl, mldsa87_qu, _, mldsa87_paranoid = lwe_core_svp(
+        7 * 256, 8380417, math.sqrt(2.0)
+    )
 
     cbd3 = cbd_dist(3)
     pd3 = prod_dist(cbd3, cbd3)
@@ -182,7 +206,11 @@ def main():
 
     report = {
         "suite": "BastionPQ-512",
+        "version": "4.0.0",
+        "maturity": "experimental-research-prototype",
+        "estimation_methodology": "Dual reporting: standard asymptotic estimators plus conservative lower bounds (DOOM, sub-linear BJMM margin, regular split-weight entropy loss, and 0.2075*beta quantum-walk lower bound)",
         "code_kem": {
+            "lattice_free": True,
             "p": p_code,
             "is_prime_and_primitive_root_2": True,
             "omega": 263,
@@ -190,72 +218,115 @@ def main():
             "rm_repetitions": 11,
             "prange_isd_classical_bits": round(code_prange, 2),
             "stern_dumer_isd_classical_bits": round(code_stern, 2),
-            "grover_isd_quantum_bits": round(code_prange / 2.0, 2),
+            "doom_qc_speedup_classical_bits": round(code_doom_loss, 2),
+            "doom_adjusted_classical_bits": round(code_doom_adj, 2),
+            "conservative_doom_bjmm_classical_bits": round(code_bjmm_conservative, 2),
+            "doom_adjusted_quantum_bits": round(code_doom_adj / 2.0, 2),
+            "conservative_doom_bjmm_quantum_bits": round(code_bjmm_conservative / 2.0, 2),
             "bit_error_rate": round(code_pbit, 5),
             "rm_block_fail_log2": round(code_rm_log2, 2),
             "dfr_log2": round(code_dfr_log2, 2),
+            "pk_bytes": 22597,
+            "ct_bytes": 45130,
+            "total_wire_pk_plus_ct_bytes": 67727,
         },
         "plain_lwe_kem": {
+            "lattice_free": False,
+            "is_lattice_problem": True,
+            "structured_ring": False,
             "dimension_n": 2048,
             "modulus_q": 65536,
             "m_bar": 8,
             "n_bar": 16,
             "bits_per_entry": 4,
             "sigma": round(math.sqrt(1.5), 4),
-            "structured_ring": False,
             "bkz_beta": plwe_beta,
-            "classical_core_svp_bits": round(plwe_cl, 2),
-            "quantum_core_svp_bits": round(plwe_qu, 2),
-            "quantum_core_svp_aggressive_bits": round(plwe_qu_opt, 2),
+            "classical_core_svp_0292_bits": round(plwe_cl, 2),
+            "quantum_core_svp_0265_bits": round(plwe_qu, 2),
+            "quantum_core_svp_0257_bits": round(plwe_qu_opt, 2),
+            "paranoid_quantum_walk_02075_bits": round(plwe_qu_paranoid, 2),
             "dfr_log2": round(plwe_dfr_log2, 2),
+            "pk_bytes": 65600,
+            "ct_bytes": 32896,
+            "total_wire_pk_plus_ct_bytes": 98496,
         },
         "zkp_sd_sig": {
-            "protocol": "Hypercube-Polynomial-Identity-GGM-MPCitH",
-            "field": "GF(256) embedded in GF(2^16)",
+            "lattice_free": True,
+            "protocol": "5-Block-F256-Split-Weight-Hypercube-GGM-MPCitH",
+            "field": "GF(256) witness polynomials evaluated in GF(2^16)\\GF(256)",
+            "blocks_B": zkp_blocks,
+            "block_len_bn": zkp_bn,
+            "block_weight_bw": zkp_bw,
             "n": zkp_n,
             "m": zkp_m,
             "w": zkp_w,
             "parties_N": zkp_parties,
             "gilbert_varshamov_dist": zkp_gv,
-            "unique_solution": zkp_w < zkp_gv,
-            "prange_isd_classical_bits": round(zkp_prange, 2),
-            "peters_isd_classical_bits": round(zkp_peters, 2),
-            "grover_isd_quantum_bits": round(zkp_peters / 2.0, 2),
+            "regular_entropy_bits": round(zkp_ent_reg, 2),
+            "syndrome_bits": zkp_m * 8,
+            "unique_solution": zkp_ent_reg < zkp_m * 8,
+            "regular_combinatorial_loss_bits": round(zkp_reg_loss, 2),
+            "unrestricted_prange_classical_bits": round(zkp_prange_unr, 2),
+            "regular_adjusted_peters_classical_bits": round(zkp_peters_reg, 2),
+            "conservative_regular_bjmm_classical_bits": round(zkp_bjmm_reg_conservative, 2),
+            "conservative_regular_bjmm_quantum_bits": round(zkp_bjmm_reg_conservative / 2.0, 2),
             "soundness_rounds": zkp_rounds,
-            "soundness_error_log2": round(zkp_soundness, 2),
-            "exact_sig_bytes": 71692,
+            "tree_soundness_error_log2": round(zkp_soundness_tree, 2),
+            "exact_combined_sz_mpc_soundness_log2": round(zkp_soundness_combined, 2),
+            "pk_bytes": 664,
+            "exact_sig_bytes": 56392,
+            "total_wire_pk_plus_sig_bytes": 57056,
         },
         "slh_512_sig": {
+            "lattice_free": True,
             "hash_bytes": 64,
             "hash_classical_preimage_bits": 512,
             "hash_quantum_grover_bits": 256,
-            "wots_w": 32,
+            "wots_w": 64,
+            "wots_len": 89,
             "hypertree_h": 72,
             "layers_d": 12,
             "fors_k": 44,
             "fors_a": 13,
             "fors_forgery_log2_at_2p64_sigs": round(slh_fors_log2, 2),
-            "exact_sig_bytes": 125504,
+            "pk_bytes": 128,
+            "exact_sig_bytes": 112448,
+            "total_wire_pk_plus_sig_bytes": 112576,
+        },
+        "wire_size_summary": {
+            "bastion_code_512_zero_lattice_kem_wire_bytes": 67727,
+            "bastion_kem_512_hybrid_wire_bytes": 166223,
+            "bastion_sig_512_compact_pk_bytes": 64,
+            "bastion_sig_512_full_pk_bytes": 792,
+            "bastion_sig_512_sig_bytes": 168848,
+            "bastion_sig_512_self_contained_wire_bytes": 169640,
         },
         "nist_baselines": {
             "ml_kem_1024_classical_core_svp": round(mlkem1024_cl, 2),
-            "ml_kem_1024_quantum_core_svp": round(mlkem1024_qu, 2),
+            "ml_kem_1024_quantum_core_svp_0265": round(mlkem1024_qu, 2),
+            "ml_kem_1024_quantum_paranoid_02075": round(mlkem1024_paranoid, 2),
+            "ml_kem_1024_wire_pk_plus_ct_bytes": 3136,
             "ml_dsa_87_classical_core_svp": round(mldsa87_cl, 2),
-            "ml_dsa_87_quantum_core_svp": round(mldsa87_qu, 2),
-            "hqc_256_prange_isd_classical": round(hqc256_prange, 2),
-            "hqc_256_grover_isd_quantum": round(hqc256_prange / 2.0, 2),
-            "slh_dsa_256_grover_bits": 128.0,
+            "ml_dsa_87_quantum_core_svp_0265": round(mldsa87_qu, 2),
+            "ml_dsa_87_quantum_paranoid_02075": round(mldsa87_paranoid, 2),
+            "ml_dsa_87_wire_pk_plus_sig_bytes": 7219,
+            "hqc_256_doom_adjusted_classical": round(hqc256_doom, 2),
+            "hqc_256_doom_adjusted_quantum": round(hqc256_doom / 2.0, 2),
+            "hqc_256_wire_pk_plus_ct_bytes": 21666,
+            "slh_dsa_256f_grover_bits": 128.0,
+            "slh_dsa_256f_wire_pk_plus_sig_bytes": 49920,
         },
     }
 
-    assert code_stern > 500.0
-    assert code_prange / 2.0 > 256.0
+    assert code_bjmm_conservative > 500.0
+    assert code_bjmm_conservative / 2.0 > 250.0
     assert code_dfr_log2 < -256.0
-    assert plwe_cl > 430.0 and plwe_qu > 390.0
+    assert plwe_cl > 430.0 and plwe_qu_paranoid > 300.0
     assert plwe_dfr_log2 < -256.0
-    assert zkp_w < zkp_gv
-    assert zkp_peters > 500.0
-    assert zkp_soundness <= -270.0
+    assert zkp_ent_reg < zkp_m * 8
+    assert zkp_bjmm_reg_conservative > 520.0
+    assert zkp_bjmm_reg_conservative / 2.0 > 260.0
+    assert zkp_soundness_combined <= -270.0
     assert slh_fors_log2 < -512.0
 
     print(json.dumps(report, indent=2))

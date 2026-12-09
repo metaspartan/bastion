@@ -1,15 +1,26 @@
 name: BastionPQ-512
+version: 4.0.0
+maturity: experimental-research-prototype
 type: hybrid-pqc-suite
 claimed-nist-level: 5+
-claimed-security: IND-CCA2 / SUF-CMA (512-bit classical, >=256-bit quantum)
+claimed-security: IND-CCA2 / SUF-CMA (512-bit classical / >=256-bit quantum nominal; conservative DOOM/BJMM/0.2075-beta bounds documented)
 principal-submitters:
   - Carsen Klock
 license: MIT
 zero-structured-ring-lattices: true
+lattice-free-primitives:
+  - BastionCode-512
+  - BastionSig-512
+  - BastionSLH-512
+  - BastionZKP-SD-512
+unstructured-lattice-hedged-primitives:
+  - BastionKEM-512
+  - BastionPlainLWE-2048
 formal-verification:
   prover: Lean 4.36.0
   sorry-count: 0
   custom-axioms: 0
+  scope: algebraic correctness, combiner reductions, and parameter arithmetic inequalities (does not prove asymptotic hardness of SD or LWE)
   modules:
     - BastionProofs.Combiners
     - BastionProofs.HashSignatures
@@ -21,33 +32,45 @@ formal-verification:
     - BastionProofs.FullStack
 kems:
   - name: BastionKEM-512
+    profile: HybridDefenseInDepth
+    lattice-free: false
+    structured-ring-free: true
     length-public-key: 88197
     length-secret-key: 64
     length-ciphertext: 78026
+    length-wire-pk-plus-ct: 166223
     length-shared-secret: 64
     assumptions:
       - Quasi-Cyclic Syndrome Decoding (p=180259, w=263)
       - Unstructured Plain-LWE (n=2048, q=65536, eta=3)
   - name: BastionCode-512
+    profile: ZeroLattice
+    lattice-free: true
+    structured-ring-free: true
     length-public-key: 22597
     length-secret-key: 64
     length-ciphertext: 45130
+    length-wire-pk-plus-ct: 67727
     length-shared-secret: 64
     assumptions:
-      - Quasi-Cyclic Syndrome Decoding (100% Non-Lattice)
+      - Quasi-Cyclic Syndrome Decoding (100% Lattice-Free)
 signatures:
   - name: BastionSig-512
-    length-public-key-compact: 64
-    length-public-key-full: 736
-    length-secret-key: 64
-    length-signature-exact: 197204
-    assumptions:
-      - Dual-Hash Stateless Hypertree (SHA3-512 + BLAKE3-512, n=64, h=72, d=12, w=32, FORS 44x13)
-      - Hypercube Polynomial-Identity GGM-Tree MPCitH over Unstructured GF(256) SD (n=1088, m=544, w=384, N=2048, R=25)
+    profile: ZeroLattice
     lattice-free: true
+    structured-ring-free: true
+    length-public-key-compact: 64
+    length-public-key-full: 792
+    length-secret-key: 64
+    length-signature-exact: 168848
+    length-wire-self-contained-pk-plus-sig: 169640
+    assumptions:
+      - Dual-Hash Stateless Hypertree (SHA3-512 + BLAKE3-512, n=64, h=72, d=12, w=64, FORS 44x13)
+      - 5-Block F256 Split-Weight Hypercube-MPCitH over Unstructured GF(256) SD (n=1200, m=600, w=410, B=5, N=2048, R=25)
 implementations:
   - name: clean-rust-c99-abi
-    version: 3.0.0
+    version: 4.0.0
+    zero-lattice-build-flag: cargo build -p bastion-pq --no-default-features
     supported-platforms:
       - architecture: x86_64
       - architecture: aarch64

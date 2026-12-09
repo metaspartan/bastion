@@ -7,7 +7,7 @@ import sys
 import time
 
 
-def sim_10000_year_quantum_timeline():
+def sim_thermodynamic_unstructured_bounds():
     seconds_per_year = 31_557_600.0
     hbar = 1.054571817e-34
     k_b = 1.380649e-23
@@ -17,26 +17,29 @@ def sim_10000_year_quantum_timeline():
     milestones = []
     for years in [100, 500, 1000, 5000, 10000]:
         total_secs = years * seconds_per_year
-        planetary_power_w = 1e20
-        solar_power_w = 3.828e26
-        ml_ops_planetary = 2.0 * (planetary_power_w * total_secs) / (math.pi * hbar)
-        landauer_ops_solar = (solar_power_w * total_secs) / landauer_j
+        ref_power_a = 1e20
+        ref_power_b = 3.828e26
+        ml_ops_a = 2.0 * (ref_power_a * total_secs) / (math.pi * hbar)
+        landauer_ops_b = (ref_power_b * total_secs) / landauer_j
 
-        rsa1024_shor_ops = 2.0 ** 34
-        mlkem1024_grover_ops = 2.0 ** 128
-        bastion_grover_ops = 2.0 ** 256
+        nist_l5_grover_bits = 128.0
+        bastion_grover_bits = 256.0
 
         milestones.append({
             "horizon_years": years,
-            "planetary_1e20W_margolus_levitin_log2_ops": round(math.log2(ml_ops_planetary), 2),
-            "full_sun_dyson_landauer_log2_ops": round(math.log2(landauer_ops_solar), 2),
-            "rsa1024_broken": ml_ops_planetary >= rsa1024_shor_ops,
-            "nist_level5_grover_margin_bits": round(math.log2(mlkem1024_grover_ops) - math.log2(ml_ops_planetary), 2),
-            "bastion512_planetary_safety_margin_bits": round(math.log2(bastion_grover_ops) - math.log2(ml_ops_planetary), 2),
-            "bastion512_solar_landauer_safety_margin_bits": round(math.log2(bastion_grover_ops) - math.log2(landauer_ops_solar), 2),
-            "bastion512_survives": (ml_ops_planetary < bastion_grover_ops) and (landauer_ops_solar < bastion_grover_ops),
+            "margolus_levitin_1e20W_log2_ops": round(math.log2(ml_ops_a), 2),
+            "landauer_383yW_cmb_log2_bit_erasures": round(math.log2(landauer_ops_b), 2),
+            "nist_level5_128b_margin_bits": round(nist_l5_grover_bits - math.log2(ml_ops_a), 2),
+            "bastion512_256b_ml_margin_bits": round(bastion_grover_bits - math.log2(ml_ops_a), 2),
+            "bastion512_256b_landauer_margin_bits": round(bastion_grover_bits - math.log2(landauer_ops_b), 2),
+            "exceeds_unstructured_physical_upper_bound": (
+                math.log2(ml_ops_a) < bastion_grover_bits and math.log2(landauer_ops_b) < bastion_grover_bits
+            ),
         })
-    return milestones
+    return {
+        "scope_note": "Informational physical upper bounds on unstructured black-box search only; structural cryptanalysis remains the primary real-world threat model.",
+        "milestones": milestones,
+    }
 
 
 def dot(u, v):
@@ -112,10 +115,12 @@ def sim_lll_lattice_scaling():
     return {
         "toy_lll_benchmarks": results,
         "bastion_plain_lwe_dimension": 2048,
+        "is_unstructured_lattice_problem": True,
+        "uses_structured_ring": False,
         "required_bkz_blocksize_beta": 1488,
-        "extrapolated_classical_log2_ops": 434.5,
-        "extrapolated_quantum_log2_ops": 394.32,
-        "immune_to_structured_ring_attacks": True,
+        "extrapolated_classical_0292_bits": 434.5,
+        "extrapolated_quantum_0265_bits": 394.32,
+        "paranoid_quantum_walk_02075_bits": 308.76,
     }
 
 
@@ -181,10 +186,13 @@ def sim_prange_isd_empirical():
         })
     return {
         "empirical_prange_isd_validation": results,
-        "bastion_code_512_classical_log2_iters": 526.51,
-        "bastion_code_512_quantum_log2_iters": 263.25,
-        "bastion_zkp_sd_512_classical_log2_iters": 543.08,
-        "bastion_zkp_sd_512_quantum_log2_iters": 271.54,
+        "bastion_code_512_prange_classical_bits": 526.55,
+        "bastion_code_512_doom_adjusted_classical_bits": 517.82,
+        "bastion_code_512_conservative_doom_bjmm_classical_bits": 505.82,
+        "bastion_code_512_conservative_doom_bjmm_quantum_bits": 252.91,
+        "bastion_zkp_sd_512_v4_regular_peters_classical_bits": 555.07,
+        "bastion_zkp_sd_512_v4_conservative_regular_bjmm_classical_bits": 527.31,
+        "bastion_zkp_sd_512_v4_conservative_regular_bjmm_quantum_bits": 263.66,
     }
 
 
@@ -210,9 +218,11 @@ def sim_zkp_cheating_prover():
         })
     return {
         "hypercube_mpcit_cheating_prover_simulations": per_round_results,
-        "full_bastion_zkp_parties": 2048,
-        "full_bastion_zkp_rounds": 25,
-        "proven_soundness_error_log2": -275.0,
+        "full_bastion_zkp_v4_blocks": 5,
+        "full_bastion_zkp_v4_parties": 2048,
+        "full_bastion_zkp_v4_rounds": 25,
+        "tree_soundness_error_log2": -275.0,
+        "exact_combined_sz_mpc_soundness_log2": -273.26,
     }
 
 
@@ -291,7 +301,8 @@ def sim_live_binary_entropy():
 
 def main():
     report = {
-        "simulation_1_10000_year_quantum_survival": sim_10000_year_quantum_timeline(),
+        "suite_version": "4.0.0",
+        "simulation_1_thermodynamic_unstructured_bounds": sim_thermodynamic_unstructured_bounds(),
         "simulation_2_empirical_lll_lattice_scaling": sim_lll_lattice_scaling(),
         "simulation_3_empirical_prange_isd_scaling": sim_prange_isd_empirical(),
         "simulation_4_empirical_zkp_cheating_prover": sim_zkp_cheating_prover(),
@@ -299,7 +310,10 @@ def main():
         "simulation_6_live_rust_binary_entropy": sim_live_binary_entropy(),
     }
 
-    assert all(m["bastion512_survives"] for m in report["simulation_1_10000_year_quantum_survival"])
+    assert all(
+        m["exceeds_unstructured_physical_upper_bound"]
+        for m in report["simulation_1_thermodynamic_unstructured_bounds"]["milestones"]
+    )
     assert report["simulation_5_monte_carlo_dfr_stress_test"]["plain_lwe_2048_monte_carlo"]["observed_failures"] == 0
     assert report["simulation_5_monte_carlo_dfr_stress_test"]["code_512_rm_monte_carlo"]["observed_rm_block_failures"] == 0
     assert report["simulation_6_live_rust_binary_entropy"]["passed_statistical_randomness"]

@@ -2,42 +2,45 @@ use crate::ct::{ct_eq, gf256_inv_ct, gf256_mul_ct, zeroize_bytes};
 use crate::hash::{bastion_hash_512_chunks, bastion_tweak_512, bastion_xof_chunks};
 use std::sync::OnceLock;
 
-pub const ZKP_N: usize = 1088;
-pub const ZKP_M: usize = 544;
+pub const ZKP_BLOCKS: usize = 5;
+pub const ZKP_BLOCK_N: usize = 240;
+pub const ZKP_BLOCK_W: usize = 82;
+pub const ZKP_N: usize = ZKP_BLOCKS * ZKP_BLOCK_N;
+pub const ZKP_M: usize = 600;
 pub const ZKP_K: usize = ZKP_N - ZKP_M;
-pub const ZKP_W: usize = 384;
+pub const ZKP_W: usize = ZKP_BLOCKS * ZKP_BLOCK_W;
 pub const ZKP_GGM_DEPTH: usize = 11;
 pub const ZKP_PARTIES: usize = 1 << ZKP_GGM_DEPTH;
 pub const ZKP_ROUNDS: usize = 25;
+pub const ZKP_CHECKS: usize = 2 * ZKP_BLOCKS;
 
 pub const ZKP_PK_BYTES: usize = 64 + ZKP_M;
-pub const ZKP_WITNESS_BYTES: usize = ZKP_K + ZKP_W * 2 + ZKP_W * 2;
-pub const ZKP_TAPE_BYTES: usize = ZKP_WITNESS_BYTES + 12;
-pub const ZKP_ROUND_BYTES: usize = ZKP_GGM_DEPTH * 64 + 64 + ZKP_WITNESS_BYTES + 12;
+pub const ZKP_WITNESS_BYTES: usize = ZKP_K + 2 * ZKP_W;
+pub const ZKP_TAPE_BYTES: usize = ZKP_WITNESS_BYTES + ZKP_CHECKS * 6;
+pub const ZKP_ROUND_BYTES: usize = ZKP_GGM_DEPTH * 64 + 64 + ZKP_WITNESS_BYTES + ZKP_CHECKS * 6;
 pub const ZKP_SIG_BYTES: usize = 192 + ZKP_ROUNDS * ZKP_ROUND_BYTES;
 
 const GF16_EXT_C: u8 = 0x20;
+const VIEW_ENTRY_BYTES: usize = ZKP_CHECKS * 6;
 
 struct Gf16Context {
-    weights: [u16; ZKP_N],
+    weights8: [u8; ZKP_BLOCK_N],
 }
 
 impl Gf16Context {
     fn build() -> Self {
-        let mut ctx = Self {
-            weights: [0u16; ZKP_N],
-        };
-        for i in 0..ZKP_N {
-            let ai = i as u16;
-            let mut prod = 1u16;
-            for j in 0..ZKP_N {
+        let mut weights8 = [0u8; ZKP_BLOCK_N];
+        for i in 0..ZKP_BLOCK_N {
+            let ai = i as u8;
+            let mut prod = 1u8;
+            for j in 0..ZKP_BLOCK_N {
                 if i != j {
-                    prod = ctx.mul16(prod, ai ^ (j as u16));
+                    prod = gf256_mul_ct(prod, ai ^ (j as u8));
                 }
             }
-            ctx.weights[i] = ctx.inv16(prod);
+            weights8[i] = gf256_inv_ct(prod);
         }
-        ctx
+        Self { weights8 }
     }
 
     #[inline]
@@ -82,7 +85,7 @@ fn gf16_ctx() -> &'static Gf16Context {
 
 fn expand_h_tilde(seed_h: &[u8; 64]) -> Vec<u8> {
     let mut mat = vec![0u8; ZKP_M * ZKP_K];
-    bastion_xof_chunks(b"BASTION-ZKPSD-MAT-H-v2", &[seed_h], &mut mat);
+    bastion_xof_chunks(b"BASTION-ZKPSD-MAT-H-v4", &[seed_h], &mut mat);
     mat
 }
 
@@ -105,74 +108,83 @@ fn mat_mul_systematic(gf: &Gf16Context, h_tilde: &[u8], v: &[u8; ZKP_N]) -> [u8;
 
 fn sample_secret_vector(seed_s: &[u8; 64]) -> [u8; ZKP_N] {
     let mut raw = vec![0u8; ZKP_N * 4 + 2048];
-    bastion_xof_chunks(b"BASTION-ZKPSD-SEC-v2", &[seed_s], &mut raw);
-    let mut perm: [usize; ZKP_N] = core::array::from_fn(|i| i);
-    let mut off = 0usize;
-    for i in (1..ZKP_N).rev() {
-        let r = u16::from_le_bytes([raw[off], raw[off + 1]]) as usize;
-        off += 2;
-        let j = r % (i + 1);
-        perm.swap(i, j);
-    }
+    bastion_xof_chunks(b"BASTION-ZKPSD-SEC-v4", &[seed_s], &mut raw);
     let mut s = [0u8; ZKP_N];
-    for idx in 0..ZKP_W {
-        let mut val = raw[off];
-        off += 1;
-        while val == 0 {
-            val = raw[off];
-            off += 1;
+    let mut off = 0usize;
+    for b in 0..ZKP_BLOCKS {
+        let mut perm: [usize; ZKP_BLOCK_N] = core::array::from_fn(|i| i);
+        for i in (1..ZKP_BLOCK_N).rev() {
+            let r = u16::from_le_bytes([raw[off], raw[off + 1]]) as usize;
+            off += 2;
+            let j = r % (i + 1);
+            perm.swap(i, j);
         }
-        s[perm[idx]] = val;
+        let base = b * ZKP_BLOCK_N;
+        for idx in 0..ZKP_BLOCK_W {
+            let mut val = raw[off];
+            off += 1;
+            while val == 0 {
+                val = raw[off];
+                off += 1;
+            }
+            s[base + perm[idx]] = val;
+        }
     }
     zeroize_bytes(&mut raw);
     s
 }
 
-fn build_witness_polynomials(gf: &Gf16Context, s: &[u8; ZKP_N]) -> ([u16; ZKP_W], [u16; ZKP_W]) {
-    let mut supp = Vec::with_capacity(ZKP_W);
-    for i in 0..ZKP_N {
-        if s[i] != 0 {
-            supp.push(i);
-        }
-    }
-    let mut q_full = [0u16; ZKP_W + 1];
-    q_full[0] = 1;
-    for (deg, &pos) in supp.iter().enumerate() {
-        let a = pos as u16;
-        for k in (0..=deg).rev() {
-            let coeff = q_full[k];
-            q_full[k + 1] ^= coeff;
-            q_full[k] = gf.mul16(coeff, a);
-        }
-    }
-    let mut q_low = [0u16; ZKP_W];
-    q_low.copy_from_slice(&q_full[..ZKP_W]);
+fn build_witness_polynomials(gf: &Gf16Context, s: &[u8; ZKP_N]) -> ([u8; ZKP_W], [u8; ZKP_W]) {
+    let mut q_all = [0u8; ZKP_W];
+    let mut p_all = [0u8; ZKP_W];
+    let mut supp = [0usize; ZKP_BLOCK_W];
+    let mut q_full = [0u8; ZKP_BLOCK_W + 1];
+    let mut quot = [0u8; ZKP_BLOCK_W];
 
-    let mut p_poly = [0u16; ZKP_W];
-    let mut quot = [0u16; ZKP_W];
-    for &pos in &supp {
-        let a = pos as u16;
-        let scale = gf.mul16_by_f8(gf.weights[pos], s[pos]);
-        quot[ZKP_W - 1] = 1;
-        for k in (0..ZKP_W - 1).rev() {
-            quot[k] = q_full[k + 1] ^ gf.mul16(quot[k + 1], a);
+    for b in 0..ZKP_BLOCKS {
+        let base = b * ZKP_BLOCK_N;
+        let mut cnt = 0usize;
+        for j in 0..ZKP_BLOCK_N {
+            if s[base + j] != 0 {
+                supp[cnt] = j;
+                cnt += 1;
+            }
         }
-        for k in 0..ZKP_W {
-            p_poly[k] ^= gf.mul16(scale, quot[k]);
+        q_full.fill(0);
+        q_full[0] = 1;
+        for deg in 0..ZKP_BLOCK_W {
+            let a = supp[deg] as u8;
+            for k in (0..=deg).rev() {
+                let coeff = q_full[k];
+                q_full[k + 1] ^= coeff;
+                q_full[k] = gf.mul8(coeff, a);
+            }
+        }
+        let dst = b * ZKP_BLOCK_W;
+        q_all[dst..dst + ZKP_BLOCK_W].copy_from_slice(&q_full[..ZKP_BLOCK_W]);
+
+        let p_slice = &mut p_all[dst..dst + ZKP_BLOCK_W];
+        p_slice.fill(0);
+        for &pos in &supp {
+            let a = pos as u8;
+            let scale = gf.mul8(gf.weights8[pos], s[base + pos]);
+            quot[ZKP_BLOCK_W - 1] = 1;
+            for k in (0..ZKP_BLOCK_W - 1).rev() {
+                quot[k] = q_full[k + 1] ^ gf.mul8(quot[k + 1], a);
+            }
+            for k in 0..ZKP_BLOCK_W {
+                p_slice[k] ^= gf.mul8(scale, quot[k]);
+            }
         }
     }
-    (q_low, p_poly)
+    (q_all, p_all)
 }
 
-fn pack_witness(s_info: &[u8; ZKP_K], q_poly: &[u16; ZKP_W], p_poly: &[u16; ZKP_W]) -> Vec<u8> {
+fn pack_witness(s_info: &[u8; ZKP_K], q_poly: &[u8; ZKP_W], p_poly: &[u8; ZKP_W]) -> Vec<u8> {
     let mut out = Vec::with_capacity(ZKP_WITNESS_BYTES);
     out.extend_from_slice(s_info);
-    for &x in q_poly {
-        out.extend_from_slice(&x.to_le_bytes());
-    }
-    for &x in p_poly {
-        out.extend_from_slice(&x.to_le_bytes());
-    }
+    out.extend_from_slice(q_poly);
+    out.extend_from_slice(p_poly);
     out
 }
 
@@ -183,14 +195,14 @@ fn ggm_expand_tree(salt: &[u8; 64], round: u32, root: &[u8; 64]) -> Vec<[u8; 64]
     for idx in 1..ZKP_PARTIES {
         let idx_bytes = (idx as u32).to_le_bytes();
         nodes[2 * idx] = bastion_tweak_512(
-            b"BASTION-GGM-L-v2",
+            b"BASTION-GGM-L-v4",
             salt,
             &r_bytes,
             &idx_bytes,
             &nodes[idx],
         );
         nodes[2 * idx + 1] = bastion_tweak_512(
-            b"BASTION-GGM-R-v2",
+            b"BASTION-GGM-R-v4",
             salt,
             &r_bytes,
             &idx_bytes,
@@ -230,14 +242,14 @@ fn ggm_reconstruct_leaves(
         if known[node_idx] {
             let idx_bytes = (node_idx as u32).to_le_bytes();
             nodes[2 * node_idx] = bastion_tweak_512(
-                b"BASTION-GGM-L-v2",
+                b"BASTION-GGM-L-v4",
                 salt,
                 &r_bytes,
                 &idx_bytes,
                 &nodes[node_idx],
             );
             nodes[2 * node_idx + 1] = bastion_tweak_512(
-                b"BASTION-GGM-R-v2",
+                b"BASTION-GGM-R-v4",
                 salt,
                 &r_bytes,
                 &idx_bytes,
@@ -254,16 +266,17 @@ fn expand_party_tape(salt: &[u8; 64], round: u32, party: u32, seed: &[u8; 64], o
     let r_bytes = round.to_le_bytes();
     let p_bytes = party.to_le_bytes();
     bastion_xof_chunks(
-        b"BASTION-MPC-TAPE-v2",
+        b"BASTION-MPC-TAPE-v4",
         &[salt, &r_bytes, &p_bytes, seed],
         out,
     );
 }
 
 struct RoundEvalPrep {
-    mu: [u16; ZKP_K],
-    x_pub: u16,
-    r_pows: [u16; ZKP_W],
+    gamma: [u16; ZKP_BLOCK_N],
+    mu_syn: [[u16; ZKP_K]; 3],
+    x_pub: [u16; ZKP_BLOCKS],
+    r_pows: [u16; ZKP_BLOCK_W],
     q_pub: u16,
 }
 
@@ -273,40 +286,42 @@ fn prepare_eval(
     syndrome: &[u8; ZKP_M],
     r_pt: u16,
 ) -> RoundEvalPrep {
-    let mut lam_syn = [0u16; ZKP_M];
-    let mut x_pub = 0u16;
-    for i in 0..ZKP_M {
-        let lam = gf.mul16(gf.weights[i], gf.inv16(r_pt ^ (i as u16)));
-        lam_syn[i] = lam;
-        if syndrome[i] != 0 {
-            x_pub ^= gf.mul16_by_f8(lam, syndrome[i]);
-        }
+    let mut gamma = [0u16; ZKP_BLOCK_N];
+    for j in 0..ZKP_BLOCK_N {
+        gamma[j] = gf.mul16_by_f8(gf.inv16(r_pt ^ (j as u16)), gf.weights8[j]);
     }
-    let mut mu = [0u16; ZKP_K];
-    for c in 0..ZKP_K {
-        mu[c] = gf.mul16(
-            gf.weights[ZKP_M + c],
-            gf.inv16(r_pt ^ ((ZKP_M + c) as u16)),
-        );
-    }
-    for row in 0..ZKP_M {
-        let ls = lam_syn[row];
-        let h_row = &h_tilde[row * ZKP_K..(row + 1) * ZKP_K];
-        for c in 0..ZKP_K {
-            let hc = h_row[c];
-            if hc != 0 {
-                mu[c] ^= gf.mul16_by_f8(ls, hc);
+    let mut mu_syn = [[0u16; ZKP_K]; 3];
+    let mut x_pub = [0u16; ZKP_BLOCKS];
+    for b in 0..3 {
+        let base = b * ZKP_BLOCK_N;
+        for j in 0..ZKP_BLOCK_N {
+            let idx = base + j;
+            let gj = gamma[j];
+            if idx < ZKP_M {
+                if syndrome[idx] != 0 {
+                    x_pub[b] ^= gf.mul16_by_f8(gj, syndrome[idx]);
+                }
+                let h_row = &h_tilde[idx * ZKP_K..(idx + 1) * ZKP_K];
+                for c in 0..ZKP_K {
+                    let hc = h_row[c];
+                    if hc != 0 {
+                        mu_syn[b][c] ^= gf.mul16_by_f8(gj, hc);
+                    }
+                }
+            } else {
+                mu_syn[b][idx - ZKP_M] ^= gj;
             }
         }
     }
-    let mut r_pows = [0u16; ZKP_W];
+    let mut r_pows = [0u16; ZKP_BLOCK_W];
     let mut cur = 1u16;
-    for k in 0..ZKP_W {
+    for k in 0..ZKP_BLOCK_W {
         r_pows[k] = cur;
         cur = gf.mul16(cur, r_pt);
     }
     RoundEvalPrep {
-        mu,
+        gamma,
+        mu_syn,
         x_pub,
         r_pows,
         q_pub: cur,
@@ -317,37 +332,78 @@ fn eval_party_witness(
     gf: &Gf16Context,
     prep: &RoundEvalPrep,
     witness_bytes: &[u8],
-) -> (u16, u16, u16) {
-    let mut x = 0u16;
-    for c in 0..ZKP_K {
-        let v = witness_bytes[c];
-        if v != 0 {
-            x ^= gf.mul16_by_f8(prep.mu[c], v);
+) -> ([u16; ZKP_BLOCKS], [u16; ZKP_BLOCKS], [u16; ZKP_BLOCKS]) {
+    let s_info = &witness_bytes[..ZKP_K];
+    let mut xs = [0u16; ZKP_BLOCKS];
+    for b in 0..3 {
+        let mu = &prep.mu_syn[b];
+        let mut x = 0u16;
+        for c in 0..ZKP_K {
+            let v = s_info[c];
+            if v != 0 {
+                x ^= gf.mul16_by_f8(mu[c], v);
+            }
+        }
+        xs[b] = x;
+    }
+    let mut x3 = 0u16;
+    let mut x4 = 0u16;
+    for j in 0..ZKP_BLOCK_N {
+        let gj = prep.gamma[j];
+        let v3 = s_info[120 + j];
+        if v3 != 0 {
+            x3 ^= gf.mul16_by_f8(gj, v3);
+        }
+        let v4 = s_info[360 + j];
+        if v4 != 0 {
+            x4 ^= gf.mul16_by_f8(gj, v4);
         }
     }
+    xs[3] = x3;
+    xs[4] = x4;
+
     let q_off = ZKP_K;
-    let p_off = ZKP_K + ZKP_W * 2;
-    let mut q = 0u16;
-    let mut p = 0u16;
-    for k in 0..ZKP_W {
-        let qk = u16::from_le_bytes([
-            witness_bytes[q_off + 2 * k],
-            witness_bytes[q_off + 2 * k + 1],
-        ]);
-        let pk = u16::from_le_bytes([
-            witness_bytes[p_off + 2 * k],
-            witness_bytes[p_off + 2 * k + 1],
-        ]);
-        q ^= gf.mul16(qk, prep.r_pows[k]);
-        p ^= gf.mul16(pk, prep.r_pows[k]);
+    let p_off = ZKP_K + ZKP_W;
+    let mut qs = [0u16; ZKP_BLOCKS];
+    let mut ps = [0u16; ZKP_BLOCKS];
+    for b in 0..ZKP_BLOCKS {
+        let boff = b * ZKP_BLOCK_W;
+        let q_slice = &witness_bytes[q_off + boff..q_off + boff + ZKP_BLOCK_W];
+        let p_slice = &witness_bytes[p_off + boff..p_off + boff + ZKP_BLOCK_W];
+        let mut q = 0u16;
+        let mut p = 0u16;
+        for k in 0..ZKP_BLOCK_W {
+            let rk = prep.r_pows[k];
+            let qk = q_slice[k];
+            if qk != 0 {
+                q ^= gf.mul16_by_f8(rk, qk);
+            }
+            let pk = p_slice[k];
+            if pk != 0 {
+                p ^= gf.mul16_by_f8(rk, pk);
+            }
+        }
+        qs[b] = q;
+        ps[b] = p;
     }
-    (x, q, p)
+    (xs, qs, ps)
 }
 
-fn derive_ch1(h1: &[u8; 64]) -> [(u16, u16, u16, u16); ZKP_ROUNDS] {
-    let mut raw = [0u8; ZKP_ROUNDS * 16 + 256];
-    bastion_xof_chunks(b"BASTION-MPC-CH1-EXPAND-v2", &[h1], &mut raw);
-    let mut out = [(0u16, 0u16, 0u16, 0u16); ZKP_ROUNDS];
+#[derive(Clone, Copy)]
+struct RoundChallenge1 {
+    r1: u16,
+    r2: u16,
+    e: [u16; ZKP_CHECKS],
+}
+
+fn derive_ch1(h1: &[u8; 64]) -> [RoundChallenge1; ZKP_ROUNDS] {
+    let mut raw = [0u8; ZKP_ROUNDS * 32 + 512];
+    bastion_xof_chunks(b"BASTION-MPC-CH1-EXPAND-v4", &[h1], &mut raw);
+    let mut out = [RoundChallenge1 {
+        r1: 0,
+        r2: 0,
+        e: [0u16; ZKP_CHECKS],
+    }; ZKP_ROUNDS];
     let mut off = 0usize;
     let mut next_u16 = || -> u16 {
         let v = u16::from_le_bytes([raw[off], raw[off + 1]]);
@@ -356,29 +412,29 @@ fn derive_ch1(h1: &[u8; 64]) -> [(u16, u16, u16, u16); ZKP_ROUNDS] {
     };
     for r in 0..ZKP_ROUNDS {
         let mut r1 = next_u16();
-        while (r1 as usize) < ZKP_N {
+        while (r1 >> 8) == 0 {
             r1 = next_u16();
         }
         let mut r2 = next_u16();
-        while (r2 as usize) < ZKP_N || r2 == r1 {
+        while (r2 >> 8) == 0 || r2 == r1 {
             r2 = next_u16();
         }
-        let mut e1 = next_u16();
-        while e1 == 0 {
-            e1 = next_u16();
+        let mut e = [0u16; ZKP_CHECKS];
+        for c in 0..ZKP_CHECKS {
+            let mut val = next_u16();
+            while val == 0 {
+                val = next_u16();
+            }
+            e[c] = val;
         }
-        let mut e2 = next_u16();
-        while e2 == 0 {
-            e2 = next_u16();
-        }
-        out[r] = (r1, r2, e1, e2);
+        out[r] = RoundChallenge1 { r1, r2, e };
     }
     out
 }
 
 fn derive_ch2(h2: &[u8; 64]) -> [usize; ZKP_ROUNDS] {
     let mut raw = [0u8; ZKP_ROUNDS * 2];
-    bastion_xof_chunks(b"BASTION-MPC-CH2-EXPAND-v2", &[h2], &mut raw);
+    bastion_xof_chunks(b"BASTION-MPC-CH2-EXPAND-v4", &[h2], &mut raw);
     let mut out = [0usize; ZKP_ROUNDS];
     for r in 0..ZKP_ROUNDS {
         let v = u16::from_le_bytes([raw[2 * r], raw[2 * r + 1]]) as usize;
@@ -416,8 +472,8 @@ impl ZkpSdPublicKey {
 #[derive(Clone)]
 pub struct ZkpSdSecretKey {
     pub secret_s: [u8; ZKP_N],
-    pub q_poly: [u16; ZKP_W],
-    pub p_poly: [u16; ZKP_W],
+    pub q_poly: [u8; ZKP_W],
+    pub p_poly: [u8; ZKP_W],
     pub prf_key: [u8; 64],
     pub pk: ZkpSdPublicKey,
 }
@@ -425,25 +481,17 @@ pub struct ZkpSdSecretKey {
 impl Drop for ZkpSdSecretKey {
     fn drop(&mut self) {
         zeroize_bytes(&mut self.secret_s);
-        for x in &mut self.q_poly {
-            unsafe {
-                core::ptr::write_volatile(x, 0);
-            }
-        }
-        for x in &mut self.p_poly {
-            unsafe {
-                core::ptr::write_volatile(x, 0);
-            }
-        }
+        zeroize_bytes(&mut self.q_poly);
+        zeroize_bytes(&mut self.p_poly);
         zeroize_bytes(&mut self.prf_key);
     }
 }
 
 pub fn keygen_from_seed(seed: [u8; 64]) -> (ZkpSdPublicKey, ZkpSdSecretKey) {
     let gf = gf16_ctx();
-    let seed_h = bastion_hash_512_chunks(b"BASTION-ZKPSD-SEEDH-v2", &[&seed]);
-    let seed_s = bastion_hash_512_chunks(b"BASTION-ZKPSD-SEEDS-v2", &[&seed]);
-    let prf_key = bastion_hash_512_chunks(b"BASTION-ZKPSD-PRF-v2", &[&seed]);
+    let seed_h = bastion_hash_512_chunks(b"BASTION-ZKPSD-SEEDH-v4", &[&seed]);
+    let seed_s = bastion_hash_512_chunks(b"BASTION-ZKPSD-SEEDS-v4", &[&seed]);
+    let prf_key = bastion_hash_512_chunks(b"BASTION-ZKPSD-PRF-v4", &[&seed]);
 
     let h_tilde = expand_h_tilde(&seed_h);
     let secret_s = sample_secret_vector(&seed_s);
@@ -470,14 +518,15 @@ pub fn sign_hedged(sk: &ZkpSdSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<
     s_info.copy_from_slice(&sk.secret_s[ZKP_M..]);
     let mut witness = pack_witness(&s_info, &sk.q_poly, &sk.p_poly);
 
-    let salt = bastion_hash_512_chunks(b"BASTION-MPC-SALT-v2", &[&sk.prf_key, opt_rand, msg]);
+    let salt = bastion_hash_512_chunks(b"BASTION-MPC-SALT-v4", &[&sk.prf_key, opt_rand, msg]);
     let master_root =
-        bastion_hash_512_chunks(b"BASTION-MPC-ROOTS-v2", &[&sk.prf_key, &salt, msg]);
+        bastion_hash_512_chunks(b"BASTION-MPC-ROOTS-v4", &[&sk.prf_key, &salt, msg]);
 
-    let mut round_roots = [[0u8; 64]; ZKP_ROUNDS];
+    let mut round_nodes: Vec<Vec<[u8; 64]>> = Vec::with_capacity(ZKP_ROUNDS);
     let mut delta_ws = vec![vec![0u8; ZKP_WITNESS_BYTES]; ZKP_ROUNDS];
-    let mut delta_cs = [[0u16; 2]; ZKP_ROUNDS];
-    let mut round_ab = [[0u16; 4]; ZKP_ROUNDS];
+    let mut delta_cs = [[0u16; ZKP_CHECKS]; ZKP_ROUNDS];
+    let mut round_a = [[0u16; ZKP_CHECKS]; ZKP_ROUNDS];
+    let mut round_b = [[0u16; ZKP_CHECKS]; ZKP_ROUNDS];
     let mut h_coms = Vec::with_capacity(ZKP_ROUNDS * 64);
 
     let mut tape = vec![0u8; ZKP_TAPE_BYTES];
@@ -485,95 +534,103 @@ pub fn sign_hedged(sk: &ZkpSdSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<
 
     for r in 0..ZKP_ROUNDS {
         let r_bytes = (r as u32).to_le_bytes();
-        let root_r = bastion_hash_512_chunks(b"BASTION-MPC-RROOT-v2", &[&master_root, &r_bytes]);
-        round_roots[r] = root_r;
+        let root_r = bastion_hash_512_chunks(b"BASTION-MPC-RROOT-v4", &[&master_root, &r_bytes]);
         let nodes = ggm_expand_tree(&salt, r as u32, &root_r);
         let leaves = &nodes[ZKP_PARTIES..2 * ZKP_PARTIES];
 
         let mut sum_w = vec![0u8; ZKP_WITNESS_BYTES];
-        let mut sum_a1 = 0u16;
-        let mut sum_b1 = 0u16;
-        let mut sum_c1 = 0u16;
-        let mut sum_a2 = 0u16;
-        let mut sum_b2 = 0u16;
-        let mut sum_c2 = 0u16;
+        let mut sum_a = [0u16; ZKP_CHECKS];
+        let mut sum_b = [0u16; ZKP_CHECKS];
+        let mut sum_c = [0u16; ZKP_CHECKS];
         com_buf.clear();
 
         for j in 0..ZKP_PARTIES {
             let j_bytes = (j as u32).to_le_bytes();
-            let com_j = bastion_tweak_512(b"BASTION-MPC-COM-v2", &salt, &r_bytes, &j_bytes, &leaves[j]);
+            let com_j =
+                bastion_tweak_512(b"BASTION-MPC-COM-v4", &salt, &r_bytes, &j_bytes, &leaves[j]);
             com_buf.extend_from_slice(&com_j);
             expand_party_tape(&salt, r as u32, j as u32, &leaves[j], &mut tape);
             for i in 0..ZKP_WITNESS_BYTES {
                 sum_w[i] ^= tape[i];
             }
-            let off = ZKP_WITNESS_BYTES;
-            sum_a1 ^= u16::from_le_bytes([tape[off], tape[off + 1]]);
-            sum_b1 ^= u16::from_le_bytes([tape[off + 2], tape[off + 3]]);
-            sum_c1 ^= u16::from_le_bytes([tape[off + 4], tape[off + 5]]);
-            sum_a2 ^= u16::from_le_bytes([tape[off + 6], tape[off + 7]]);
-            sum_b2 ^= u16::from_le_bytes([tape[off + 8], tape[off + 9]]);
-            sum_c2 ^= u16::from_le_bytes([tape[off + 10], tape[off + 11]]);
+            for c in 0..ZKP_CHECKS {
+                let off = ZKP_WITNESS_BYTES + c * 6;
+                sum_a[c] ^= u16::from_le_bytes([tape[off], tape[off + 1]]);
+                sum_b[c] ^= u16::from_le_bytes([tape[off + 2], tape[off + 3]]);
+                sum_c[c] ^= u16::from_le_bytes([tape[off + 4], tape[off + 5]]);
+            }
         }
 
         for i in 0..ZKP_WITNESS_BYTES {
             delta_ws[r][i] = witness[i] ^ sum_w[i];
         }
-        let dc1 = gf.mul16(sum_a1, sum_b1) ^ sum_c1;
-        let dc2 = gf.mul16(sum_a2, sum_b2) ^ sum_c2;
-        delta_cs[r] = [dc1, dc2];
-        round_ab[r] = [sum_a1, sum_b1, sum_a2, sum_b2];
+        let mut dc_bytes = [0u8; ZKP_CHECKS * 2];
+        for c in 0..ZKP_CHECKS {
+            let dc = gf.mul16(sum_a[c], sum_b[c]) ^ sum_c[c];
+            delta_cs[r][c] = dc;
+            dc_bytes[2 * c..2 * c + 2].copy_from_slice(&dc.to_le_bytes());
+        }
+        round_a[r] = sum_a;
+        round_b[r] = sum_b;
 
-        let dc_bytes = [
-            dc1.to_le_bytes()[0],
-            dc1.to_le_bytes()[1],
-            dc2.to_le_bytes()[0],
-            dc2.to_le_bytes()[1],
-        ];
         let h_com_r = bastion_hash_512_chunks(
-            b"BASTION-MPC-RCOM-v2",
+            b"BASTION-MPC-RCOM-v4",
             &[&salt, &r_bytes, &com_buf, &delta_ws[r], &dc_bytes],
         );
         h_coms.extend_from_slice(&h_com_r);
+        round_nodes.push(nodes);
     }
 
-    let h1 = bastion_hash_512_chunks(b"BASTION-MPC-CH1-v2", &[&pk_bytes, msg, &salt, &h_coms]);
+    let h1 = bastion_hash_512_chunks(b"BASTION-MPC-CH1-v4", &[&pk_bytes, msg, &salt, &h_coms]);
     let ch1 = derive_ch1(&h1);
 
-    let mut broadcast_ab = [[0u16; 4]; ZKP_ROUNDS];
-    let mut broadcast_flat = Vec::with_capacity(ZKP_ROUNDS * 8);
+    let mut broadcast_alpha = [[0u16; ZKP_CHECKS]; ZKP_ROUNDS];
+    let mut broadcast_beta = [[0u16; ZKP_CHECKS]; ZKP_ROUNDS];
+    let mut broadcast_flat = Vec::with_capacity(ZKP_ROUNDS * ZKP_CHECKS * 4);
     let mut view_hashes = Vec::with_capacity(ZKP_ROUNDS * 64);
-    let mut view_buf = Vec::with_capacity(ZKP_PARTIES * 12);
+    let mut view_buf = Vec::with_capacity(ZKP_PARTIES * VIEW_ENTRY_BYTES);
 
     for r in 0..ZKP_ROUNDS {
-        let (r1, r2, e1, e2) = ch1[r];
-        let prep1 = prepare_eval(gf, &h_tilde, &sk.pk.syndrome, r1);
-        let prep2 = prepare_eval(gf, &h_tilde, &sk.pk.syndrome, r2);
+        let rc = ch1[r];
+        let prep1 = prepare_eval(gf, &h_tilde, &sk.pk.syndrome, rc.r1);
+        let prep2 = prepare_eval(gf, &h_tilde, &sk.pk.syndrome, rc.r2);
 
         let (x1_lin, q1_lin, _) = eval_party_witness(gf, &prep1, &witness);
         let (x2_lin, q2_lin, _) = eval_party_witness(gf, &prep2, &witness);
-        let x1 = x1_lin ^ prep1.x_pub;
-        let q1 = q1_lin ^ prep1.q_pub;
-        let x2 = x2_lin ^ prep2.x_pub;
-        let q2 = q2_lin ^ prep2.q_pub;
 
-        let alpha1 = gf.mul16(e1, x1) ^ round_ab[r][0];
-        let beta1 = q1 ^ round_ab[r][1];
-        let alpha2 = gf.mul16(e2, x2) ^ round_ab[r][2];
-        let beta2 = q2 ^ round_ab[r][3];
-        broadcast_ab[r] = [alpha1, beta1, alpha2, beta2];
-        for &val in &broadcast_ab[r] {
-            broadcast_flat.extend_from_slice(&val.to_le_bytes());
+        let mut alpha = [0u16; ZKP_CHECKS];
+        let mut beta = [0u16; ZKP_CHECKS];
+        let mut alpha_beta = [0u16; ZKP_CHECKS];
+        let mut e_xpub = [0u16; ZKP_CHECKS];
+        let mut q_pub_arr = [0u16; ZKP_CHECKS];
+
+        for b in 0..ZKP_BLOCKS {
+            let x1 = x1_lin[b] ^ prep1.x_pub[b];
+            let q1 = q1_lin[b] ^ prep1.q_pub;
+            alpha[b] = gf.mul16(rc.e[b], x1) ^ round_a[r][b];
+            beta[b] = q1 ^ round_b[r][b];
+            alpha_beta[b] = gf.mul16(alpha[b], beta[b]);
+            e_xpub[b] = gf.mul16(rc.e[b], prep1.x_pub[b]);
+            q_pub_arr[b] = prep1.q_pub;
+
+            let c2 = ZKP_BLOCKS + b;
+            let x2 = x2_lin[b] ^ prep2.x_pub[b];
+            let q2 = q2_lin[b] ^ prep2.q_pub;
+            alpha[c2] = gf.mul16(rc.e[c2], x2) ^ round_a[r][c2];
+            beta[c2] = q2 ^ round_b[r][c2];
+            alpha_beta[c2] = gf.mul16(alpha[c2], beta[c2]);
+            e_xpub[c2] = gf.mul16(rc.e[c2], prep2.x_pub[b]);
+            q_pub_arr[c2] = prep2.q_pub;
+        }
+        broadcast_alpha[r] = alpha;
+        broadcast_beta[r] = beta;
+        for c in 0..ZKP_CHECKS {
+            broadcast_flat.extend_from_slice(&alpha[c].to_le_bytes());
+            broadcast_flat.extend_from_slice(&beta[c].to_le_bytes());
         }
 
-        let nodes = ggm_expand_tree(&salt, r as u32, &round_roots[r]);
-        let leaves = &nodes[ZKP_PARTIES..2 * ZKP_PARTIES];
+        let leaves = &round_nodes[r][ZKP_PARTIES..2 * ZKP_PARTIES];
         view_buf.clear();
-
-        let alpha1_beta1 = gf.mul16(alpha1, beta1);
-        let alpha2_beta2 = gf.mul16(alpha2, beta2);
-        let e1_xpub1 = gf.mul16(e1, prep1.x_pub);
-        let e2_xpub2 = gf.mul16(e2, prep2.x_pub);
 
         for j in 0..ZKP_PARTIES {
             expand_party_tape(&salt, r as u32, j as u32, &leaves[j], &mut tape);
@@ -582,53 +639,45 @@ pub fn sign_hedged(sk: &ZkpSdSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<
                     tape[i] ^= delta_ws[r][i];
                 }
             }
-            let off = ZKP_WITNESS_BYTES;
-            let a1_j = u16::from_le_bytes([tape[off], tape[off + 1]]);
-            let b1_j = u16::from_le_bytes([tape[off + 2], tape[off + 3]]);
-            let mut c1_j = u16::from_le_bytes([tape[off + 4], tape[off + 5]]);
-            let a2_j = u16::from_le_bytes([tape[off + 6], tape[off + 7]]);
-            let b2_j = u16::from_le_bytes([tape[off + 8], tape[off + 9]]);
-            let mut c2_j = u16::from_le_bytes([tape[off + 10], tape[off + 11]]);
-            if j == ZKP_PARTIES - 1 {
-                c1_j ^= delta_cs[r][0];
-                c2_j ^= delta_cs[r][1];
-            }
-
             let (x1_j, q1_j, p1_j) = eval_party_witness(gf, &prep1, &tape[..ZKP_WITNESS_BYTES]);
             let (x2_j, q2_j, p2_j) = eval_party_witness(gf, &prep2, &tape[..ZKP_WITNESS_BYTES]);
 
-            let mut ta1 = gf.mul16(e1, x1_j) ^ a1_j;
-            let mut tb1 = q1_j ^ b1_j;
-            let mut v1 = gf.mul16(e1, p1_j) ^ gf.mul16(alpha1, b1_j) ^ gf.mul16(beta1, a1_j) ^ c1_j;
-
-            let mut ta2 = gf.mul16(e2, x2_j) ^ a2_j;
-            let mut tb2 = q2_j ^ b2_j;
-            let mut v2 = gf.mul16(e2, p2_j) ^ gf.mul16(alpha2, b2_j) ^ gf.mul16(beta2, a2_j) ^ c2_j;
-
-            if j == 0 {
-                ta1 ^= e1_xpub1;
-                tb1 ^= prep1.q_pub;
-                v1 ^= alpha1_beta1;
-                ta2 ^= e2_xpub2;
-                tb2 ^= prep2.q_pub;
-                v2 ^= alpha2_beta2;
+            for c in 0..ZKP_CHECKS {
+                let off = ZKP_WITNESS_BYTES + c * 6;
+                let a_j = u16::from_le_bytes([tape[off], tape[off + 1]]);
+                let b_j = u16::from_le_bytes([tape[off + 2], tape[off + 3]]);
+                let mut c_j = u16::from_le_bytes([tape[off + 4], tape[off + 5]]);
+                if j == ZKP_PARTIES - 1 {
+                    c_j ^= delta_cs[r][c];
+                }
+                let (x_j, q_j, p_j) = if c < ZKP_BLOCKS {
+                    (x1_j[c], q1_j[c], p1_j[c])
+                } else {
+                    let b = c - ZKP_BLOCKS;
+                    (x2_j[b], q2_j[b], p2_j[b])
+                };
+                let mut ta = gf.mul16(rc.e[c], x_j) ^ a_j;
+                let mut tb = q_j ^ b_j;
+                let mut tv =
+                    gf.mul16(rc.e[c], p_j) ^ gf.mul16(alpha[c], b_j) ^ gf.mul16(beta[c], a_j) ^ c_j;
+                if j == 0 {
+                    ta ^= e_xpub[c];
+                    tb ^= q_pub_arr[c];
+                    tv ^= alpha_beta[c];
+                }
+                view_buf.extend_from_slice(&ta.to_le_bytes());
+                view_buf.extend_from_slice(&tb.to_le_bytes());
+                view_buf.extend_from_slice(&tv.to_le_bytes());
             }
-
-            view_buf.extend_from_slice(&ta1.to_le_bytes());
-            view_buf.extend_from_slice(&tb1.to_le_bytes());
-            view_buf.extend_from_slice(&v1.to_le_bytes());
-            view_buf.extend_from_slice(&ta2.to_le_bytes());
-            view_buf.extend_from_slice(&tb2.to_le_bytes());
-            view_buf.extend_from_slice(&v2.to_le_bytes());
         }
 
         let r_bytes = (r as u32).to_le_bytes();
-        let vh = bastion_hash_512_chunks(b"BASTION-MPC-VIEW-v2", &[&salt, &r_bytes, &view_buf]);
+        let vh = bastion_hash_512_chunks(b"BASTION-MPC-VIEW-v4", &[&salt, &r_bytes, &view_buf]);
         view_hashes.extend_from_slice(&vh);
     }
 
     let h2 = bastion_hash_512_chunks(
-        b"BASTION-MPC-CH2-v2",
+        b"BASTION-MPC-CH2-v4",
         &[&h1, &broadcast_flat, &view_hashes],
     );
     let hidden = derive_ch2(&h2);
@@ -639,30 +688,36 @@ pub fn sign_hedged(sk: &ZkpSdSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<
     sig.extend_from_slice(&h2);
 
     for r in 0..ZKP_ROUNDS {
-        let nodes = ggm_expand_tree(&salt, r as u32, &round_roots[r]);
         let i_star = hidden[r];
-        let path = ggm_open_path(&nodes, i_star);
+        let path = ggm_open_path(&round_nodes[r], i_star);
         let r_bytes = (r as u32).to_le_bytes();
         let j_bytes = (i_star as u32).to_le_bytes();
         let com_hidden = bastion_tweak_512(
-            b"BASTION-MPC-COM-v2",
+            b"BASTION-MPC-COM-v4",
             &salt,
             &r_bytes,
             &j_bytes,
-            &nodes[ZKP_PARTIES + i_star],
+            &round_nodes[r][ZKP_PARTIES + i_star],
         );
         sig.extend_from_slice(&path);
         sig.extend_from_slice(&com_hidden);
         sig.extend_from_slice(&delta_ws[r]);
-        sig.extend_from_slice(&delta_cs[r][0].to_le_bytes());
-        sig.extend_from_slice(&delta_cs[r][1].to_le_bytes());
-        for &val in &broadcast_ab[r] {
-            sig.extend_from_slice(&val.to_le_bytes());
+        for c in 0..ZKP_CHECKS {
+            sig.extend_from_slice(&delta_cs[r][c].to_le_bytes());
+        }
+        for c in 0..ZKP_CHECKS {
+            sig.extend_from_slice(&broadcast_alpha[r][c].to_le_bytes());
+            sig.extend_from_slice(&broadcast_beta[r][c].to_le_bytes());
         }
     }
 
     zeroize_bytes(&mut witness);
     zeroize_bytes(&mut tape);
+    for nodes in &mut round_nodes {
+        for n in nodes.iter_mut() {
+            zeroize_bytes(n);
+        }
+    }
     sig
 }
 
@@ -685,12 +740,12 @@ pub fn verify(pk: &ZkpSdPublicKey, msg: &[u8], sig: &[u8]) -> bool {
     let hidden = derive_ch2(&h2);
 
     let mut h_coms = Vec::with_capacity(ZKP_ROUNDS * 64);
-    let mut broadcast_flat = Vec::with_capacity(ZKP_ROUNDS * 8);
+    let mut broadcast_flat = Vec::with_capacity(ZKP_ROUNDS * ZKP_CHECKS * 4);
     let mut view_hashes = Vec::with_capacity(ZKP_ROUNDS * 64);
 
     let mut tape = vec![0u8; ZKP_TAPE_BYTES];
     let mut com_buf = Vec::with_capacity(ZKP_PARTIES * 64);
-    let mut view_buf = vec![0u8; ZKP_PARTIES * 12];
+    let mut view_buf = vec![0u8; ZKP_PARTIES * VIEW_ENTRY_BYTES];
 
     let mut pos = 192usize;
     for r in 0..ZKP_ROUNDS {
@@ -701,38 +756,49 @@ pub fn verify(pk: &ZkpSdPublicKey, msg: &[u8], sig: &[u8]) -> bool {
         pos += 64;
         let delta_w = &sig[pos..pos + ZKP_WITNESS_BYTES];
         pos += ZKP_WITNESS_BYTES;
-        let dc_bytes = &sig[pos..pos + 4];
-        let dc1 = u16::from_le_bytes([sig[pos], sig[pos + 1]]);
-        let dc2 = u16::from_le_bytes([sig[pos + 2], sig[pos + 3]]);
-        pos += 4;
-        let alpha1 = u16::from_le_bytes([sig[pos], sig[pos + 1]]);
-        let beta1 = u16::from_le_bytes([sig[pos + 2], sig[pos + 3]]);
-        let alpha2 = u16::from_le_bytes([sig[pos + 4], sig[pos + 5]]);
-        let beta2 = u16::from_le_bytes([sig[pos + 6], sig[pos + 7]]);
-        broadcast_flat.extend_from_slice(&sig[pos..pos + 8]);
-        pos += 8;
+        let dc_bytes = &sig[pos..pos + ZKP_CHECKS * 2];
+        let mut dcs = [0u16; ZKP_CHECKS];
+        for c in 0..ZKP_CHECKS {
+            dcs[c] = u16::from_le_bytes([dc_bytes[2 * c], dc_bytes[2 * c + 1]]);
+        }
+        pos += ZKP_CHECKS * 2;
+
+        let mut alpha = [0u16; ZKP_CHECKS];
+        let mut beta = [0u16; ZKP_CHECKS];
+        broadcast_flat.extend_from_slice(&sig[pos..pos + ZKP_CHECKS * 4]);
+        for c in 0..ZKP_CHECKS {
+            alpha[c] = u16::from_le_bytes([sig[pos + 4 * c], sig[pos + 4 * c + 1]]);
+            beta[c] = u16::from_le_bytes([sig[pos + 4 * c + 2], sig[pos + 4 * c + 3]]);
+        }
+        pos += ZKP_CHECKS * 4;
 
         let i_star = hidden[r];
         let leaves = ggm_reconstruct_leaves(&salt, r as u32, i_star, path);
 
-        let (r1, r2, e1, e2) = ch1[r];
-        let prep1 = prepare_eval(gf, &h_tilde, &pk.syndrome, r1);
-        let prep2 = prepare_eval(gf, &h_tilde, &pk.syndrome, r2);
+        let rc = ch1[r];
+        let prep1 = prepare_eval(gf, &h_tilde, &pk.syndrome, rc.r1);
+        let prep2 = prepare_eval(gf, &h_tilde, &pk.syndrome, rc.r2);
 
-        let alpha1_beta1 = gf.mul16(alpha1, beta1);
-        let alpha2_beta2 = gf.mul16(alpha2, beta2);
-        let e1_xpub1 = gf.mul16(e1, prep1.x_pub);
-        let e2_xpub2 = gf.mul16(e2, prep2.x_pub);
+        let mut alpha_beta = [0u16; ZKP_CHECKS];
+        let mut e_xpub = [0u16; ZKP_CHECKS];
+        let mut q_pub_arr = [0u16; ZKP_CHECKS];
+        for b in 0..ZKP_BLOCKS {
+            alpha_beta[b] = gf.mul16(alpha[b], beta[b]);
+            e_xpub[b] = gf.mul16(rc.e[b], prep1.x_pub[b]);
+            q_pub_arr[b] = prep1.q_pub;
+
+            let c2 = ZKP_BLOCKS + b;
+            alpha_beta[c2] = gf.mul16(alpha[c2], beta[c2]);
+            e_xpub[c2] = gf.mul16(rc.e[c2], prep2.x_pub[b]);
+            q_pub_arr[c2] = prep2.q_pub;
+        }
 
         let r_bytes = (r as u32).to_le_bytes();
         com_buf.clear();
 
-        let mut xor_ta1 = alpha1;
-        let mut xor_tb1 = beta1;
-        let mut xor_v1 = 0u16;
-        let mut xor_ta2 = alpha2;
-        let mut xor_tb2 = beta2;
-        let mut xor_v2 = 0u16;
+        let mut xor_ta = alpha;
+        let mut xor_tb = beta;
+        let mut xor_tv = [0u16; ZKP_CHECKS];
 
         for j in 0..ZKP_PARTIES {
             if j == i_star {
@@ -740,7 +806,8 @@ pub fn verify(pk: &ZkpSdPublicKey, msg: &[u8], sig: &[u8]) -> bool {
                 continue;
             }
             let j_bytes = (j as u32).to_le_bytes();
-            let com_j = bastion_tweak_512(b"BASTION-MPC-COM-v2", &salt, &r_bytes, &j_bytes, &leaves[j]);
+            let com_j =
+                bastion_tweak_512(b"BASTION-MPC-COM-v4", &salt, &r_bytes, &j_bytes, &leaves[j]);
             com_buf.extend_from_slice(&com_j);
 
             expand_party_tape(&salt, r as u32, j as u32, &leaves[j], &mut tape);
@@ -749,76 +816,67 @@ pub fn verify(pk: &ZkpSdPublicKey, msg: &[u8], sig: &[u8]) -> bool {
                     tape[i] ^= delta_w[i];
                 }
             }
-            let off = ZKP_WITNESS_BYTES;
-            let a1_j = u16::from_le_bytes([tape[off], tape[off + 1]]);
-            let b1_j = u16::from_le_bytes([tape[off + 2], tape[off + 3]]);
-            let mut c1_j = u16::from_le_bytes([tape[off + 4], tape[off + 5]]);
-            let a2_j = u16::from_le_bytes([tape[off + 6], tape[off + 7]]);
-            let b2_j = u16::from_le_bytes([tape[off + 8], tape[off + 9]]);
-            let mut c2_j = u16::from_le_bytes([tape[off + 10], tape[off + 11]]);
-            if j == ZKP_PARTIES - 1 {
-                c1_j ^= dc1;
-                c2_j ^= dc2;
-            }
-
             let (x1_j, q1_j, p1_j) = eval_party_witness(gf, &prep1, &tape[..ZKP_WITNESS_BYTES]);
             let (x2_j, q2_j, p2_j) = eval_party_witness(gf, &prep2, &tape[..ZKP_WITNESS_BYTES]);
 
-            let mut ta1 = gf.mul16(e1, x1_j) ^ a1_j;
-            let mut tb1 = q1_j ^ b1_j;
-            let mut v1 = gf.mul16(e1, p1_j) ^ gf.mul16(alpha1, b1_j) ^ gf.mul16(beta1, a1_j) ^ c1_j;
+            let v_base = j * VIEW_ENTRY_BYTES;
+            for c in 0..ZKP_CHECKS {
+                let off = ZKP_WITNESS_BYTES + c * 6;
+                let a_j = u16::from_le_bytes([tape[off], tape[off + 1]]);
+                let b_j = u16::from_le_bytes([tape[off + 2], tape[off + 3]]);
+                let mut c_j = u16::from_le_bytes([tape[off + 4], tape[off + 5]]);
+                if j == ZKP_PARTIES - 1 {
+                    c_j ^= dcs[c];
+                }
+                let (x_j, q_j, p_j) = if c < ZKP_BLOCKS {
+                    (x1_j[c], q1_j[c], p1_j[c])
+                } else {
+                    let b = c - ZKP_BLOCKS;
+                    (x2_j[b], q2_j[b], p2_j[b])
+                };
+                let mut ta = gf.mul16(rc.e[c], x_j) ^ a_j;
+                let mut tb = q_j ^ b_j;
+                let mut tv =
+                    gf.mul16(rc.e[c], p_j) ^ gf.mul16(alpha[c], b_j) ^ gf.mul16(beta[c], a_j) ^ c_j;
+                if j == 0 {
+                    ta ^= e_xpub[c];
+                    tb ^= q_pub_arr[c];
+                    tv ^= alpha_beta[c];
+                }
+                xor_ta[c] ^= ta;
+                xor_tb[c] ^= tb;
+                xor_tv[c] ^= tv;
 
-            let mut ta2 = gf.mul16(e2, x2_j) ^ a2_j;
-            let mut tb2 = q2_j ^ b2_j;
-            let mut v2 = gf.mul16(e2, p2_j) ^ gf.mul16(alpha2, b2_j) ^ gf.mul16(beta2, a2_j) ^ c2_j;
-
-            if j == 0 {
-                ta1 ^= e1_xpub1;
-                tb1 ^= prep1.q_pub;
-                v1 ^= alpha1_beta1;
-                ta2 ^= e2_xpub2;
-                tb2 ^= prep2.q_pub;
-                v2 ^= alpha2_beta2;
+                let v_off = v_base + c * 6;
+                view_buf[v_off..v_off + 2].copy_from_slice(&ta.to_le_bytes());
+                view_buf[v_off + 2..v_off + 4].copy_from_slice(&tb.to_le_bytes());
+                view_buf[v_off + 4..v_off + 6].copy_from_slice(&tv.to_le_bytes());
             }
-
-            xor_ta1 ^= ta1;
-            xor_tb1 ^= tb1;
-            xor_v1 ^= v1;
-            xor_ta2 ^= ta2;
-            xor_tb2 ^= tb2;
-            xor_v2 ^= v2;
-
-            let v_off = j * 12;
-            view_buf[v_off..v_off + 2].copy_from_slice(&ta1.to_le_bytes());
-            view_buf[v_off + 2..v_off + 4].copy_from_slice(&tb1.to_le_bytes());
-            view_buf[v_off + 4..v_off + 6].copy_from_slice(&v1.to_le_bytes());
-            view_buf[v_off + 6..v_off + 8].copy_from_slice(&ta2.to_le_bytes());
-            view_buf[v_off + 8..v_off + 10].copy_from_slice(&tb2.to_le_bytes());
-            view_buf[v_off + 10..v_off + 12].copy_from_slice(&v2.to_le_bytes());
         }
 
-        let v_star = i_star * 12;
-        view_buf[v_star..v_star + 2].copy_from_slice(&xor_ta1.to_le_bytes());
-        view_buf[v_star + 2..v_star + 4].copy_from_slice(&xor_tb1.to_le_bytes());
-        view_buf[v_star + 4..v_star + 6].copy_from_slice(&xor_v1.to_le_bytes());
-        view_buf[v_star + 6..v_star + 8].copy_from_slice(&xor_ta2.to_le_bytes());
-        view_buf[v_star + 8..v_star + 10].copy_from_slice(&xor_tb2.to_le_bytes());
-        view_buf[v_star + 10..v_star + 12].copy_from_slice(&xor_v2.to_le_bytes());
+        let v_star = i_star * VIEW_ENTRY_BYTES;
+        for c in 0..ZKP_CHECKS {
+            let v_off = v_star + c * 6;
+            view_buf[v_off..v_off + 2].copy_from_slice(&xor_ta[c].to_le_bytes());
+            view_buf[v_off + 2..v_off + 4].copy_from_slice(&xor_tb[c].to_le_bytes());
+            view_buf[v_off + 4..v_off + 6].copy_from_slice(&xor_tv[c].to_le_bytes());
+        }
 
         let h_com_r = bastion_hash_512_chunks(
-            b"BASTION-MPC-RCOM-v2",
+            b"BASTION-MPC-RCOM-v4",
             &[&salt, &r_bytes, &com_buf, delta_w, dc_bytes],
         );
         h_coms.extend_from_slice(&h_com_r);
 
-        let vh = bastion_hash_512_chunks(b"BASTION-MPC-VIEW-v2", &[&salt, &r_bytes, &view_buf]);
+        let vh = bastion_hash_512_chunks(b"BASTION-MPC-VIEW-v4", &[&salt, &r_bytes, &view_buf]);
         view_hashes.extend_from_slice(&vh);
     }
 
-    let h1_check = bastion_hash_512_chunks(b"BASTION-MPC-CH1-v2", &[&pk_bytes, msg, &salt, &h_coms]);
+    let h1_check = bastion_hash_512_chunks(b"BASTION-MPC-CH1-v4", &[&pk_bytes, msg, &salt, &h_coms]);
     let h2_check = bastion_hash_512_chunks(
-        b"BASTION-MPC-CH2-v2",
-        &[&h1, &broadcast_flat, &view_hashes],
+        b"BASTION-MPC-CH2-v4",
+        &[&h1_check, &broadcast_flat, &view_hashes],
     );
+
     ct_eq(&h1, &h1_check) && ct_eq(&h2, &h2_check)
 }

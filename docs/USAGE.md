@@ -1,6 +1,20 @@
-# Usage Guide — CLI, Rust Library & C99 ABI
+# Usage Guide — Profiles, CLI, Rust Library & C99 ABI
 
-## 1. Command-Line Tool (`bastion`)
+## 1. Choosing a Compile-Time Profile (Zero-Lattice vs. Hybrid)
+
+`bastion-pq` separates its strictly lattice-free primitives from its unstructured Plain-LWE hybrid leg via a Cargo feature flag (`plain-lwe`, enabled by default):
+
+```bash
+cargo build --release -p bastion-pq --no-default-features
+cargo test -p bastion-pq --no-default-features --tests --lib
+```
+
+- **`--no-default-features` (`ZeroLattice` Profile):** **100% lattice-free**. Exposes `code_kem` (`BastionCode-512`), `slh_sig`, `zkp_sd_sig`, `hybrid_sig` (`BastionSig-512`), `aead`, `hash`, `kdf`, `ratchet`, `threshold`, `armor`, and `cert`. Neither `plain_lwe_kem` nor `hybrid_kem` is compiled.
+- **Default (`HybridDefenseInDepth` Profile):** Zero structured rings; adds unstructured `plain_lwe_kem` (`BastionPlainLWE-2048`) and dual-pillar `hybrid_kem` (`BastionKEM-512`).
+
+---
+
+## 2. Command-Line Tool (`bastion`)
 
 Build the release binary once:
 
@@ -24,7 +38,7 @@ cargo build --release --workspace
 ./target/release/bastion decrypt recipient.sec secret.tar.gz.bpq recovered.tar.gz
 ```
 
-### Built-In Diagnostics & Proofs
+### Built-In Diagnostics & Benchmarks
 
 ```bash
 ./target/release/bastion info
@@ -36,7 +50,7 @@ cargo build --release --workspace
 
 ---
 
-## 2. Runnable Rust Examples
+## 3. Runnable Rust Examples
 
 All 5 runnable examples live in [`crates/bastion-pq/examples/`](../crates/bastion-pq/examples/):
 
@@ -50,15 +64,15 @@ cargo run --release --example 05_ten_thousand_year_certificates
 
 | Example | Demonstrates |
 | :--- | :--- |
-| [`01_hybrid_kem_and_aead.rs`](../crates/bastion-pq/examples/01_hybrid_kem_and_aead.rs) | `BastionKEM-512` + 0%-lattice `BastionCode-512` + `BastionAEAD-512` |
-| [`02_compact_64byte_signatures.rs`](../crates/bastion-pq/examples/02_compact_64byte_signatures.rs) | 64-byte compact PK/SK, PEM armor, and lattice-free `BastionSig-512` |
+| [`01_hybrid_kem_and_aead.rs`](../crates/bastion-pq/examples/01_hybrid_kem_and_aead.rs) | `BastionKEM-512` (Hybrid) + 100%-lattice-free `BastionCode-512` + `BastionAEAD-512` |
+| [`02_compact_64byte_signatures.rs`](../crates/bastion-pq/examples/02_compact_64byte_signatures.rs) | 64-byte committed PK/SK, PEM armor, and 100%-lattice-free `BastionSig-512` v4 |
 | [`03_pq_ratchet_messaging.rs`](../crates/bastion-pq/examples/03_pq_ratchet_messaging.rs) | Forward-secret & post-compromise-secure PQ ratchet with replay rejection |
 | [`04_shamir_threshold_custody.rs`](../crates/bastion-pq/examples/04_shamir_threshold_custody.rs) | 3-of-5 information-theoretic Shamir splitting & quorum key recovery |
-| [`05_ten_thousand_year_certificates.rs`](../crates/bastion-pq/examples/05_ten_thousand_year_certificates.rs) | Issuing & verifying 10,000-year certificates valid through Year 12,026+ |
+| [`05_ten_thousand_year_certificates.rs`](../crates/bastion-pq/examples/05_ten_thousand_year_certificates.rs) | Issuing & verifying 64-bit-timestamp PQ certificates (Y2038/Y9999-safe encoding) |
 
 ---
 
-## 3. C99 / NIST / SUPERCOP ABI Usage
+## 4. C99 / NIST / SUPERCOP ABI Usage
 
 See [`examples/c99_quickstart.c`](../examples/c99_quickstart.c) and [`submissions/nist/include/api.h`](../submissions/nist/include/api.h):
 

@@ -41,25 +41,29 @@ fn hex_val(b: u8) -> Result<u8, String> {
 }
 
 fn print_info() {
-    println!("{} v{}", SUITE_NAME, SUITE_VERSION);
-    println!("10,000-Year Full-Stack Zero-Structured-Lattice Post-Quantum Suite");
+    println!("{} v{} (Experimental Research Prototype)", SUITE_NAME, SUITE_VERSION);
+    println!("Zero-Structured-Ring Post-Quantum Suite (ZeroLattice & HybridDefenseInDepth Profiles)");
     println!("Copyright (c) 2026 Carsen Klock (MIT License)");
-    println!("Target Security: 512-bit Classical / >=256-bit Quantum (Exceeds NIST Level 5)");
+    println!("Nominal Target: 512-bit Classical / >=256-bit Quantum (Conservative DOOM/BJMM/0.2075-beta Bounds Documented)");
     println!("Primitives:");
     println!("  Hash/KDF/MAC: BastionHash-512, BastionKDF-512 (HKDF + Memory-Hard PWKDF), BastionMac-512");
     println!(
-        "  KEM:          BastionKEM-512 (pk={} B, sk=64 B, ct={} B, ss=64 B)",
+        "  KEM (Hybrid): BastionKEM-512 [Code + Plain-LWE] (pk={} B, sk=64 B, ct={} B, wire={} B, ss=64 B)",
         hybrid_kem::HYBRID_KEM_PK_BYTES,
-        hybrid_kem::HYBRID_KEM_CT_BYTES
+        hybrid_kem::HYBRID_KEM_CT_BYTES,
+        hybrid_kem::HYBRID_KEM_PK_BYTES + hybrid_kem::HYBRID_KEM_CT_BYTES
     );
     println!(
-        "  KEM (0% LWE): BastionCode-512 (pk={} B, sk=64 B, ct={} B, ss=64 B)",
+        "  KEM (0% Lat): BastionCode-512 [100% Lattice-Free] (pk={} B, sk=64 B, ct={} B, wire={} B, ss=64 B)",
         code_kem::CODE_PK_BYTES,
-        code_kem::CODE_CT_BYTES
+        code_kem::CODE_CT_BYTES,
+        code_kem::CODE_PK_BYTES + code_kem::CODE_CT_BYTES
     );
     println!(
-        "  Sig (0% LWE): BastionSig-512 (compact pk=64 B, compact sk=64 B, sig={} B)",
-        hybrid_sig::HYBRID_SIG_BYTES
+        "  Sig (0% Lat): BastionSig-512 [100% Lattice-Free] (compact pk=64 B, full pk={} B, sk=64 B, sig={} B, wire={} B)",
+        hybrid_sig::HYBRID_SIG_PK_BYTES,
+        hybrid_sig::HYBRID_SIG_BYTES,
+        hybrid_sig::HYBRID_SIG_PK_BYTES + hybrid_sig::HYBRID_SIG_BYTES
     );
     println!(
         "  AEAD:         BastionAEAD-512 (key={} B, nonce={} B, tag={} B)",
@@ -67,7 +71,7 @@ fn print_info() {
         aead::AEAD_NONCE_BYTES,
         aead::AEAD_TAG_BYTES
     );
-    println!("  Full-Stack:   BastionRatchet-512, Shamir t-of-n Threshold Custody, PEM Armor, 10,000-Year Certs");
+    println!("  Full-Stack:   BastionRatchet-512, Shamir t-of-n Threshold Custody, PEM Armor, 64-Bit-Timestamp PQ Certs");
 }
 
 fn run_self_test() -> Result<(), String> {
@@ -93,7 +97,7 @@ fn run_self_test() -> Result<(), String> {
 
     let (s_pk, s_sk) = hybrid_sig::keygen_from_seed(drbg.next_64());
     let compact_pk = hybrid_sig::CompactSigPublicKey::from_full(&s_pk);
-    let msg = b"BastionPQ-512 v3 self-test message";
+    let msg = b"BastionPQ-512 v4 self-test message";
     let ctx = b"BASTION-SELFTEST";
     let sig_env = hybrid_sig::sign_compact_hedged(&s_sk, ctx, msg, &drbg.next_64());
     if !hybrid_sig::verify_compact(&compact_pk, ctx, msg, &sig_env) {
@@ -115,7 +119,7 @@ fn run_self_test() -> Result<(), String> {
         return Err("Ratchet roundtrip failed".to_string());
     }
 
-    println!("ALL BastionPQ-512 v3.0.0 SELF-TESTS PASSED");
+    println!("ALL BastionPQ-512 v4.0.0 SELF-TESTS PASSED");
     Ok(())
 }
 
@@ -172,8 +176,8 @@ fn run_e2e_demo() -> Result<(), String> {
         return Err("Epoch 1 decrypt mismatch".to_string());
     }
 
-    println!("BASTIONPQ-512 v3.0.0 FULL-STACK E2E PROOF PASSED in {:?}", t_start.elapsed());
-    println!("  10,000-Year Cert:    Verified valid through year 12,026 against 64-byte compact PK");
+    println!("BASTIONPQ-512 v4.0.0 FULL-STACK E2E PROOF PASSED in {:?}", t_start.elapsed());
+    println!("  64-Bit-Time Cert:    Verified valid through year 12,026 against 64-byte compact PK");
     println!(
         "  Ephemeral KEM:       PK={} B, CT={} B, Shared Secret=64 B (512 bits)",
         ephem_kem_pk_bytes.len(),
@@ -211,7 +215,7 @@ fn run_benchmark() {
     let t0 = Instant::now();
     let (slh_pk, slh_sk) = slh_sig::keygen_from_seed(drbg.next_64());
     let t_slh_kg = t0.elapsed();
-    let msg = b"BastionPQ-512 v3.0.0 benchmark payload";
+    let msg = b"BastionPQ-512 v4.0.0 benchmark payload";
     let t0 = Instant::now();
     let slh_s = slh_sig::sign_hedged(&slh_sk, msg, &drbg.next_64());
     let t_slh_sign = t0.elapsed();
@@ -250,21 +254,31 @@ fn run_benchmark() {
     let enc_mbs = 1.0 / t_aead_enc.as_secs_f64();
     let dec_mbs = 1.0 / t_aead_dec.as_secs_f64();
 
-    println!("BastionPQ-512 v3.0.0 Full-Stack Benchmark Results:");
+    println!("BastionPQ-512 v4.0.0 Full-Stack Benchmark Results:");
     println!(
-        "  BastionCode-512 (CT GF256): keygen={:?}, encaps={:?}, decaps={:?} (pk={} B, ct={} B)",
-        t_code_kg, t_code_enc, t_code_dec, code_kem::CODE_PK_BYTES, code_kem::CODE_CT_BYTES
+        "  BastionCode-512 (CT GF256): keygen={:?}, encaps={:?}, decaps={:?} (pk={} B, ct={} B, wire={} B)",
+        t_code_kg,
+        t_code_enc,
+        t_code_dec,
+        code_kem::CODE_PK_BYTES,
+        code_kem::CODE_CT_BYTES,
+        code_kem::CODE_PK_BYTES + code_kem::CODE_CT_BYTES
     );
     println!(
-        "  BastionPlainLWE-2048:       keygen={:?}, encaps={:?}, decaps={:?} (pk={} B, ct={} B)",
-        t_plwe_kg, t_plwe_enc, t_plwe_dec, plain_lwe_kem::PLWE_PK_BYTES, plain_lwe_kem::PLWE_CT_BYTES
+        "  BastionPlainLWE-2048:       keygen={:?}, encaps={:?}, decaps={:?} (pk={} B, ct={} B, wire={} B)",
+        t_plwe_kg,
+        t_plwe_enc,
+        t_plwe_dec,
+        plain_lwe_kem::PLWE_PK_BYTES,
+        plain_lwe_kem::PLWE_CT_BYTES,
+        plain_lwe_kem::PLWE_PK_BYTES + plain_lwe_kem::PLWE_CT_BYTES
     );
     println!(
-        "  BastionSLH-512 v2:          keygen={:?}, sign={:?}, verify={:?} (pk={} B, sig={} B)",
+        "  BastionSLH-512 v4 (WOTS64): keygen={:?}, sign={:?}, verify={:?} (pk={} B, sig={} B)",
         t_slh_kg, t_slh_sign, t_slh_ver, slh_sig::SLH_PK_BYTES, slh_s.len()
     );
     println!(
-        "  BastionZKP-SD-512 v3:       keygen={:?}, sign={:?}, verify={:?} (pk={} B, sig={} B)",
+        "  BastionZKP-SD-512 v4 (5xF8):keygen={:?}, sign={:?}, verify={:?} (pk={} B, sig={} B)",
         t_zkp_kg, t_zkp_sign, t_zkp_ver, zkp_sd_sig::ZKP_PK_BYTES, zkp_s.len()
     );
     println!(

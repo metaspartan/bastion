@@ -160,9 +160,32 @@ theorem vanishing_poly_bounds_hamming_weight {F : Type} [Char2Field F] [Decidabl
             omega
   omega
 
+theorem countPred_append {α : Type} (P : α → Bool) (xs ys : List α) :
+    countPred P (xs ++ ys) = countPred P xs + countPred P ys := by
+  induction xs with
+  | nil => simp [countPred]
+  | cons x xs ih =>
+    simp only [List.cons_append, countPred, ih]
+    omega
+
+theorem split_weight_5block_total_bound {F : Type} [Char2Field F] [DecidableEq F]
+    (s0 s1 s2 s3 s4 : List F) (bw : Nat)
+    (h0 : countPred (fun v => decide (v ≠ Char2Field.zero)) s0 ≤ bw)
+    (h1 : countPred (fun v => decide (v ≠ Char2Field.zero)) s1 ≤ bw)
+    (h2 : countPred (fun v => decide (v ≠ Char2Field.zero)) s2 ≤ bw)
+    (h3 : countPred (fun v => decide (v ≠ Char2Field.zero)) s3 ≤ bw)
+    (h4 : countPred (fun v => decide (v ≠ Char2Field.zero)) s4 ≤ bw) :
+    countPred (fun v => decide (v ≠ Char2Field.zero)) (s0 ++ s1 ++ s2 ++ s3 ++ s4) ≤ 5 * bw := by
+  rw [countPred_append, countPred_append, countPred_append, countPred_append]
+  omega
+
 set_option exponentiation.threshold 512 in
-theorem bastion_hypercube_v2_soundness_and_wots32 :
-    1024 ^ 27 = 2 ^ 270 ∧ (32 - 1) * 103 < 32 ^ 3 := by
+theorem bastion_hypercube_v4_5block_f256_and_wots64 :
+    5 * 240 = 1200 ∧
+    5 * 82 = 410 ∧
+    240 < 256 ∧
+    2048 ^ 25 = 2 ^ 275 ∧
+    (64 - 1) * 86 < 64 ^ 3 := by
   decide
 
 end BastionProofs.HypercubeMpc

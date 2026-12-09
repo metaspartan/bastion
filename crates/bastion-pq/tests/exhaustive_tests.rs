@@ -1,7 +1,9 @@
 use bastion_pq::{
-    aead, armor, blake3, cert, code_kem, ct, hash, hybrid_kem, hybrid_sig, kdf, keccak,
-    plain_lwe_kem, ratchet, rng, slh_sig, threshold, zkp_sd_sig,
+    aead, armor, blake3, cert, code_kem, ct, hash, hybrid_sig, kdf, keccak, ratchet, rng, slh_sig,
+    threshold, zkp_sd_sig,
 };
+#[cfg(feature = "plain-lwe")]
+use bastion_pq::{hybrid_kem, plain_lwe_kem};
 
 fn to_hex(bytes: &[u8]) -> String {
     const HEX: &[u8; 16] = b"0123456789abcdef";
@@ -137,6 +139,7 @@ fn test_code_kem_roundtrip_and_cca2_implicit_rejection() {
     }
 }
 
+#[cfg(feature = "plain-lwe")]
 #[test]
 fn test_plain_lwe_kem_roundtrip_and_cca2_implicit_rejection() {
     let mut drbg = rng::BastionDrbg::from_seed([0x34u8; 64]);
@@ -160,6 +163,7 @@ fn test_plain_lwe_kem_roundtrip_and_cca2_implicit_rejection() {
     assert_ne!(ss_enc, ss_bad_c);
 }
 
+#[cfg(feature = "plain-lwe")]
 #[test]
 fn test_hybrid_kem_combiner_full_flow_and_dual_tamper() {
     let mut drbg = rng::BastionDrbg::from_seed([0x56u8; 64]);
@@ -189,6 +193,7 @@ fn test_slh_512_sign_verify_and_forgery_rejection() {
     let msg = b"Pure dual-hash stateless signature beyond FIPS 205";
     let sig = slh_sig::sign_hedged(&sk, msg, &drbg.next_64());
     assert_eq!(sig.len(), slh_sig::SLH_SIG_BYTES);
+    assert_eq!(sig.len(), 112_448);
     assert!(slh_sig::verify(&pk, msg, &sig));
 
     assert!(!slh_sig::verify(&pk, b"altered message", &sig));
@@ -210,7 +215,7 @@ fn test_zkp_sd_512_sign_verify_and_forgery_rejection() {
     let msg = b"Hypercube polynomial-identity GGM-tree MPCitH GF(256) SD signature";
     let sig = zkp_sd_sig::sign_hedged(&sk, msg, &drbg.next_64());
     assert_eq!(sig.len(), zkp_sd_sig::ZKP_SIG_BYTES);
-    assert_eq!(sig.len(), 71_692);
+    assert_eq!(sig.len(), 56_392);
     assert!(zkp_sd_sig::verify(&pk, msg, &sig));
 
     assert!(!zkp_sd_sig::verify(&pk, b"altered message", &sig));
@@ -236,6 +241,7 @@ fn test_hybrid_sig_non_lattice_combiner_binding_and_stripping_resistance() {
     let msg = b"Critical centuries-long root certificate";
     let sig = hybrid_sig::sign_hedged(&sk, ctx, msg, &drbg.next_64());
     let sig_bytes = sig.to_bytes();
+    assert_eq!(sig_bytes.len(), 168_848);
     let sig2 = hybrid_sig::BastionSignature::from_bytes(&sig_bytes).unwrap();
 
     assert!(hybrid_sig::verify(&pk2, ctx, msg, &sig2));
@@ -281,13 +287,16 @@ fn test_aead_512_roundtrip_and_authentication() {
 #[test]
 fn test_compact_64byte_keys_and_committed_pk_verification() {
     let mut drbg = rng::BastionDrbg::from_seed([0xEFu8; 64]);
-    let kem_seed = drbg.next_64();
-    let compact_kem_sk = hybrid_kem::CompactKemSecretKey::from_bytes(&kem_seed).unwrap();
-    assert_eq!(compact_kem_sk.to_bytes().len(), 64);
-    let (kem_pk, kem_sk) = compact_kem_sk.expand();
-    let (ct, ss1) = hybrid_kem::encaps_from_seed(&kem_pk, drbg.next_64());
-    let ss2 = hybrid_kem::decaps(&kem_sk, &ct);
-    assert_eq!(ss1, ss2);
+    #[cfg(feature = "plain-lwe")]
+    {
+        let kem_seed = drbg.next_64();
+        let compact_kem_sk = hybrid_kem::CompactKemSecretKey::from_bytes(&kem_seed).unwrap();
+        assert_eq!(compact_kem_sk.to_bytes().len(), 64);
+        let (kem_pk, kem_sk) = compact_kem_sk.expand();
+        let (ct, ss1) = hybrid_kem::encaps_from_seed(&kem_pk, drbg.next_64());
+        let ss2 = hybrid_kem::decaps(&kem_sk, &ct);
+        assert_eq!(ss1, ss2);
+    }
 
     let sig_seed = drbg.next_64();
     let compact_sig_sk = hybrid_sig::CompactSigSecretKey::from_bytes(&sig_seed).unwrap();

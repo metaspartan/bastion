@@ -1,4 +1,6 @@
-use bastion_pq::{aead, code_kem, ct, hash, hybrid_kem, hybrid_sig, kdf, rng, threshold};
+use bastion_pq::{aead, code_kem, ct, hash, hybrid_sig, kdf, rng, threshold};
+#[cfg(feature = "plain-lwe")]
+use bastion_pq::hybrid_kem;
 use std::collections::HashSet;
 
 #[test]
@@ -26,6 +28,7 @@ fn adv_cca2_chosen_ciphertext_oracle_indistinguishability() {
     assert_eq!(seen.len(), 21);
 }
 
+#[cfg(feature = "plain-lwe")]
 #[test]
 fn adv_hybrid_kem_single_leg_compromise_and_cross_key_rejection() {
     let mut drbg = rng::BastionDrbg::from_seed([0xB2u8; 64]);

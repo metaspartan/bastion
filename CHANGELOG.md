@@ -1,5 +1,22 @@
 # Changelog
 
+## [4.0.0] - 2026-12-08
+
+### Cryptographic Advances & Scientific Hardening
+- **5-Block $\mathbb{F}_{2^8}$ Split-Weight Hypercube-MPCitH (`BastionZKP-SD-512` v4):**
+  - Partitioned $n = 1200$ into $B = 5$ blocks of length $b_n = 240 < 256$ (block weight $b_w = 82$, total weight $w = 410$) so all evaluation points and barycentric weights lie natively in $\mathbb{F}_{2^8}$, cutting witness polynomial coefficients from 2 bytes (`u16`) to 1 byte (`u8`).
+  - Reduced standalone ZKP signature size by **21.3%** vs v3 (`71,692 B -> 56,392 B`; **8.54× smaller than v1.0**), sped up ZKP keygen by **8.5×** (`22.09 ms -> 2.60 ms`), cached GGM trees across prover phases, and raised conservative regular-BJMM security to **527.3b classical / 263.7b quantum** with exact combined Schwartz-Zippel + MPC soundness **$2^{-273.26}$**.
+- **WOTS-64 Dual-Hash Hypertree (`BastionSLH-512` v4):**
+  - Upgraded from $w = 32$ ($\ell = 106$) to $w = 64$ ($\ell = 89$), cutting `BastionSLH-512` signature size by **13,056 bytes** (`125,504 B -> 112,448 B`) with identical 512b classical / 256b quantum hash security.
+  - Combined dual-pillar `BastionSig-512` v4 signature reduced to **`168,848 B`** (**4.12× smaller than v1.0**, -14.4% vs v3.1).
+- **Compile-Time Zero-Lattice Profile (`--no-default-features`):**
+  - Separated unstructured `BastionPlainLWE-2048` and `BastionKEM-512` behind Cargo feature `plain-lwe` (enabled by default). Building with `--no-default-features` compiles a strictly **100% lattice-free** binary (`ZeroLattice` profile).
+- **Conservative Cryptanalysis & Dual Reporting (`analysis/security_estimator.py`, `analysis/comparison_security_tests.py`):**
+  - Explicitly subtracted DOOM quasi-cyclic speedup ($-\frac{1}{2}\log_2 p$) and sub-linear BJMM margins on `BastionCode-512` (`505.8b` classical / `252.9b` quantum), regular combinatorial loss + BJMM on `BastionZKP-SD-512` (`527.3b` classical / `263.7b` quantum), and added the paranoid `0.2075·β` quantum-walk lower bound (`308.8b`) on `BastionPlainLWE-2048`.
+- **Lean 4 Proof Additions & Honest Scope Documentation (`proofs/`):**
+  - Added `split_weight_5block_total_bound`, `bastion_hypercube_v4_5block_f256_and_wots64`, `bastion_lattice_classification_accurate`, and `bastion_zkp_v4_soundness_and_wire_bounds` (8 modules, 20/20 jobs, 0 `sorry`).
+  - Removed hype/marketing language across all docs, added an explicit **Experimental Research Prototype** notice, reported **Total Wire Size (`PK + CT`, `PK + Sig`)** everywhere, clarified exact lattice vs. non-lattice classifications, and explicitly stated what Lean 4 proves vs. does not prove.
+
 ## [3.1.0] - 2026-12-08
 
 ### Added

@@ -12,8 +12,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - name: Run exhaustive and adversarial Rust cryptographic tests
-        run: cargo test --workspace --tests --bins --lib
+      - name: Run exhaustive and adversarial Rust cryptographic tests (Hybrid + ZeroLattice profiles)
+        run: |
+          cargo test --workspace --tests --bins --lib
+          cargo test -p bastion-pq --no-default-features --tests --lib
       - name: Build release CLI, C99 ABI library, and run examples
         run: |
           cargo build --release --workspace
@@ -48,7 +50,7 @@ jobs:
         run: python3 analysis/comparison_security_tests.py
       - name: Verify Known Answer Test determinism
         run: python3 analysis/verify_kats.py
-      - name: Run 6 empirical cryptanalytic and 10000-year survival simulations
+      - name: Run 6 empirical cryptanalytic and thermodynamic bound simulations
         run: python3 analysis/attack_simulations.py
 
   lean4-formal-proofs:

@@ -1,92 +1,93 @@
 {
-  "simulation_1_10000_year_quantum_survival": [
-    {
-      "horizon_years": 100,
-      "planetary_1e20W_margolus_levitin_log2_ops": 210.21,
-      "full_sun_dyson_landauer_log2_ops": 194.88,
-      "rsa1024_broken": true,
-      "nist_level5_grover_margin_bits": -82.21,
-      "bastion512_planetary_safety_margin_bits": 45.79,
-      "bastion512_solar_landauer_safety_margin_bits": 61.12,
-      "bastion512_survives": true
-    },
-    {
-      "horizon_years": 500,
-      "planetary_1e20W_margolus_levitin_log2_ops": 212.53,
-      "full_sun_dyson_landauer_log2_ops": 197.21,
-      "rsa1024_broken": true,
-      "nist_level5_grover_margin_bits": -84.53,
-      "bastion512_planetary_safety_margin_bits": 43.47,
-      "bastion512_solar_landauer_safety_margin_bits": 58.79,
-      "bastion512_survives": true
-    },
-    {
-      "horizon_years": 1000,
-      "planetary_1e20W_margolus_levitin_log2_ops": 213.53,
-      "full_sun_dyson_landauer_log2_ops": 198.21,
-      "rsa1024_broken": true,
-      "nist_level5_grover_margin_bits": -85.53,
-      "bastion512_planetary_safety_margin_bits": 42.47,
-      "bastion512_solar_landauer_safety_margin_bits": 57.79,
-      "bastion512_survives": true
-    },
-    {
-      "horizon_years": 5000,
-      "planetary_1e20W_margolus_levitin_log2_ops": 215.86,
-      "full_sun_dyson_landauer_log2_ops": 200.53,
-      "rsa1024_broken": true,
-      "nist_level5_grover_margin_bits": -87.86,
-      "bastion512_planetary_safety_margin_bits": 40.14,
-      "bastion512_solar_landauer_safety_margin_bits": 55.47,
-      "bastion512_survives": true
-    },
-    {
-      "horizon_years": 10000,
-      "planetary_1e20W_margolus_levitin_log2_ops": 216.86,
-      "full_sun_dyson_landauer_log2_ops": 201.53,
-      "rsa1024_broken": true,
-      "nist_level5_grover_margin_bits": -88.86,
-      "bastion512_planetary_safety_margin_bits": 39.14,
-      "bastion512_solar_landauer_safety_margin_bits": 54.47,
-      "bastion512_survives": true
-    }
-  ],
+  "suite_version": "4.0.0",
+  "simulation_1_thermodynamic_unstructured_bounds": {
+    "scope_note": "Informational physical upper bounds on unstructured black-box search only; structural cryptanalysis remains the primary real-world threat model.",
+    "milestones": [
+      {
+        "horizon_years": 100,
+        "margolus_levitin_1e20W_log2_ops": 210.21,
+        "landauer_383yW_cmb_log2_bit_erasures": 194.88,
+        "nist_level5_128b_margin_bits": -82.21,
+        "bastion512_256b_ml_margin_bits": 45.79,
+        "bastion512_256b_landauer_margin_bits": 61.12,
+        "exceeds_unstructured_physical_upper_bound": true
+      },
+      {
+        "horizon_years": 500,
+        "margolus_levitin_1e20W_log2_ops": 212.53,
+        "landauer_383yW_cmb_log2_bit_erasures": 197.21,
+        "nist_level5_128b_margin_bits": -84.53,
+        "bastion512_256b_ml_margin_bits": 43.47,
+        "bastion512_256b_landauer_margin_bits": 58.79,
+        "exceeds_unstructured_physical_upper_bound": true
+      },
+      {
+        "horizon_years": 1000,
+        "margolus_levitin_1e20W_log2_ops": 213.53,
+        "landauer_383yW_cmb_log2_bit_erasures": 198.21,
+        "nist_level5_128b_margin_bits": -85.53,
+        "bastion512_256b_ml_margin_bits": 42.47,
+        "bastion512_256b_landauer_margin_bits": 57.79,
+        "exceeds_unstructured_physical_upper_bound": true
+      },
+      {
+        "horizon_years": 5000,
+        "margolus_levitin_1e20W_log2_ops": 215.86,
+        "landauer_383yW_cmb_log2_bit_erasures": 200.53,
+        "nist_level5_128b_margin_bits": -87.86,
+        "bastion512_256b_ml_margin_bits": 40.14,
+        "bastion512_256b_landauer_margin_bits": 55.47,
+        "exceeds_unstructured_physical_upper_bound": true
+      },
+      {
+        "horizon_years": 10000,
+        "margolus_levitin_1e20W_log2_ops": 216.86,
+        "landauer_383yW_cmb_log2_bit_erasures": 201.53,
+        "nist_level5_128b_margin_bits": -88.86,
+        "bastion512_256b_ml_margin_bits": 39.14,
+        "bastion512_256b_landauer_margin_bits": 54.47,
+        "exceeds_unstructured_physical_upper_bound": true
+      }
+    ]
+  },
   "simulation_2_empirical_lll_lattice_scaling": {
     "toy_lll_benchmarks": [
       {
         "toy_dimension": 8,
         "lll_swaps": 72,
-        "elapsed_ms": 7.59,
+        "elapsed_ms": 7.23,
         "shortest_vector_norm": 29.14,
         "empirical_root_hermite_delta": 0.99
       },
       {
         "toy_dimension": 12,
         "lll_swaps": 213,
-        "elapsed_ms": 85.24,
+        "elapsed_ms": 75.67,
         "shortest_vector_norm": 32.56,
         "empirical_root_hermite_delta": 1.0026
       },
       {
         "toy_dimension": 16,
         "lll_swaps": 368,
-        "elapsed_ms": 276.32,
+        "elapsed_ms": 283.84,
         "shortest_vector_norm": 37.19,
         "empirical_root_hermite_delta": 1.0103
       },
       {
         "toy_dimension": 20,
         "lll_swaps": 637,
-        "elapsed_ms": 1040.96,
+        "elapsed_ms": 1077.64,
         "shortest_vector_norm": 42.94,
         "empirical_root_hermite_delta": 1.0155
       }
     ],
     "bastion_plain_lwe_dimension": 2048,
+    "is_unstructured_lattice_problem": true,
+    "uses_structured_ring": false,
     "required_bkz_blocksize_beta": 1488,
-    "extrapolated_classical_log2_ops": 434.5,
-    "extrapolated_quantum_log2_ops": 394.32,
-    "immune_to_structured_ring_attacks": true
+    "extrapolated_classical_0292_bits": 434.5,
+    "extrapolated_quantum_0265_bits": 394.32,
+    "paranoid_quantum_walk_02075_bits": 308.76
   },
   "simulation_3_empirical_prange_isd_scaling": {
     "empirical_prange_isd_validation": [
@@ -127,10 +128,13 @@
         "ratio_emp_to_theory": 1.32
       }
     ],
-    "bastion_code_512_classical_log2_iters": 526.51,
-    "bastion_code_512_quantum_log2_iters": 263.25,
-    "bastion_zkp_sd_512_classical_log2_iters": 543.08,
-    "bastion_zkp_sd_512_quantum_log2_iters": 271.54
+    "bastion_code_512_prange_classical_bits": 526.55,
+    "bastion_code_512_doom_adjusted_classical_bits": 517.82,
+    "bastion_code_512_conservative_doom_bjmm_classical_bits": 505.82,
+    "bastion_code_512_conservative_doom_bjmm_quantum_bits": 252.91,
+    "bastion_zkp_sd_512_v4_regular_peters_classical_bits": 555.07,
+    "bastion_zkp_sd_512_v4_conservative_regular_bjmm_classical_bits": 527.31,
+    "bastion_zkp_sd_512_v4_conservative_regular_bjmm_quantum_bits": 263.66
   },
   "simulation_4_empirical_zkp_cheating_prover": {
     "hypercube_mpcit_cheating_prover_simulations": [
@@ -170,9 +174,11 @@
         "theoretical_bound": 0.000488
       }
     ],
-    "full_bastion_zkp_parties": 2048,
-    "full_bastion_zkp_rounds": 25,
-    "proven_soundness_error_log2": -275.0
+    "full_bastion_zkp_v4_blocks": 5,
+    "full_bastion_zkp_v4_parties": 2048,
+    "full_bastion_zkp_v4_rounds": 25,
+    "tree_soundness_error_log2": -275.0,
+    "exact_combined_sz_mpc_soundness_log2": -273.26
   },
   "simulation_5_monte_carlo_dfr_stress_test": {
     "plain_lwe_2048_monte_carlo": {
