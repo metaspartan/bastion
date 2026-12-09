@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.1.0] - 2026-12-08
+
+### Added
+- **5 Runnable Rust Examples (`crates/bastion-pq/examples/`):** Hybrid KEM + AEAD (`01`), 64-byte compact PEM signatures (`02`), forward-secret PQ ratchet (`03`), 3-of-5 Shamir threshold custody (`04`), and 10,000-year certificates (`05`), plus C99 quickstart (`examples/c99_quickstart.c`).
+- **Adversarial Cryptographic Test Suite (`crates/bastion-pq/tests/adversarial_tests.rs`):** 6 dedicated attack-class tests covering CCA2 oracle indistinguishability, single-leg hybrid compromise, cross-key signature splicing/mix-and-match attacks, cross-domain confusion, statistical Shamir zero-leakage, PWKDF avalanche, and CT `GF(2^8)` field laws (25 total Rust tests).
+- **Comparative Threat Survival Audit (`analysis/comparison_security_tests.py` → `analysis/threat_survival_matrix.json`):** Automated 12-algorithm × 6-threat survival verifier.
+- **Organized Documentation (`docs/`):** Split detailed tables, benchmarks, formal proof index, and usage guides into `docs/USAGE.md`, `docs/COMPARISON.md`, `docs/BENCHMARKS.md`, and `docs/FORMAL_PROOFS.md`, streamlining `README.md` into a crisp overview.
+
 ## [3.0.0] - 2026-12-08
 
 ### Added — Full-Stack 10,000-Year Cryptography Replacement

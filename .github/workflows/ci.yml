@@ -12,14 +12,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - name: Run exhaustive Rust cryptographic test suite
+      - name: Run exhaustive and adversarial Rust cryptographic tests
         run: cargo test --workspace --tests --bins --lib
-      - name: Build release CLI and C99 ABI library
+      - name: Build release CLI, C99 ABI library, and run examples
         run: |
           cargo build --release --workspace
           ./target/release/bastion self-test
           ./target/release/bastion e2e-demo
-      - name: Compile and execute C99 NIST KAT generators and e2e protocol proof
+          cargo run --release --example 01_hybrid_kem_and_aead
+          cargo run --release --example 02_compact_64byte_signatures
+          cargo run --release --example 03_pq_ratchet_messaging
+          cargo run --release --example 04_shamir_threshold_custody
+          cargo run --release --example 05_ten_thousand_year_certificates
+      - name: Compile and execute C99 NIST KATs, quickstart, and e2e proof
         run: |
           gcc -O3 submissions/nist/kat/PQCgenKAT_kem.c target/release/libbastion_capi.so -Wl,-rpath,'$ORIGIN/target/release' -o PQCgenKAT_kem
           ./PQCgenKAT_kem
@@ -27,6 +32,8 @@ jobs:
           ./PQCgenKAT_sign
           gcc -O3 submissions/nist/e2e_protocol_verify.c target/release/libbastion_capi.so -Wl,-rpath,'$ORIGIN/target/release' -o e2e_protocol_verify
           ./e2e_protocol_verify
+          gcc -O3 examples/c99_quickstart.c target/release/libbastion_capi.so -Wl,-rpath,'$ORIGIN/target/release' -o c99_quickstart
+          ./c99_quickstart
 
   cryptanalysis-verifier:
     runs-on: ubuntu-latest
@@ -37,6 +44,8 @@ jobs:
           python-version: '3.11'
       - name: Verify mathematical security bounds and DFRs
         run: python3 analysis/security_estimator.py
+      - name: Verify 6-scenario comparative threat survival matrix
+        run: python3 analysis/comparison_security_tests.py
       - name: Verify Known Answer Test determinism
         run: python3 analysis/verify_kats.py
       - name: Run 6 empirical cryptanalytic and 10000-year survival simulations
@@ -50,7 +59,7 @@ jobs:
         run: |
           curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh -s -- -y --default-toolchain none
           echo "$HOME/.elan/bin" >> $GITHUB_PATH
-      - name: Build and verify all Lean 4 proofs
+      - name: Build and verify all 8 Lean 4 proof modules
         working-directory: proofs
         run: lake build
       - name: Assert zero sorry and zero custom axioms
