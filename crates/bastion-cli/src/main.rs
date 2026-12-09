@@ -535,6 +535,42 @@ fn emit_lean_check_json() {
     let wots_digits = slh_sig::base_w128_digits(&wots_msg);
     let wots_sum = slh_sig::wots_c_digit_sum(&wots_digits);
 
+    let sh_shares = [
+        threshold::KeyShare { index: 1, threshold: 3, data: [0xC4u8; 64] },
+        threshold::KeyShare { index: 3, threshold: 3, data: [0x3Au8; 64] },
+        threshold::KeyShare { index: 5, threshold: 3, data: [0x91u8; 64] },
+    ];
+    let sh_rec = threshold::combine_secret_64(&sh_shares).unwrap();
+    let shamir_zero = sh_rec[0];
+
+    let mut k1 = b264;
+    let mut k2 = c264;
+    for i in 0..zkp_sd_sig::F264_BYTES {
+        k1[i] ^= ct::gf256_mul_ct(a264[i], 0x00);
+        k2[i] ^= ct::gf256_mul_ct(a264[i], 0x57);
+    }
+    let da = zkp_sd_sig::f264_mul(&a264, &a264);
+    let mut q_star = b264;
+    for i in 0..zkp_sd_sig::F264_BYTES {
+        q_star[i] ^= da[i];
+    }
+    let m1m2 = zkp_sd_sig::f264_mul(&b264, &c264);
+    let mut a0 = b264;
+    let mut a1 = a264;
+    for i in 0..zkp_sd_sig::F264_BYTES {
+        a0[i] ^= m1m2[i];
+        a1[i] ^= ct::gf256_mul_ct(b264[i], 0x57) ^ ct::gf256_mul_ct(c264[i], 0x00);
+    }
+    let k1k2 = zkp_sd_sig::f264_mul(&k1, &k2);
+    let mut lhs = q_star;
+    let da1 = zkp_sd_sig::f264_mul(&a264, &a1);
+    let mut rhs = a0;
+    for i in 0..zkp_sd_sig::F264_BYTES {
+        lhs[i] ^= k1k2[i];
+        rhs[i] ^= da1[i];
+    }
+    let qs_valid = ct::ct_eq(&lhs, &rhs);
+
     println!("{{");
     println!("  \"suite_version\": \"{}\",", SUITE_VERSION);
     println!("  \"gf256_muls\": \"{}\",", to_hex(&gf256_muls));
@@ -548,7 +584,9 @@ fn emit_lean_check_json() {
         unpacked14[4], unpacked14[5], unpacked14[6], unpacked14[7]
     );
     println!("  \"wots_c_sum\": {},", wots_sum);
-    println!("  \"wots_first4\": [{}, {}, {}, {}]", wots_digits[0], wots_digits[1], wots_digits[2], wots_digits[3]);
+    println!("  \"wots_first4\": [{}, {}, {}, {}],", wots_digits[0], wots_digits[1], wots_digits[2], wots_digits[3]);
+    println!("  \"shamir_3of5_lagrange_zero\": {},", shamir_zero);
+    println!("  \"quicksilver_f264_identity_holds\": {}", qs_valid);
     println!("}}");
 }
 

@@ -38,8 +38,13 @@ def main : IO Unit := do
   let wotsDigits := baseW128DigitsSpec wotsMsg
   let wotsSum := wotsCSumSpec wotsDigits
 
+  let shamirXs : Array UInt8 := #[1, 3, 5]
+  let shamirYs : Array UInt8 := #[0xC4, 0x3A, 0x91]
+  let shamirZero := shamirLagrangeAtZero shamirXs shamirYs
+  let qsValid := quicksilverCheckSpec a264 b264 c264 a264 b264 0x00 0x57
+
   IO.println "{"
-  IO.println "  \"suite_version\": \"6.0.0\","
+  IO.println "  \"suite_version\": \"6.1.0\","
   IO.println s!"  \"gf256_muls\": \"{bytesToHex gf256Muls}\","
   IO.println s!"  \"gf256_invs\": \"{bytesToHex gf256Invs}\","
   IO.println s!"  \"f264_mul\": \"{bytesToHex c264}\","
@@ -47,5 +52,7 @@ def main : IO Unit := do
   IO.println s!"  \"pack14_hex\": \"{bytesToHex packed14}\","
   IO.println s!"  \"unpack14_u16\": [{unpacked14.getD 0 0}, {unpacked14.getD 1 0}, {unpacked14.getD 2 0}, {unpacked14.getD 3 0}, {unpacked14.getD 4 0}, {unpacked14.getD 5 0}, {unpacked14.getD 6 0}, {unpacked14.getD 7 0}],"
   IO.println s!"  \"wots_c_sum\": {wotsSum},"
-  IO.println s!"  \"wots_first4\": [{wotsDigits.getD 0 0}, {wotsDigits.getD 1 0}, {wotsDigits.getD 2 0}, {wotsDigits.getD 3 0}]"
+  IO.println s!"  \"wots_first4\": [{wotsDigits.getD 0 0}, {wotsDigits.getD 1 0}, {wotsDigits.getD 2 0}, {wotsDigits.getD 3 0}],"
+  IO.println s!"  \"shamir_3of5_lagrange_zero\": {shamirZero.toNat},"
+  IO.println s!"  \"quicksilver_f264_identity_holds\": {qsValid}"
   IO.println "}"

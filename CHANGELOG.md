@@ -1,5 +1,15 @@
 # Changelog
 
+## [6.1.0] - 2026-12-09
+
+### arXiv / IACR ePrint Paper, Deep Self-Attack Cryptanalysis, Public Challenge Ladder, Exhaustive Fuzzing, & GitHub CI
+- **Publication-Ready LaTeX Preprint (`paper/bastionpq512.tex`, `paper/references.bib`, `paper/README.md`):** Complete arXiv `cs.CR` / IACR ePrint manuscript with exact security theorems, Albrecht lattice tables, XL/MinRank algebraic analysis, QROM Fiat-Shamir bounds, `dudect` results, and an explicit mathematical discussion of the zero-structured-ring wire-size Pareto frontier.
+- **Deep Self-Attack Cryptanalytic Scrutiny Suite (`analysis/cryptanalysis_scrutiny.py`):** Evaluates algebraic XL/Gröbner (`D_reg = 232`, `1,671b` Wiedemann / `2,331b` Strassen) and bilinear MinRank (`698b`) on 5-block $\mathbb{F}_{2^8}$ SD; calibrated Albrecht Primal uSVP (`274.3b`), Dachman-Soled CRYPTO 2020 tight $\sqrt{4/3}$ (`266.6b`), Primal BDD (`274.3b`), Dual (`272.9b`), Hybrid Dual-MITM (`273.1b`), Arora-Ge, and BKW on `BastionPlainLWE-1920`; and DOOM+BJMM / DOOM+Both-May (`257.7b` Q) + GJS reaction attacks on `BastionCode-512`.
+- **7-Level Verifiable Public Cryptanalytic Challenge Ladder (`challenges/CHALLENGES.md`, `challenges/challenges.json`):** Publishes deterministic 32-bit through 529-bit SD and LWE challenge instances with SHA3-512 solution commitments for independent cryptanalysts and automated solvers.
+- **Exhaustive Property-Based Fuzz Suite (`crates/bastion-pq/tests/property_fuzz_tests.rs`):** Adds 8 exhaustive/property tests covering all 65,536 $\mathbb{F}_{2^8}$ pairs, 500 $\mathbb{F}_{2^{264}}$ / 200 $\mathbb{F}_{2^{520}}$ ring-axiom triples, all 16,384 14-bit pack/unpack values, 15 AEAD boundary lengths, Keccak/BLAKE3 chunk boundaries, 6 Shamir $(t,n)$ geometries, 1,000 WOTS+C digests, and 30-trial live `BastionPlainLWE-1920` DFR stress testing (bringing Rust test counts to **41 Hybrid / 35 ZeroLattice**).
+- **Expanded Lean 4 <-> Rust Differential Cross-Verification (`ExecutableSpec.lean`, `BastionLeanVerify.lean`, `bastion lean-check`):** Added concrete Shamir 3-of-5 Lagrange interpolation and the full QuickSilver $\mathbb{F}_{2^{264}}$ verification identity to live bit-for-bit Lean 4 vs. compiled Rust cross-checking.
+- **Automated GitHub Actions CI (`.github/workflows/ci.yml`):** Runs both Rust profiles, C99 ABI binaries, KATs, `dudect` timing audit, Python cryptanalysis suite, Lean 4 `lake build` (zero `sorry`/`axiom`), and Lean 4 <-> Rust differential cross-check on every push and pull request.
+
 ## [6.0.0] - 2026-12-09
 
 ### Standalone 257.5-Bit QROM VOLEitH, WOTS+C/FORS+C, 9× Faster Plain-LWE-1920, Lean 4 ↔ Rust Cross-Verification, & `dudect` Timing Audit

@@ -1,0 +1,206 @@
+#[cfg(feature = "plain-lwe")]
+use bastion_pq::plain_lwe_kem;
+use bastion_pq::{aead, blake3, ct, hash, keccak, rng, slh_sig, threshold, zkp_sd_sig};
+
+#[test]
+fn prop_gf256_exhaustive_65536_pairs_commutativity_and_identities() {
+    for a in 0u16..256 {
+        let au = a as u8;
+        assert_eq!(ct::gf256_mul_ct(au, 0), 0);
+        assert_eq!(ct::gf256_mul_ct(0, au), 0);
+        assert_eq!(ct::gf256_mul_ct(au, 1), au);
+        assert_eq!(ct::gf256_mul_ct(1, au), au);
+        if au != 0 {
+            let inv = ct::gf256_inv_ct(au);
+            assert_eq!(ct::gf256_mul_ct(au, inv), 1);
+            assert_eq!(ct::gf256_mul_ct(inv, au), 1);
+        } else {
+            assert_eq!(ct::gf256_inv_ct(0), 0);
+        }
+        for b in 0u16..256 {
+            let bu = b as u8;
+            assert_eq!(ct::gf256_mul_ct(au, bu), ct::gf256_mul_ct(bu, au));
+        }
+    }
+}
+
+#[test]
+fn prop_f264_and_f520_ring_axioms_500_random_triples() {
+    let mut drbg = rng::BastionDrbg::from_seed([0x1Au8; 64]);
+    let mut one264 = [0u8; zkp_sd_sig::F264_BYTES];
+    one264[0] = 1;
+    let zero264 = [0u8; zkp_sd_sig::F264_BYTES];
+
+    let mut one520 = [0u8; zkp_sd_sig::F520_BYTES];
+    one520[0] = 1;
+    let zero520 = [0u8; zkp_sd_sig::F520_BYTES];
+
+    for _ in 0..500 {
+        let mut a = [0u8; zkp_sd_sig::F264_BYTES];
+        let mut b = [0u8; zkp_sd_sig::F264_BYTES];
+        let mut c = [0u8; zkp_sd_sig::F264_BYTES];
+        drbg.fill_bytes(&mut a);
+        drbg.fill_bytes(&mut b);
+        drbg.fill_bytes(&mut c);
+
+        assert_eq!(zkp_sd_sig::f264_mul(&a, &zero264), zero264);
+        assert_eq!(zkp_sd_sig::f264_mul(&a, &one264), a);
+        assert_eq!(zkp_sd_sig::f264_mul(&a, &b), zkp_sd_sig::f264_mul(&b, &a));
+        assert_eq!(
+            zkp_sd_sig::f264_mul(&zkp_sd_sig::f264_mul(&a, &b), &c),
+            zkp_sd_sig::f264_mul(&a, &zkp_sd_sig::f264_mul(&b, &c))
+        );
+        let mut b_xor_c = [0u8; zkp_sd_sig::F264_BYTES];
+        for i in 0..zkp_sd_sig::F264_BYTES {
+            b_xor_c[i] = b[i] ^ c[i];
+        }
+        let ab = zkp_sd_sig::f264_mul(&a, &b);
+        let ac = zkp_sd_sig::f264_mul(&a, &c);
+        let mut ab_xor_ac = [0u8; zkp_sd_sig::F264_BYTES];
+        for i in 0..zkp_sd_sig::F264_BYTES {
+            ab_xor_ac[i] = ab[i] ^ ac[i];
+        }
+        assert_eq!(zkp_sd_sig::f264_mul(&a, &b_xor_c), ab_xor_ac);
+    }
+
+    for _ in 0..200 {
+        let mut a = [0u8; zkp_sd_sig::F520_BYTES];
+        let mut b = [0u8; zkp_sd_sig::F520_BYTES];
+        let mut c = [0u8; zkp_sd_sig::F520_BYTES];
+        drbg.fill_bytes(&mut a);
+        drbg.fill_bytes(&mut b);
+        drbg.fill_bytes(&mut c);
+
+        assert_eq!(zkp_sd_sig::f520_mul(&a, &zero520), zero520);
+        assert_eq!(zkp_sd_sig::f520_mul(&a, &one520), a);
+        assert_eq!(zkp_sd_sig::f520_mul(&a, &b), zkp_sd_sig::f520_mul(&b, &a));
+        assert_eq!(
+            zkp_sd_sig::f520_mul(&zkp_sd_sig::f520_mul(&a, &b), &c),
+            zkp_sd_sig::f520_mul(&a, &zkp_sd_sig::f520_mul(&b, &c))
+        );
+    }
+}
+
+#[cfg(feature = "plain-lwe")]
+#[test]
+fn prop_plain_lwe_14bit_pack_unpack_exhaustive_all_16384_values() {
+    let mut vals = Vec::with_capacity(16384);
+    for q14 in 0u16..16384 {
+        let shifted = q14 << 2;
+        assert_eq!(plain_lwe_kem::round_14bit(shifted), shifted);
+        vals.push(shifted);
+    }
+    let packed = plain_lwe_kem::pack_14bit(&vals);
+    assert_eq!(packed.len(), (16384 * 14) / 8);
+    let unpacked = plain_lwe_kem::unpack_14bit(&packed);
+    assert_eq!(unpacked, vals);
+}
+
+#[test]
+fn prop_aead_512_boundary_lengths_and_every_bit_tamper() {
+    let mut drbg = rng::BastionDrbg::from_seed([0x2Bu8; 64]);
+    let key = drbg.next_64();
+    let lengths = [0usize, 1, 15, 16, 31, 32, 63, 64, 65, 127, 128, 1023, 1024, 1025, 4096];
+    for &len in &lengths {
+        let mut nonce = [0u8; 32];
+        drbg.fill_bytes(&mut nonce);
+        let mut pt = vec![0u8; len];
+        drbg.fill_bytes(&mut pt);
+        let aad = format!("aad-len-{}", len);
+        let ct_out = aead::encrypt(&key, &nonce, aad.as_bytes(), &pt);
+        assert_eq!(ct_out.len(), len + aead::AEAD_TAG_BYTES);
+        let dec = aead::decrypt(&key, &nonce, aad.as_bytes(), &ct_out).unwrap();
+        assert_eq!(dec, pt);
+
+        let mut bad_nonce = nonce;
+        bad_nonce[len % 32] ^= 0x01;
+        assert!(aead::decrypt(&key, &bad_nonce, aad.as_bytes(), &ct_out).is_err());
+
+        let mut bad_tag = ct_out.clone();
+        let last = bad_tag.len() - 1;
+        bad_tag[last] ^= 0x80;
+        assert!(aead::decrypt(&key, &nonce, aad.as_bytes(), &bad_tag).is_err());
+
+        if len > 0 {
+            let mut bad_ct = ct_out.clone();
+            bad_ct[len / 2] ^= 0x01;
+            assert!(aead::decrypt(&key, &nonce, aad.as_bytes(), &bad_ct).is_err());
+        }
+    }
+}
+
+#[test]
+fn prop_hash_sha3_blake3_chunk_boundaries_0_to_2200() {
+    let lengths = [
+        0usize, 1, 63, 64, 65, 71, 72, 73, 135, 136, 137, 1023, 1024, 1025, 2047, 2048, 2049, 2200,
+    ];
+    let mut seen = std::collections::HashSet::new();
+    for &len in &lengths {
+        let buf: Vec<u8> = (0..len).map(|i| ((i * 17 + 3) & 0xFF) as u8).collect();
+        let h_sha = keccak::sha3_512(&buf);
+        let h_b3 = blake3::blake3_512_chunks(&[&buf]);
+        let h_dual = hash::bastion_hash_512(b"BOUNDARY-TEST", &buf);
+        assert!(seen.insert(h_dual));
+        assert_ne!(h_sha, h_b3);
+
+        let split = len / 2;
+        let h_chunked = hash::bastion_hash_512_chunks(b"BOUNDARY-TEST", &[&buf[..split], &buf[split..]]);
+        assert_eq!(h_dual, h_chunked);
+
+        let mut xof_a = vec![0u8; 257];
+        let mut xof_b = vec![0u8; 257];
+        hash::bastion_xof_chunks(b"XOF-BOUNDARY", &[&buf], &mut xof_a);
+        hash::bastion_xof_chunks(b"XOF-BOUNDARY", &[&buf[..split], &buf[split..]], &mut xof_b);
+        assert_eq!(xof_a, xof_b);
+    }
+}
+
+#[test]
+fn prop_shamir_all_threshold_geometries_and_share_tamper() {
+    let mut drbg = rng::BastionDrbg::from_seed([0x3Cu8; 64]);
+    let geometries = [(2u8, 2u8), (2, 3), (2, 5), (3, 5), (4, 7), (5, 8)];
+    for &(t, n) in &geometries {
+        let secret = drbg.next_64();
+        let shares = threshold::split_secret_64_with_seed(&secret, t, n, drbg.next_64()).unwrap();
+        assert_eq!(shares.len(), n as usize);
+
+        let first_t = threshold::combine_secret_64(&shares[..(t as usize)]).unwrap();
+        assert_eq!(first_t, secret);
+
+        let last_t = threshold::combine_secret_64(&shares[(n - t) as usize..]).unwrap();
+        assert_eq!(last_t, secret);
+
+        let mut tampered = shares[..(t as usize)].to_vec();
+        tampered[0].data[0] ^= 0x01;
+        let wrong = threshold::combine_secret_64(&tampered).unwrap();
+        assert_ne!(wrong, secret);
+    }
+}
+
+#[test]
+fn prop_wots_c_digit_range_and_sum_invariant_1000_digests() {
+    let mut drbg = rng::BastionDrbg::from_seed([0x4Du8; 64]);
+    for _ in 0..1000 {
+        let digest = drbg.next_64();
+        let digits = slh_sig::base_w128_digits(&digest);
+        let mut manual_sum = 0usize;
+        for &d in &digits {
+            assert!(d < slh_sig::SLH_W);
+            manual_sum += d;
+        }
+        assert_eq!(slh_sig::wots_c_digit_sum(&digits), manual_sum);
+        assert!(manual_sum <= slh_sig::SLH_LEN * (slh_sig::SLH_W - 1));
+    }
+}
+
+#[cfg(feature = "plain-lwe")]
+#[test]
+fn prop_plain_lwe_1920_30_trial_empirical_dfr_stress() {
+    let mut drbg = rng::BastionDrbg::from_seed([0x5Eu8; 64]);
+    for _ in 0..30 {
+        let (pk, sk) = plain_lwe_kem::keygen_from_seed(drbg.next_64());
+        let (ct, ss1) = plain_lwe_kem::encaps_from_seed(&pk, drbg.next_64());
+        let ss2 = plain_lwe_kem::decaps(&sk, &ct);
+        assert_eq!(ss1, ss2);
+    }
+}

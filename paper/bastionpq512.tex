@@ -1,0 +1,142 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{hyperref}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}{Proposition}
+\newtheorem{remark}{Remark}
+
+\title{\textbf{BastionPQ-512: A Zero-Structured-Ring Post-Quantum Cryptographic Suite with Grinded VOLE-in-the-Head Signatures, Checksum-Free Dual-Hash Hypertrees, and Executable Lean 4 Verification}}
+\author{Carsen Klock\\
+\texttt{https://github.com/metaspartan/bastion}\\
+MIT License (Experimental Research Preprint, v6.1.0)}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Standardized NIST post-quantum primitives (FIPS 203 \texttt{ML-KEM}, FIPS 204 \texttt{ML-DSA}, and FIPS 205 \texttt{SLH-DSA}) target up to NIST Category 5, yielding roughly $128$ bits of generic quantum security for hash- and code-based schemes and $179$--$182$ bits under paranoid quantum-walk BKZ constants ($0.2075\beta$) for structured-ring lattices. We present \textbf{BastionPQ-512}, an open-source, zero-dependency Rust and C99 experimental research suite engineered to eliminate structured cyclotomic rings while targeting a conservative $\ge 256$-bit quantum security floor across every primary primitive.
+
+Our construction combines four main ingredients: (i) \texttt{BastionZKP-SD-512}, a 100\% lattice-free VOLE-in-the-Head + QuickSilver signature over 5-block regular $\mathbb{F}_{2^8}$ Syndrome Decoding with deterministic Fiat-Shamir grinding, supporting two proof modes on the same 637-byte public key: a compact $35{,}369$-byte NIST Cat-5+ QROM signature ($131.5$-bit QROM Fiat-Shamir, 29.1\% smaller than FIPS 205 \texttt{SLH-DSA-256f}) and \texttt{BastionZKP-SD-512-Q256} over $\mathbb{F}_{2^{520}} = \mathbb{F}_{2^8}[Y]/(Y^{65}+Y^3+\mathrm{0x4B})$ ($76{,}598$ bytes, $364\text{ ms}$ signing, $257.5$-bit QROM Fiat-Shamir); (ii) \texttt{BastionSLH-512}, a dual-hash (SHA3-512 + BLAKE3-512) stateless hypertree using checksum-free WOTS-128+C target-sum grinding and FORS+C ($89{,}840$ bytes, $516$-bit classical / $258$-bit quantum FORS at $2^{64}$ signatures), paired with \texttt{BastionZKP-SD-512} under a 64-byte committed public key in \texttt{BastionSig-512} ($125{,}217$ bytes); (iii) a compile-time separated KEM architecture offering strictly lattice-free \texttt{BastionCode-512} ($22{,}597$-byte PK, $45{,}130$-byte CT, $517.9$-bit classical / $258.9$-bit quantum conservative DOOM+BJMM) and hybrid \texttt{BastionKEM-512} hedged with unstructured 14-bit/14-bit \texttt{BastionPlainLWE-1920} ($76{,}421$-byte PK, $72{,}138$-byte CT, $\ge 266.6$-bit paranoid $0.2075\beta$ across primal uSVP, DS20, BDD, dual, and hybrid-MITM); and (iv) nine Lean 4.36.0 proof modules (zero \texttt{sorry}, zero custom axioms) plus an executable Lean 4 specification cross-verified bit-for-bit against the compiled Rust binary, alongside a live \texttt{dudect} Welch's $t$-test timing harness ($\max |t| = 1.825 < 4.5$) and a 7-level public cryptanalytic challenge ladder. We explicitly document the information-theoretic wire-size trade-off versus structured-ring lattices and emphasize that BastionPQ-512 is an experimental research prototype requiring independent public cryptanalysis.
+\end{abstract}
+
+\section{Introduction and Threat Model}
+
+Long-horizon archival security (multi-century public key infrastructures, sovereign keys, and cold-storage signatures) faces two distinct long-term risks: (1) scalable fault-tolerant quantum computation combined with extreme future compute budgets, and (2) structural algebraic breaks against structured polynomial rings (Ring-LWE, Module-LWE, and NTRU) or a single hash family. NIST's standardized suite \cite{nist2024fips203,nist2024fips204,nist2024fips205} achieves practical wire sizes ($3.1$--$7.2\text{ KB}$ for structured lattices; $21.7$--$49.9\text{ KB}$ for HQC-256 and SLH-DSA-256f) at Category 5, where Grover search over 256-bit hashes or code syndromes requires $\approx 2^{128}$ quantum operations and paranoid quantum lattice sieving ($0.2075\beta$) sits near $179$--$182$ bits.
+
+\paragraph{Thermodynamic and Quantum Generic-Search Context.}
+To anchor an unambiguous generic-search margin, consider an idealized Kardashev Type II energy budget capturing the full solar luminosity $L_\odot = 3.828 \times 10^{26}\text{ W}$ continuously for $T = 10{,}000\text{ years}$ ($3.15576 \times 10^{11}\text{ s}$), yielding $E = L_\odot T \approx 1.208 \times 10^{38}\text{ J}$. By the Margolus-Levitin quantum speed limit \cite{margolus1998maximum}, the maximum number of orthogonal state transitions is bounded by
+\begin{equation}
+N_{\mathrm{ML}} = \frac{2 E}{\pi \hbar} \approx 7.29 \times 10^{71} \approx 2^{238.72},
+\end{equation}
+and by Landauer's principle \cite{landauer1961irreversibility} at the cosmic microwave background temperature $T_{\mathrm{CMB}} = 2.725\text{ K}$, irreversible bit erasures are bounded by $E / (k_B T_{\mathrm{CMB}} \ln 2) \approx 2^{201.53}$. A conservative $\ge 256$-bit quantum security floor exceeds $N_{\mathrm{ML}}$ by at least $17.28$ bits ($>160{,}000\times$).
+
+\begin{remark}[Scope of Physical Bounds and Prototype Status]
+Physical energy limits strictly bound \emph{unstructured generic search}. They provide zero protection against structural algebraic cryptanalysis, parameter weaknesses, or implementation side channels. BastionPQ-512 is a single-author experimental research prototype that has not undergone independent third-party cryptanalysis and must not be deployed in production without extensive public review.
+\end{remark}
+
+\paragraph{Why Zero-Structured-Ring $\ge 256$-Bit Quantum Schemes Cannot Beat \texttt{ML-DSA-87} Wire Sizes.}
+A central design tension in post-quantum cryptography is the Pareto frontier between structured-ring compactness and assumption conservatism. Structured Module-LWE/SIS schemes (\texttt{ML-KEM-1024}, \texttt{ML-DSA-87}) achieve $3.1$--$7.2\text{ KB}$ total wire sizes specifically by exploiting cyclotomic ring structure at $\sim 180$-bit paranoid quantum security. In contrast, hash-based and VOLE-in-the-Head code-based signatures require $64$-byte ($512$-bit) seeds and authentication nodes to resist $2^{256}$ Grover search, imposing an inherent wire floor of $\sim 35$--$125\text{ KB}$. BastionPQ-512 consciously accepts larger signatures and ciphertexts in exchange for 64-byte secret/committed public keys, zero structured rings, and a $\ge 256$-bit conservative quantum floor.
+
+\section{Suite Architecture and Compile-Time Profiles}
+
+BastionPQ-512 provides two compile-time Cargo profiles inside a zero-dependency Rust crate (\texttt{crates/bastion-pq}) plus a C99 ABI (\texttt{crates/bastion-capi}):
+\begin{itemize}
+    \item \textbf{\texttt{ZeroLattice} (\texttt{--no-default-features}):} Strictly 100\% lattice-free, compiling \texttt{BastionHash-512}, \texttt{BastionCode-512} KEM, \texttt{BastionSLH-512}, \texttt{BastionZKP-SD-512}, \texttt{BastionZKP-SD-512-Q256}, \texttt{BastionSig-512}, \texttt{BastionAEAD-512}, \texttt{BastionKDF-512}, \texttt{BastionRatchet-512}, Shamir threshold custody over constant-time $\mathbb{F}_{2^8}$, and 64-bit-timestamp certificates.
+    \item \textbf{\texttt{HybridDefenseInDepth} (default \texttt{plain-lwe} feature):} Adds unstructured \texttt{BastionPlainLWE-1920} (which is an unstructured lattice problem without cyclotomic rings) hedged with \texttt{BastionCode-512} inside \texttt{BastionKEM-512}.
+\end{itemize}
+All domain-separated hashing uses a dual-family combiner mixing FIPS 202 \texttt{SHA3-512}/\texttt{SHAKE256} and \texttt{BLAKE3} with unrolled 25-register Keccak-$f[1600]$ and zero-allocation single-chunk BLAKE3 XOR-XOF.
+
+\section{Key Encapsulation Mechanisms}
+
+\subsection{\texttt{BastionCode-512} (100\% Lattice-Free QC-SD KEM)}
+Following the HQC paradigm \cite{aguilar2018hqc}, \texttt{BastionCode-512} operates in $\mathbb{F}_2[X]/(X^p - 1)$ with prime $p = 180{,}259$ (verified primitive root $2$), weights $(\omega, \omega_r, \omega_e) = (269, 275, 275)$, and concatenated code $\mathrm{RS}(128, 64) \circ \mathrm{RM}(1, 7)^{11}$ decoded via branchless constant-time $\mathbb{F}_{2^8}$ arithmetic and soft Fast Hadamard Transform. Public keys occupy $22{,}597\text{ B}$ and ciphertexts $45{,}130\text{ B}$ ($67{,}727\text{ B}$ wire; $64\text{ B}$ secret seed). Accounting for DOOM cyclic-shift speedup ($-\frac{1}{2}\log_2 p = -8.73\text{ b}$) \cite{sendrier2011doom}, sub-linear BJMM ($-12.0\text{ b}$) \cite{becker2012bjmm}, and ultra-conservative Both-May ($-14.5\text{ b}$), classical hardness remains $517.85\text{ b}$ (DOOM+BJMM, $258.92\text{ b}$ quantum) and $515.35\text{ b}$ (DOOM+Both-May, $257.67\text{ b}$ quantum). Exact KL-Chernoff analysis bounds decryption failure at $\mathrm{DFR} \le 2^{-271.21}$, and Fujisaki-Okamoto re-encryption with constant-time implicit rejection blocks GJS reaction attacks.
+
+\subsection{\texttt{BastionPlainLWE-1920} and Hybrid \texttt{BastionKEM-512}}
+To hedge \texttt{BastionCode-512} without introducing structured rings, \texttt{BastionPlainLWE-1920} samples a dense unstructured matrix $A \in \mathbb{Z}_{65536}^{1920 \times 1920}$ row-by-row in parallel across CPU cores, with centered binomial noise $\eta = 2$ ($\sigma = 1.0$), message packing $\bar{m} = 8, \bar{n} = 16$ ($4\text{ bits/entry}$ for 512-bit shared secrets), symmetric 14-bit compression on both $B$ ($53{,}824\text{ B}$ PK) and $B'$ ($27{,}008\text{ B}$ CT), and 8-bit compression on $C$. Exact MGF Chernoff analysis proves $\mathrm{DFR} \le 2^{-271.71}$ (within the Lean-verified deterministic decode radius $|e| \le 2047$).
+
+Table~\ref{tab:lwe_scrutiny} summarizes our Albrecht-style lattice attack evaluation \cite{albrecht2015estimator,alkim2016newhope,dachmansoled2020lwe}, calibrated against \texttt{ML-KEM-1024} ($\beta_{\mathrm{uSVP}} = 874$ vs. NIST's $878$). Every paranoid $0.2075\beta$ attack exceeds $266$ bits, Arora-Ge requires $2^{47.64}$ samples versus $1{,}920$ available, and BKW exceeds $2{,}000$ bits. Combining \texttt{BastionCode-512} and \texttt{BastionPlainLWE-1920} via a bijective dual-XOR + transcript-bound hash combiner yields \texttt{BastionKEM-512} ($76{,}421\text{ B}$ PK, $72{,}138\text{ B}$ CT, $148{,}559\text{ B}$ wire, $6.7\text{ ms}$ encaps).
+
+\begin{table}[t]
+\centering
+\caption{Lattice cryptanalysis of \texttt{BastionPlainLWE-1920} ($n=1920, q=2^{16}, \eta=2$, 14b/14b).}
+\label{tab:lwe_scrutiny}
+\begin{tabular}{lccc}
+\toprule
+Attack Model & BKZ $\beta$ & Classical ($0.292\beta$) & Paranoid Q ($0.2075\beta$) \\
+\midrule
+Primal uSVP (ADPS16 \cite{alkim2016newhope}) & 1322 & 386.02 b & 274.31 b \\
+Primal uSVP Tight (DS20 $\sqrt{4/3}$ \cite{dachmansoled2020lwe}) & 1285 & 375.22 b & 266.64 b \\
+Primal BDD (GSA tail, $\eta=\beta$) & 1322 & 386.02 b & 274.31 b \\
+Dual Distinguishing \cite{albrecht2015estimator} & --- & 371.42 b & 272.88 b \\
+Hybrid Dual-MITM & --- & 371.42 b & 273.07 b \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{100\% Lattice-Free Digital Signatures}
+
+\subsection{Grinded VOLEitH + QuickSilver over 5-Block $\mathbb{F}_{2^8}$ SD}
+Building on SD-in-the-Head \cite{feneuil2022sdith}, VOLE-in-the-Head \cite{baum2023voleith}, and QuickSilver \cite{yang2021quicksilver}, we define a 5-block regular $\mathbb{F}_{2^8}$ syndrome decoding instance with $B = 5$ blocks of length $b_n = 212 < 256$ and exact block weight $b_w = 87$ ($n = 1060, k = 487, m = 573, w = 435$, public key $637\text{ B}$). Because regular entropy ($4492.0\text{ b}$) is strictly below the syndrome length ($4584\text{ b}$), the solution is unique with overwhelming probability. Subtracting the regular combinatorial loss ($15.51\text{ b}$) \cite{esser2022regularisd} yields $562.79\text{ b}$ regular-adjusted Peters ISD and $529.02\text{ b}$ classical ($264.51\text{ b}$ quantum) conservative regular-BJMM.
+
+Each block's support is encoded as a monic degree-87 vanishing polynomial $Q_b(X) \in \mathbb{F}_{2^8}[X]$, yielding a witness $\mathbf{w} = (s_{\mathrm{info}}, Q_0, \dots, Q_4) \in \mathbb{F}_{2^8}^{922}$ with \emph{zero quotient polynomials $P_b(X)$}. Every coordinate check $s_i \cdot Q_b(\alpha_j) = 0$ is degree-2 over $\mathbb{F}_{2^8}$ and verified in a single QuickSilver pass over an extension field $\mathbb{F}_{2^{8r}}$ using $\tau$ all-but-one GGM trees of depth $d$ and $g$ bits of deterministic Fiat-Shamir proof-of-work grinding on $h_2$:
+
+\begin{theorem}[Grinded QuickSilver VOLEitH Soundness]
+Let $\mathbb{F}_{2^{8r}}$ be a finite extension of $\mathbb{F}_{2^8}$ with $8r \ge \tau d$. If the verifier checks $g$ zero-bits on $h_2 = H(h_1 \,\|\, \tilde{A}_1 \,\|\, \tilde{A}_0 \,\|\, \mathrm{ctr})$ and derives $\Delta$ from $\tau d$ independent output bits of $h_2$, then for any false witness the single-query cheating probability is bounded by $2 \cdot 2^{-(\tau d + g)} = 2^{-(\tau d + g - 1)}$ in the ROM, and Grover-based QROM forgery \cite{don2019qrom} requires $\Omega(2^{(\tau d + g - 1)/2})$ quantum queries.
+\end{theorem}
+
+This yields two interoperable signature modes sharing the same 637-byte public key:
+\begin{enumerate}
+    \item \textbf{\texttt{BastionZKP-SD-512} (Cat-5+ QROM):} $\mathbb{F}_{2^{264}} = \mathbb{F}_{2^8}[Y]/(Y^{33} + Y^3 + \mathrm{0x02})$, $\tau = 19, d = 13, g = 17$ ($\tau d + g = 264\text{ b}$), giving $263.0\text{ b}$ classical / $131.5\text{ b}$ QROM soundness in exactly $35{,}369\text{ B}$ ($337\text{ ms}$ sign / $296\text{ ms}$ verify).
+    \item \textbf{\texttt{BastionZKP-SD-512-Q256} (Full 257.5b QROM):} $\mathbb{F}_{2^{520}} = \mathbb{F}_{2^8}[Y]/(Y^{65} + Y^3 + \mathrm{0x4B})$ (Rabin-verified irreducible), $\tau = 42, d = 12, g = 12$ ($\tau d + g = 516\text{ b}$), giving $515.0\text{ b}$ classical / $257.5\text{ b}$ QROM soundness in $76{,}598\text{ B}$ ($364\text{ ms}$ sign / $270\text{ ms}$ verify), clearing $N_{\mathrm{ML}} \approx 2^{238.72}$ standalone.
+\end{enumerate}
+
+\paragraph{Algebraic Cryptanalysis.}
+For the $n_{\mathrm{eq}} = 1060$ quadratic equations $s_i \cdot Q_b(\alpha_j) = 0$ in $n_{\mathrm{var}} = 922$ variables over $\mathbb{F}_{2^8}$, computing the exact semi-regular Hilbert series gives degree of regularity $D_{\mathrm{reg}} = 232$ and Macaulay column count $\log_2 \binom{922+232}{232} = 830.41$, yielding $2{,}331\text{ b}$ (Strassen $\omega = 2.807$) and $1{,}671\text{ b}$ (Wiedemann $\omega = 2.0$). Even an idealized per-block bilinear MinRank lower bound sits at $698.1\text{ b}$, well above Regular-BJMM ($529.0\text{ b}$).
+
+\subsection{\texttt{BastionSLH-512} (WOTS+C / FORS+C) and Dual \texttt{BastionSig-512}}
+Adapting SPHINCS+C \cite{hulsing2022sphincsc} to 64-byte dual-hash nodes, \texttt{BastionSLH-512} uses $h = 70, d = 10, h' = 7$, WOTS-128+C ($\ell_1 = 74, \ell_2 = 0$, target digit sum $S = 4699$ enforced via a 32-bit per-layer counter), and FORS+C ($37$ explicit trees of height $a = 15$ plus a $15$-bit PoW counter, effective $k_{\mathrm{eff}} = 38$, FORS forgery $\le 2^{-515.99}$ at $2^{64}$ signatures). Exact signature size is $89{,}840\text{ B}$ ($52.7\text{ ms}$ verify). Pairing \texttt{BastionSLH-512} and \texttt{BastionZKP-SD-512} in a transcript-bound AND-combiner under a 64-byte committed public key yields \texttt{BastionSig-512} ($125{,}217\text{ B}$ signature, $125{,}982\text{ B}$ self-contained wire, $\ge 512\text{ b}$ classical / $\ge 256\text{ b}$ QROM).
+
+\section{Formal Verification, Constant-Time Audit, and Benchmarks}
+
+\paragraph{Lean 4 Proofs and Executable Differential Cross-Check.}
+Nine self-contained Lean 4.36.0 modules (\texttt{proofs/}, 27 Lake jobs, zero \texttt{sorry}, zero custom axioms) verify combiner reductions, QuickSilver VOLEitH completeness/soundness, WOTS+C target-sum unforgeability (\texttt{wots\_c\_unforgeability}), 14-bit rounding, RS/RM and Plain-LWE decoding, Shamir secrecy, and exact wire/physics inequalities. Module \texttt{ExecutableSpec.lean} compiles to a native verifier (\texttt{lake exe bastion\_lean\_verify}) cross-checked bit-for-bit against compiled Rust (\texttt{bastion lean-check}) across $\mathbb{F}_{2^8}$, $\mathbb{F}_{2^{264}}$, $\mathbb{F}_{2^{520}}$, 14-bit packing, WOTS+C digits, Shamir 3-of-5 interpolation, and the QuickSilver $\mathbb{F}_{2^{264}}$ verification identity. These proofs do not prove asymptotic hardness of SD or LWE and do not verify compiled machine code.
+
+\paragraph{Constant-Time \texttt{dudect} Evaluation.}
+Following Reparaz et al. \cite{reparaz2017dudect}, \texttt{bastion timing-audit} performs randomized interleaved 5\%--95\% trimmed Welch's $t$-tests on pre-prepared input classes across \texttt{ct\_gf256\_mul} ($t=-0.183$), \texttt{ct\_gf256\_inv} ($t=-1.448$), \texttt{f264\_mul} ($t=-1.397$), \texttt{f520\_mul} ($t=1.825$), \texttt{ct\_eq} ($t=1.097$), \texttt{BastionCode-512} valid vs. invalid decaps ($t=-1.654$), and \texttt{BastionPlainLWE-1920} valid vs. invalid decaps ($t=-1.196$), achieving $\max |t| = 1.825 < 4.5$.
+
+\begin{table}[t]
+\centering
+\caption{Comparison of conservative security bounds, key sizes, and total wire bytes (\texttt{PK + Out}).}
+\label{tab:comparison}
+\begin{tabular}{lccccc}
+\toprule
+Scheme & Lattice Class & Cons. C / Q & PK / SK & Out (CT/Sig) & Total Wire \\
+\midrule
+ML-KEM-1024 \cite{nist2024fips203} & Struct. Ring & 256.4b / 182.2b & 1,568 / 3,168 B & 1,568 B & 3,136 B \\
+HQC-256 \cite{aguilar2018hqc} & 0\% Lattice & 254.5b / 127.3b & 7,245 / 7,333 B & 14,421 B & 21,666 B \\
+\texttt{BastionCode-512} & 0\% Lattice & 517.9b / 258.9b & 22,597 / 64 B & 45,130 B & 67,727 B \\
+\texttt{BastionKEM-512} & Hybrid (0\% Ring) & 517.9b / 258.9b+ & 76,421 / 64 B & 72,138 B & 148,559 B \\
+\midrule
+ML-DSA-87 \cite{nist2024fips204} & Struct. Ring & 252.3b / 179.3b & 2,592 / 4,896 B & 4,627 B & 7,219 B \\
+SLH-DSA-256f \cite{nist2024fips205} & 0\% Lattice & 256.0b / 128.0b & 64 / 128 B & 49,856 B & 49,920 B \\
+\texttt{BastionZKP-SD-512} & 0\% Lattice & 263.0b / 131.5b* & 637 / 64 B & 35,369 B & 36,006 B \\
+\texttt{BastionZKP-Q256} & 0\% Lattice & 515.0b / 257.5b & 637 / 64 B & 76,598 B & 77,235 B \\
+\texttt{BastionSLH-512} & 0\% Lattice & 512.0b / 256.0b & 128 / 64 B & 89,840 B & 89,968 B \\
+\texttt{BastionSig-512} & 0\% Lattice & 512.0b / 256.0b & 64* / 64 B & 125,217 B & 125,982 B \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Public Cryptanalytic Challenges and Artifact Reproducibility}
+
+To encourage independent scrutiny, the repository publishes a 7-level verifiable cryptanalytic challenge ladder (\texttt{challenges/challenges.json}) spanning $32$-bit laptop-solvable targets up to the full $529$-bit 5-block $\mathbb{F}_{2^8}$ SD instance and reduced-dimension unstructured LWE instances, each with a SHA3-512 commitment to the exact secret vector. Every benchmark, KAT, Lean 4 proof, Lean-to-Rust differential cross-check, \texttt{dudect} audit, and estimator script is reproducible via the repository's automated CI pipeline (\texttt{.github/workflows/ci.yml}).
+
+\bibliographystyle{plain}
+\bibliography{references}
+
+\end{document}

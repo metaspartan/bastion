@@ -1,0 +1,69 @@
+{
+  "suite": "BastionPQ-512",
+  "version": "6.1.0",
+  "scrutiny_1_algebraic_xl_and_minrank_on_zkp": {
+    "target": "BastionZKP-SD-512 / Q256 (5-block F_256 SD: n=1060, k=487, m=573, w=435)",
+    "quadratic_system_variables": 922,
+    "quadratic_system_equations": 1060,
+    "semi_regular_degree_of_regularity": 232,
+    "macaulay_columns_log2": 830.41,
+    "xl_strassen_omega_2807_classical_bits": 2330.95,
+    "xl_wiedemann_omega_2000_classical_bits": 1670.66,
+    "bilinear_support_minrank_lower_bound_bits": 698.05,
+    "conservative_regular_bjmm_classical_bits": 529.02,
+    "conservative_regular_bjmm_quantum_bits": 264.51,
+    "algebraic_beats_regular_isd": false,
+    "dominant_attack": "Regular-BJMM ISD (529.0b C / 264.5b Q)"
+  },
+  "scrutiny_2_albrecht_lattice_suite_on_plain_lwe": {
+    "target": "BastionPlainLWE-1920 v6 (n=1920, q=65536, eta=2, 14b/14b)",
+    "primal_usvp_beta": 1322,
+    "primal_usvp_0292_bits": 386.02,
+    "primal_usvp_0265_bits": 350.33,
+    "primal_usvp_paranoid_02075_bits": 274.31,
+    "primal_ds20_tight_beta": 1285,
+    "primal_ds20_tight_paranoid_02075_bits": 266.64,
+    "primal_bdd_beta": 1322,
+    "primal_bdd_paranoid_02075_bits": 274.31,
+    "dual_distinguishing_0292_bits": 371.42,
+    "dual_distinguishing_paranoid_02075_bits": 272.88,
+    "hybrid_dual_mitm_0292_bits": 371.42,
+    "hybrid_dual_mitm_paranoid_02075_bits": 273.07,
+    "arora_ge_required_samples_log2": 47.64,
+    "available_lwe_samples_per_key": 1920,
+    "arora_ge_blocked_by_sample_limit": true,
+    "bkw_asymptotic_lower_bound_bits": 2011.83,
+    "all_paranoid_attacks_clear_256b": true
+  },
+  "scrutiny_3_qc_sd_doom_bjmm_bothmay_gjs": {
+    "target": "BastionCode-512 v6 (QC-SD: p=180259, w=269, wr=275, RS(128,64) o RM(1,7)^11)",
+    "prange_classical_bits": 538.58,
+    "doom_cyclic_shift_loss_bits": 8.73,
+    "doom_adjusted_classical_bits": 529.85,
+    "conservative_doom_bjmm_classical_bits": 517.85,
+    "conservative_doom_bjmm_quantum_bits": 258.92,
+    "ultra_conservative_doom_both_may_classical_bits": 515.35,
+    "ultra_conservative_doom_both_may_quantum_bits": 257.67,
+    "gjs_reaction_attack_dfr_queries_log2": 271.21,
+    "fo_implicit_rejection_enabled": true,
+    "clears_256b_quantum_under_both_may_doom": true
+  },
+  "scrutiny_4_qrom_fiat_shamir_and_fors_c": {
+    "zkp_cat5_classical_fs_bits": 263,
+    "zkp_cat5_qrom_grover_bits": 131.5,
+    "zkp_q256_classical_fs_bits": 515,
+    "zkp_q256_qrom_grover_bits": 257.5,
+    "slh_wots_c_target_sum": 4699,
+    "slh_fors_c_classical_bits_at_2p64_sigs": 515.99,
+    "slh_fors_c_qrom_bits_at_2p64_sigs": 257.99,
+    "dual_sig_and_combiner_qrom_floor_bits": 256.0,
+    "q256_standalone_clears_256b_qrom": true,
+    "dual_sig_clears_256b_qrom": true
+  },
+  "scrutiny_5_live_toy_key_recovery_sanity": {
+    "toy_plain_lwe_dim": 4,
+    "toy_secret_recovered_exact": true,
+    "exhaustive_attempts": 50,
+    "full_bastion_plain_lwe_1920_search_space_log2": 3898.8
+  }
+}

@@ -1,7 +1,8 @@
 # BastionPQ-512
 
-**Experimental Zero-Structured-Ring Post-Quantum Cryptographic Research Suite (v6.0.0)**
+**Experimental Zero-Structured-Ring Post-Quantum Cryptographic Research Suite (v6.1.0)**
 
+[![CI](https://github.com/metaspartan/bastion/actions/workflows/ci.yml/badge.svg)](https://github.com/metaspartan/bastion/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Status: Experimental Research Prototype](https://img.shields.io/badge/Status-Experimental%20Research%20Prototype-yellow.svg)](#status--caveats)
 [![Formal Proofs: Lean 4](https://img.shields.io/badge/Lean%204.36-9%20Modules%20%7C%200%20sorry%20%7C%20Rust%20Cross--Verified-brightgreen.svg)](docs/FORMAL_PROOFS.md)
@@ -78,6 +79,9 @@ python analysis/security_estimator.py && python analysis/comparison_security_tes
 
 | Document | Contents |
 | :--- | :--- |
+| [`paper/bastionpq512.tex`](paper/bastionpq512.tex) | Complete arXiv `cs.CR` / IACR ePrint LaTeX manuscript + [`references.bib`](paper/references.bib) |
+| [`challenges/CHALLENGES.md`](challenges/CHALLENGES.md) | 7-level verifiable cryptanalytic challenge ladder (`32b` toy to full `529b` SD & LWE instances) |
+| [`analysis/cryptanalysis_scrutiny.py`](analysis/cryptanalysis_scrutiny.py) | Self-attack scrutiny suite (XL/Gröbner, MinRank, Albrecht Primal/DS20/BDD/Dual/Hybrid-MITM, Both-May, QROM) |
 | [`docs/USAGE.md`](docs/USAGE.md) | CLI handbook, `ZeroLattice` vs. `HybridDefenseInDepth` Cargo features, 6 Rust examples, C99 quickstart |
 | [`docs/COMPARISON.md`](docs/COMPARISON.md) | Full KEM, Signature, Total Wire-Size, and Assumption-Resilience comparison tables |
 | [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) | Measured v6.0.0 timings (`3.8 ms` Plain-LWE, `364 ms` Q256 VOLEitH, `52.7 ms` SLH verify) & v1→v6 compression history |

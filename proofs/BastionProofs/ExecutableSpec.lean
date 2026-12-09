@@ -150,6 +150,44 @@ def bytesToHex (arr : Array UInt8) : String := Id.run do
     s := s.push (hexChar (b &&& 0x0F))
   return s
 
+def shamirLagrangeAtZero (xs ys : Array UInt8) : UInt8 := Id.run do
+  let t := xs.size
+  let mut secret : UInt8 := 0
+  for i in [:t] do
+    let xi := xs.getD i 0
+    let mut num : UInt8 := 1
+    let mut den : UInt8 := 1
+    for j in [:t] do
+      if i != j then
+        let xj := xs.getD j 0
+        num := gf256MulU8 num xj
+        den := gf256MulU8 den (xi ^^^ xj)
+    let lagrange := gf256MulU8 num (gf256InvU8 den)
+    secret := secret ^^^ gf256MulU8 (ys.getD i 0) lagrange
+  return secret
+
+def f264Xor (a b : Array UInt8) : Array UInt8 := Id.run do
+  let mut out := Array.replicate 33 (0 : UInt8)
+  for i in [:33] do
+    out := out.set! i (a.getD i 0 ^^^ b.getD i 0)
+  return out
+
+def f264MulF8 (a : Array UInt8) (s : UInt8) : Array UInt8 := Id.run do
+  let mut out := Array.replicate 33 (0 : UInt8)
+  for i in [:33] do
+    out := out.set! i (gf256MulU8 (a.getD i 0) s)
+  return out
+
+def quicksilverCheckSpec (delta m1 m2 uStar vStar : Array UInt8) (x1 x2 : UInt8) : Bool :=
+  let k1 := f264Xor m1 (f264MulF8 delta x1)
+  let k2 := f264Xor m2 (f264MulF8 delta x2)
+  let qStar := f264Xor vStar (f264MulSpec delta uStar)
+  let a0 := f264Xor vStar (f264MulSpec m1 m2)
+  let a1 := f264Xor uStar (f264Xor (f264MulF8 m1 x2) (f264MulF8 m2 x1))
+  let b := f264Xor qStar (f264MulSpec k1 k2)
+  let rhs := f264Xor a0 (f264MulSpec delta a1)
+  b == rhs
+
 theorem round14_is_multiple_of_4 (x : UInt16) :
     (round14U16 x).toNat % 4 = 0 := by
   unfold round14U16

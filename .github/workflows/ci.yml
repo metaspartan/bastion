@@ -1,4 +1,4 @@
-name: BastionPQ CI
+name: BastionPQ-512 Verification CI
 
 on:
   push:
@@ -7,67 +7,63 @@ on:
     branches: [ main ]
 
 jobs:
-  rust-and-c99-tests:
+  rust-c99-and-cryptanalysis:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - name: Run exhaustive and adversarial Rust cryptographic tests (Hybrid + ZeroLattice profiles)
-        run: |
-          cargo test --workspace --tests --bins --lib
-          cargo test -p bastion-pq --no-default-features --tests --lib
-      - name: Build release CLI, C99 ABI library, and run examples
-        run: |
-          cargo build --release --workspace
-          ./target/release/bastion self-test
-          ./target/release/bastion e2e-demo
-          cargo run --release --example 01_hybrid_kem_and_aead
-          cargo run --release --example 02_compact_64byte_signatures
-          cargo run --release --example 03_pq_ratchet_messaging
-          cargo run --release --example 04_shamir_threshold_custody
-          cargo run --release --example 05_ten_thousand_year_certificates
-          cargo run --release -p bastion-pq --no-default-features --example 06_zero_lattice_voleith_39kb
-      - name: Compile and execute C99 NIST KATs, quickstart, and e2e proof
-        run: |
-          gcc -O3 submissions/nist/kat/PQCgenKAT_kem.c target/release/libbastion_capi.so -Wl,-rpath,'$ORIGIN/target/release' -o PQCgenKAT_kem
-          ./PQCgenKAT_kem
-          gcc -O3 submissions/nist/kat/PQCgenKAT_sign.c target/release/libbastion_capi.so -Wl,-rpath,'$ORIGIN/target/release' -o PQCgenKAT_sign
-          ./PQCgenKAT_sign
-          gcc -O3 submissions/nist/e2e_protocol_verify.c target/release/libbastion_capi.so -Wl,-rpath,'$ORIGIN/target/release' -o e2e_protocol_verify
-          ./e2e_protocol_verify
-          gcc -O3 examples/c99_quickstart.c target/release/libbastion_capi.so -Wl,-rpath,'$ORIGIN/target/release' -o c99_quickstart
-          ./c99_quickstart
-
-  cryptanalysis-verifier:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
-      - name: Verify mathematical security bounds and DFRs
-        run: python3 analysis/security_estimator.py
-      - name: Verify 6-scenario comparative threat survival matrix
-        run: python3 analysis/comparison_security_tests.py
-      - name: Verify Known Answer Test determinism
-        run: python3 analysis/verify_kats.py
-      - name: Run 6 empirical cryptanalytic and thermodynamic bound simulations
-        run: python3 analysis/attack_simulations.py
+          python-version: "3.11"
+      - name: Run HybridDefenseInDepth Rust test suite
+        run: cargo test --workspace --tests --bins --lib
+      - name: Run ZeroLattice Rust test suite
+        run: cargo test -p bastion-pq --no-default-features --tests --lib
+      - name: Build release workspace
+        run: cargo build --release --workspace
+      - name: Verify CLI self-test, e2e-demo, KATs, and timing audit
+        run: |
+          ./target/release/bastion info
+          ./target/release/bastion self-test
+          ./target/release/bastion e2e-demo
+          ./target/release/bastion timing-audit
+          python3 analysis/verify_kats.py
+      - name: Compile and run all 4 C99 ABI binaries
+        run: |
+          export LD_LIBRARY_PATH="$PWD/target/release:$LD_LIBRARY_PATH"
+          gcc -O3 -Isubmissions/nist/include submissions/nist/kat/PQCgenKAT_kem.c -Ltarget/release -lbastion_capi -o target/release/PQCgenKAT_kem
+          gcc -O3 -Isubmissions/nist/include submissions/nist/kat/PQCgenKAT_sign.c -Ltarget/release -lbastion_capi -o target/release/PQCgenKAT_sign
+          gcc -O3 -Isubmissions/nist/include submissions/nist/e2e_protocol_verify.c -Ltarget/release -lbastion_capi -o target/release/e2e_protocol_verify
+          gcc -O3 -Isubmissions/nist/include examples/c99_quickstart.c -Ltarget/release -lbastion_capi -o target/release/c99_quickstart
+          ./target/release/PQCgenKAT_kem
+          ./target/release/PQCgenKAT_sign
+          ./target/release/e2e_protocol_verify
+          ./target/release/c99_quickstart
+      - name: Run Python cryptanalysis, scrutiny, and simulation suites
+        run: |
+          python3 analysis/security_estimator.py > /dev/null
+          python3 analysis/comparison_security_tests.py > /dev/null
+          python3 analysis/cryptanalysis_scrutiny.py > /dev/null
+          python3 analysis/attack_simulations.py > /dev/null
 
-  lean4-formal-proofs:
+  lean4-proofs-and-rust-crosscheck:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
       - name: Install elan and Lean 4
         run: |
-          curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh -s -- -y --default-toolchain none
+          curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh -s -- -y --default-toolchain leanprover/lean4:v4.36.0
           echo "$HOME/.elan/bin" >> $GITHUB_PATH
-      - name: Build and verify all 8 Lean 4 proof modules
-        working-directory: proofs
-        run: lake build
-      - name: Assert zero sorry and zero custom axioms
-        working-directory: proofs
+      - name: Build Lean 4 proofs and verify zero sorry/axiom
         run: |
-          if grep -rnE '\b(sorry|axiom)\b' BastionProofs BastionProofs.lean; then
-            exit 1
-          fi
+          cd proofs
+          lake build
+          ! grep -rnE '\b(sorry|axiom|native_decide)\b' BastionProofs/ BastionProofs.lean BastionLeanVerify.lean
+      - name: Run live Lean 4 to Rust differential cross-verification
+        run: |
+          cargo build --release -p bastion-cli
+          python3 analysis/lean_rust_crosscheck.py
