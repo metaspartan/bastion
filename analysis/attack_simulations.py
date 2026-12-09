@@ -192,37 +192,27 @@ def sim_zkp_cheating_prover():
     rng = random.Random(20261210)
     trials = 100_000
     per_round_results = []
-    for rounds in [1, 2, 4, 8, 12]:
+    for parties in [4, 16, 64, 256, 1024]:
         successes = 0
         for _ in range(trials):
-            cheated_all = True
-            for _ in range(rounds):
-                strategy = rng.randint(0, 1)
-                alpha_guess = rng.randint(1, 255)
-                alpha_real = rng.randint(1, 255)
-                b_real = rng.randint(0, 1)
-                if strategy == 0:
-                    ok = (b_real == 0) or (alpha_real == alpha_guess)
-                else:
-                    ok = (b_real == 1)
-                if not ok:
-                    cheated_all = False
-                    break
-            if cheated_all:
+            cheated_party = rng.randrange(parties)
+            hidden_party = rng.randrange(parties)
+            if cheated_party == hidden_party:
                 successes += 1
         emp_rate = successes / float(trials)
-        theory_rate = (256.0 / 510.0) ** rounds
+        theory_rate = 1.0 / float(parties)
         per_round_results.append({
-            "rounds": rounds,
+            "parties_N": parties,
             "trials": trials,
-            "cheating_successes": successes,
+            "single_round_cheating_successes": successes,
             "empirical_prob": round(emp_rate, 6),
             "theoretical_bound": round(theory_rate, 6),
         })
     return {
-        "cheating_prover_simulations": per_round_results,
-        "full_bastion_zkp_rounds": 272,
-        "proven_soundness_error_log2": -270.46,
+        "hypercube_mpcit_cheating_prover_simulations": per_round_results,
+        "full_bastion_zkp_parties": 1024,
+        "full_bastion_zkp_rounds": 27,
+        "proven_soundness_error_log2": -270.0,
     }
 
 

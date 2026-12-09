@@ -1,6 +1,6 @@
 # BastionPQ-512 Formal Cryptographic Specification
 
-**Version:** 1.1.0  
+**Version:** 2.0.0  
 **Author & Copyright:** Carsen Klock (2026)  
 **License:** MIT  
 
@@ -84,37 +84,36 @@ $$K_{\text{final}} = (ss_{\text{code}} \oplus ss_{\text{plwe}}) \oplus H_{512}(\
 
 ---
 
-## 6. Primitive 5: `BastionSLH-512` (512-Bit Dual-Hash Stateless Signature)
+## 6. Primitive 5: `BastionSLH-512` v2 (512-Bit Dual-Hash WOTS-32 Stateless Signature)
 
 | Parameter | Value | Security Property |
 | :--- | :--- | :--- |
 | Hash node size $n$ | $64$ bytes (512 bits) | 512-bit classical / 256-bit Grover quantum |
-| WOTS+ parameter $w$ | $16$ ($\ell_1 = 128, \ell_2 = 4, \ell = 132$) | Checksum invariant formally proven in Lean 4 |
-| Hypertree $(h, d, h')$ | $(80, 20, 4)$ | $2^{80}$ stateless leaf address space |
-| FORS $(k, a)$ | $(48, 12)$ ($4096$ leaves/tree) | Forgery probability $\le 2^{-548.12}$ at $2^{64}$ sigs |
-| Public Key / Signature | 128 B / 214,080 B | Zero algebraic or lattice assumptions |
+| WOTS+ parameter $w$ | $32$ ($\ell_1 = 103, \ell_2 = 3, \ell = 106$) | Checksum invariant & capacity formally proven in Lean 4 |
+| Hypertree $(h, d, h')$ | $(72, 12, 6)$ | $2^{72}$ stateless leaf address space |
+| FORS $(k, a)$ | $(44, 13)$ ($8192$ leaves/tree) | Forgery probability $\le 2^{-514.7}$ at $2^{64}$ sigs |
+| Public Key / Signature | 128 B / **125,504 B** | Zero algebraic or lattice assumptions |
 
 ---
 
-## 7. Primitive 6: `BastionZKP-SD-512` (5-Pass $\mathbb{F}_{2^8}$ Unstructured SD Signature)
+## 7. Primitive 6: `BastionZKP-SD-512` v2 (Hypercube Polynomial-Identity GGM-Tree MPCitH)
 
 ### 7.1 Parameters
 | Parameter | Value | Security Property |
 | :--- | :--- | :--- |
-| Finite field | $\mathbb{F}_{2^8}$ (primitive poly `0x11D`) | Characteristic 2, zero algebraic ring structure |
+| Finite field embedding | $\mathbb{F}_{2^8}$ (`0x11D`) $\hookrightarrow \mathbb{F}_{2^{16}} = \mathbb{F}_{2^8}[u]/(u^2 + u + \text{0x20})$ | Exact quadratic extension; zero algebraic ring structure in $H$ |
 | Parity-check matrix $H$ | Systematic $[I_{544} \mid \tilde{H}] \in \mathbb{F}_{2^8}^{544 \times 1088}$ | Uniformly random $\tilde{H}$ expanded via `BastionXOF` |
 | Secret weight $w$ | $384$ ($< d_{\text{GV}} = 415$) | Unique solution; 543.08b classical / 271.54b quantum ISD |
-| Parallel ZKP rounds $R$ | $272$ | Soundness error $(256/510)^{272} < 2^{-270.46}$ (Lean 4 proven) |
-| Public Key | 608 B (`seed_h` 64 B `||` `syndrome` 544 B) | Compact secret seed: 64 B |
+| Virtual parties $N$ / Rounds $R$ | $N = 1024$ (depth-10 GGM tree), $R = 27$ | Soundness error $1024^{-27} = 2^{-270}$ (Lean 4 proven) |
+| Public Key / Exact Signature | 608 B / **75,684 B** | Compact secret seed: 64 B |
 
-### 7.2 5-Pass Fiat-Shamir CVE Protocol
-For each round $r \in \{0, \dots, 271\}$:
-1. Sample monomial map $(\pi_r, \gamma_r)$ from 64-byte `seed_m[r]` and mask $u_r \in \mathbb{F}_{2^8}^{1088}$.
-2. Commit $c_{1,r} = H(\text{"C1"}, \text{salt}, r, \text{seed}_{m,r}, H u_r)$ and $c_{2,r} = H(\text{"C2"}, \text{salt}, r, \pi_r(\gamma_r \odot u_r), \pi_r(\gamma_r \odot s))$.
-3. Derive Challenge 1 ($h_1 \to \alpha_r \in \mathbb{F}_{2^8}^*$) over `(pk, msg, salt, c1_all, c2_all)`.
-4. Compute $\beta_r = \pi_r(\gamma_r \odot (u_r \oplus \alpha_r s))$.
-5. Derive Challenge 2 ($h_2 \to b_r \in \{0, 1\}$) over `(h1, betas_flat)`.
-6. If $b_r = 0$, output `seed_m[r] || c2[r]`. If $b_r = 1$, output `v_s[r] || c1[r]`.
+### 7.2 Barycentric Partial-Fraction Polynomial Identity & Beaver MPC Check
+Let $\alpha_i \in \mathbb{F}_{2^{16}}$ ($i = 0, \dots, 1087$) be distinct public evaluation points with barycentric weights $w_i = \prod_{j \neq i} (\alpha_i \oplus \alpha_j)^{-1}$. For secret $s$ of weight $w = 384$:
+- Vanishing polynomial $Q(X) = \prod_{i: s_i \neq 0} (X \oplus \alpha_i)$ (monic, degree 384).
+- Quotient polynomial $P(X) = \sum_{i: s_i \neq 0} w_i s_i \frac{Q(X)}{X \oplus \alpha_i}$ ($\deg P < 384$).
+- For every challenge point $r \notin \{\alpha_i\}$:
+  $$\left(\sum_{i=0}^{1087} \frac{w_i s_i}{r \oplus \alpha_i}\right) \cdot Q(r) = P(r)$$
+Verified in $N=1024$-party MPC-in-the-Head over two independent challenge points $(r_1, r_2)$ per round via Beaver triples with GGM binary seed-tree opening of $1023$ parties (formally proven complete & sound in `BastionProofs.HypercubeMpc`).
 
 ---
 

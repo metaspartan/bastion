@@ -56,28 +56,28 @@
       {
         "toy_dimension": 8,
         "lll_swaps": 72,
-        "elapsed_ms": 32.82,
+        "elapsed_ms": 7.43,
         "shortest_vector_norm": 29.14,
         "empirical_root_hermite_delta": 0.99
       },
       {
         "toy_dimension": 12,
         "lll_swaps": 213,
-        "elapsed_ms": 190.48,
+        "elapsed_ms": 70.04,
         "shortest_vector_norm": 32.56,
         "empirical_root_hermite_delta": 1.0026
       },
       {
         "toy_dimension": 16,
         "lll_swaps": 368,
-        "elapsed_ms": 889.81,
+        "elapsed_ms": 302.72,
         "shortest_vector_norm": 37.19,
         "empirical_root_hermite_delta": 1.0103
       },
       {
         "toy_dimension": 20,
         "lll_swaps": 637,
-        "elapsed_ms": 3285.25,
+        "elapsed_ms": 1018.12,
         "shortest_vector_norm": 42.94,
         "empirical_root_hermite_delta": 1.0155
       }
@@ -133,45 +133,46 @@
     "bastion_zkp_sd_512_quantum_log2_iters": 271.54
   },
   "simulation_4_empirical_zkp_cheating_prover": {
-    "cheating_prover_simulations": [
+    "hypercube_mpcit_cheating_prover_simulations": [
       {
-        "rounds": 1,
+        "parties_N": 4,
         "trials": 100000,
-        "cheating_successes": 50361,
-        "empirical_prob": 0.50361,
-        "theoretical_bound": 0.501961
+        "single_round_cheating_successes": 25134,
+        "empirical_prob": 0.25134,
+        "theoretical_bound": 0.25
       },
       {
-        "rounds": 2,
+        "parties_N": 16,
         "trials": 100000,
-        "cheating_successes": 25035,
-        "empirical_prob": 0.25035,
-        "theoretical_bound": 0.251965
+        "single_round_cheating_successes": 6262,
+        "empirical_prob": 0.06262,
+        "theoretical_bound": 0.0625
       },
       {
-        "rounds": 4,
+        "parties_N": 64,
         "trials": 100000,
-        "cheating_successes": 6316,
-        "empirical_prob": 0.06316,
-        "theoretical_bound": 0.063486
+        "single_round_cheating_successes": 1588,
+        "empirical_prob": 0.01588,
+        "theoretical_bound": 0.015625
       },
       {
-        "rounds": 8,
+        "parties_N": 256,
         "trials": 100000,
-        "cheating_successes": 402,
-        "empirical_prob": 0.00402,
-        "theoretical_bound": 0.00403
+        "single_round_cheating_successes": 375,
+        "empirical_prob": 0.00375,
+        "theoretical_bound": 0.003906
       },
       {
-        "rounds": 12,
+        "parties_N": 1024,
         "trials": 100000,
-        "cheating_successes": 23,
-        "empirical_prob": 0.00023,
-        "theoretical_bound": 0.000256
+        "single_round_cheating_successes": 100,
+        "empirical_prob": 0.001,
+        "theoretical_bound": 0.000977
       }
     ],
-    "full_bastion_zkp_rounds": 272,
-    "proven_soundness_error_log2": -270.46
+    "full_bastion_zkp_parties": 1024,
+    "full_bastion_zkp_rounds": 27,
+    "proven_soundness_error_log2": -270.0
   },
   "simulation_5_monte_carlo_dfr_stress_test": {
     "plain_lwe_2048_monte_carlo": {

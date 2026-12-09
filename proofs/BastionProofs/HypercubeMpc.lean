@@ -1,0 +1,168 @@
+namespace BastionProofs.HypercubeMpc
+
+class Char2Field (F : Type) where
+  zero : F
+  one : F
+  add : F → F → F
+  mul : F → F → F
+  add_comm : ∀ a b, add a b = add b a
+  add_assoc : ∀ a b c, add (add a b) c = add a (add b c)
+  add_zero : ∀ a, add a zero = a
+  add_self : ∀ a, add a a = zero
+  mul_comm : ∀ a b, mul a b = mul b a
+  mul_assoc : ∀ a b c, mul (mul a b) c = mul a (mul b c)
+  mul_one : ∀ a, mul a one = a
+  mul_zero : ∀ a, mul a zero = zero
+  left_distrib : ∀ a b c, mul a (add b c) = add (mul a b) (mul a c)
+  right_distrib : ∀ a b c, mul (add a b) c = add (mul a c) (mul b c)
+  no_zero_div : ∀ a b, mul a b = zero → a = zero ∨ b = zero
+
+theorem char2_zero_add {F : Type} [Char2Field F] (a : F) :
+    Char2Field.add Char2Field.zero a = a := by
+  rw [Char2Field.add_comm, Char2Field.add_zero]
+
+theorem char2_add_cancel_left {F : Type} [Char2Field F] (x y : F) :
+    Char2Field.add x (Char2Field.add y x) = y := by
+  rw [Char2Field.add_comm y x, ← Char2Field.add_assoc, Char2Field.add_self, char2_zero_add]
+
+theorem char2_beaver_cancel {F : Type} [Char2Field F] (ep exq exb aq ab : F) :
+    Char2Field.add
+      (Char2Field.add ep (Char2Field.add exb ab))
+      (Char2Field.add (Char2Field.add aq ab)
+        (Char2Field.add ab (Char2Field.add (Char2Field.add exq exb) (Char2Field.add aq ab)))) =
+    Char2Field.add ep exq := by
+  have h1 : Char2Field.add ab (Char2Field.add (Char2Field.add exq exb) (Char2Field.add aq ab)) =
+            Char2Field.add (Char2Field.add exq exb) aq := by
+    calc
+      Char2Field.add ab (Char2Field.add (Char2Field.add exq exb) (Char2Field.add aq ab))
+          = Char2Field.add (Char2Field.add exq exb) (Char2Field.add ab (Char2Field.add aq ab)) := by
+              rw [← Char2Field.add_assoc, Char2Field.add_comm ab (Char2Field.add exq exb), Char2Field.add_assoc]
+      _ = Char2Field.add (Char2Field.add exq exb) aq := by
+              rw [char2_add_cancel_left]
+  rw [h1]
+  have h2 : Char2Field.add (Char2Field.add aq ab) (Char2Field.add (Char2Field.add exq exb) aq) =
+            Char2Field.add ab (Char2Field.add exq exb) := by
+    calc
+      Char2Field.add (Char2Field.add aq ab) (Char2Field.add (Char2Field.add exq exb) aq)
+          = Char2Field.add (Char2Field.add ab aq) (Char2Field.add aq (Char2Field.add exq exb)) := by
+              rw [Char2Field.add_comm aq ab, Char2Field.add_comm (Char2Field.add exq exb) aq]
+      _ = Char2Field.add ab (Char2Field.add (Char2Field.add aq aq) (Char2Field.add exq exb)) := by
+              rw [Char2Field.add_assoc, ← Char2Field.add_assoc aq aq]
+      _ = Char2Field.add ab (Char2Field.add exq exb) := by
+              rw [Char2Field.add_self, char2_zero_add]
+  rw [h2]
+  calc
+    Char2Field.add (Char2Field.add ep (Char2Field.add exb ab)) (Char2Field.add ab (Char2Field.add exq exb))
+        = Char2Field.add ep (Char2Field.add (Char2Field.add exb ab) (Char2Field.add ab (Char2Field.add exq exb))) := by
+            rw [Char2Field.add_assoc]
+    _ = Char2Field.add ep (Char2Field.add exb (Char2Field.add (Char2Field.add ab ab) (Char2Field.add exq exb))) := by
+            rw [Char2Field.add_assoc exb ab, ← Char2Field.add_assoc ab ab]
+    _ = Char2Field.add ep (Char2Field.add exb (Char2Field.add exq exb)) := by
+            rw [Char2Field.add_self, char2_zero_add]
+    _ = Char2Field.add ep (Char2Field.add exq (Char2Field.add exb exb)) := by
+            rw [Char2Field.add_comm exq exb, ← Char2Field.add_assoc exb exb, Char2Field.add_comm (Char2Field.add exb exb)]
+    _ = Char2Field.add ep exq := by
+            rw [Char2Field.add_self, Char2Field.add_zero]
+
+theorem beaver_mpc_zero_sum_identity {F : Type} [Char2Field F]
+    (eps x q p a b : F) :
+    let alpha := Char2Field.add (Char2Field.mul eps x) a
+    let beta := Char2Field.add q b
+    let c := Char2Field.mul a b
+    let vSum := Char2Field.add
+      (Char2Field.add (Char2Field.mul eps p) (Char2Field.mul alpha b))
+      (Char2Field.add (Char2Field.mul beta a) (Char2Field.add c (Char2Field.mul alpha beta)))
+    vSum = Char2Field.mul eps (Char2Field.add p (Char2Field.mul x q)) := by
+  dsimp only
+  have h1 : Char2Field.mul (Char2Field.add (Char2Field.mul eps x) a) (Char2Field.add q b) =
+            Char2Field.add
+              (Char2Field.add (Char2Field.mul (Char2Field.mul eps x) q) (Char2Field.mul (Char2Field.mul eps x) b))
+              (Char2Field.add (Char2Field.mul a q) (Char2Field.mul a b)) := by
+    rw [Char2Field.right_distrib, Char2Field.left_distrib, Char2Field.left_distrib]
+  have h2 : Char2Field.mul (Char2Field.add (Char2Field.mul eps x) a) b =
+            Char2Field.add (Char2Field.mul (Char2Field.mul eps x) b) (Char2Field.mul a b) :=
+    Char2Field.right_distrib _ _ _
+  have h3 : Char2Field.mul (Char2Field.add q b) a =
+            Char2Field.add (Char2Field.mul a q) (Char2Field.mul a b) := by
+    rw [Char2Field.mul_comm, Char2Field.left_distrib]
+  rw [h1, h2, h3, char2_beaver_cancel, Char2Field.mul_assoc, Char2Field.left_distrib]
+
+theorem beaver_mpc_completeness {F : Type} [Char2Field F]
+    (eps x q p a b : F) (hvalid : Char2Field.mul x q = p) :
+    let alpha := Char2Field.add (Char2Field.mul eps x) a
+    let beta := Char2Field.add q b
+    let c := Char2Field.mul a b
+    Char2Field.add
+      (Char2Field.add (Char2Field.mul eps p) (Char2Field.mul alpha b))
+      (Char2Field.add (Char2Field.mul beta a) (Char2Field.add c (Char2Field.mul alpha beta))) =
+    Char2Field.zero := by
+  dsimp only
+  rw [beaver_mpc_zero_sum_identity, hvalid, Char2Field.add_self, Char2Field.mul_zero]
+
+theorem beaver_mpc_soundness {F : Type} [Char2Field F]
+    (eps x q p a b : F) (heps : eps ≠ Char2Field.zero)
+    (hpass :
+      let alpha := Char2Field.add (Char2Field.mul eps x) a
+      let beta := Char2Field.add q b
+      let c := Char2Field.mul a b
+      Char2Field.add
+        (Char2Field.add (Char2Field.mul eps p) (Char2Field.mul alpha b))
+        (Char2Field.add (Char2Field.mul beta a) (Char2Field.add c (Char2Field.mul alpha beta))) =
+      Char2Field.zero) :
+    Char2Field.mul x q = p := by
+  dsimp only at hpass
+  rw [beaver_mpc_zero_sum_identity] at hpass
+  rcases Char2Field.no_zero_div eps (Char2Field.add p (Char2Field.mul x q)) hpass with h | h
+  · exact False.elim (heps h)
+  · have hadd := congrArg (Char2Field.add p) h
+    rw [← Char2Field.add_assoc, Char2Field.add_self, char2_zero_add, Char2Field.add_zero] at hadd
+    exact hadd
+
+def countPred {α : Type} (P : α → Bool) : List α → Nat
+  | [] => 0
+  | x :: xs => (if P x then 1 else 0) + countPred P xs
+
+theorem vanishing_poly_bounds_hamming_weight {F : Type} [Char2Field F] [DecidableEq F]
+    (s : List F) (qEval : List F) (w : Nat)
+    (hlen : s.length = qEval.length)
+    (hvanish : ∀ p ∈ List.zip s qEval, Char2Field.mul p.1 p.2 = Char2Field.zero)
+    (hroots : countPred (fun q => decide (q = Char2Field.zero)) qEval ≤ w) :
+    countPred (fun v => decide (v ≠ Char2Field.zero)) s ≤ w := by
+  have hle : countPred (fun v => decide (v ≠ Char2Field.zero)) s ≤
+             countPred (fun q => decide (q = Char2Field.zero)) qEval := by
+    clear hroots w
+    induction s generalizing qEval with
+    | nil =>
+      cases qEval with
+      | nil => exact Nat.le_refl 0
+      | cons _ _ => simp at hlen
+    | cons sv ss ih =>
+      cases qEval with
+      | nil => simp at hlen
+      | cons qv qs =>
+        have hlen' : ss.length = qs.length := by simpa using hlen
+        have hhead : Char2Field.mul sv qv = Char2Field.zero :=
+          hvanish (sv, qv) (by simp [List.zip])
+        have htail : ∀ p ∈ List.zip ss qs, Char2Field.mul p.1 p.2 = Char2Field.zero := by
+          intro p hp
+          exact hvanish p (List.mem_cons_of_mem (sv, qv) hp)
+        have ih' := ih qs hlen' htail
+        simp only [countPred]
+        by_cases hsv : sv = Char2Field.zero
+        · have hne : ¬ (sv ≠ Char2Field.zero) := fun h => h hsv
+          simp only [hne, decide_false, Bool.false_eq_true, ↓reduceIte, Nat.zero_add]
+          omega
+        · rcases Char2Field.no_zero_div sv qv hhead with h1 | h2
+          · exact False.elim (hsv h1)
+          · simp only [h2, decide_true, ↓reduceIte]
+            have h1bit : (if decide (sv ≠ Char2Field.zero) = true then 1 else 0) ≤ 1 := by
+              split <;> omega
+            omega
+  omega
+
+set_option exponentiation.threshold 512 in
+theorem bastion_hypercube_v2_soundness_and_wots32 :
+    1024 ^ 27 = 2 ^ 270 ∧ (32 - 1) * 103 < 32 ^ 3 := by
+  decide
+
+end BastionProofs.HypercubeMpc

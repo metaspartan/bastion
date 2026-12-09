@@ -3,8 +3,9 @@
 ## 1. Official Cover Sheet
 
 - **Name of Submitted Cryptosystem:** BastionPQ-512 (`BastionKEM-512`, `BastionCode-512`, `BastionSig-512`)
-- **Version:** 1.1.0
+- **Version:** 2.0.0
 - **Principal Submitter & Author:** Carsen Klock
+- **Repository:** `https://github.com/metaspartan/bastion`
 - **License & Intellectual Property:** MIT License (Copyright (c) 2026 Carsen Klock)
 - **Claimed Security Strength:** Exceeds NIST Category 5 (512-bit classical / $\ge 256$-bit quantum security across every primitive, with zero structured cyclotomic lattice ring dependencies)
 - **Cryptographic Primitives Included:**

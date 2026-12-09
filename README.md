@@ -24,8 +24,8 @@ Copyright (c) 2026 **Carsen Klock** — Licensed under the [MIT License](LICENSE
 
 - **Zero Structured Ring Lattices & Zero Lattice Dependency:**
   - **`BastionSig-512`** is **100% lattice-free**, combining two completely independent, zero-algebraic-structure hard problems in a Lean-4-proven SUF-CMA AND-combiner:
-    1. **`BastionSLH-512`**: 512-bit dual-hash stateless hypertree signature (`SHA3-512` + `BLAKE3-512`, $h=80$, FORS $k=48, a=12$, forgery $< 2^{-548}$ at $2^{64}$ signatures).
-    2. **`BastionZKP-SD-512`**: Novel 5-Pass CVE Zero-Knowledge Proof of Knowledge over **unstructured random linear codes in $\mathbb{F}_{2^8}$** ($n=1088, m=544, w=384 < d_{\text{GV}}=415$, **543.1-bit classical / 271.5-bit quantum ISD**, 272 rounds $\to 2^{-270.5}$ soundness).
+    1. **`BastionSLH-512` (v2)**: 512-bit dual-hash stateless hypertree signature (`SHA3-512` + `BLAKE3-512`, WOTS-32, $h=72, d=12$, FORS $k=44, a=13$, forgery $< 2^{-514.7}$ at $2^{64}$ signatures, **125,504 B**).
+    2. **`BastionZKP-SD-512` (v2)**: Novel **Hypercube Polynomial-Identity GGM-Tree MPC-in-the-Head** over **unstructured random linear codes in $\mathbb{F}_{2^8} \hookrightarrow \mathbb{F}_{2^{16}}$** ($n=1088, m=544, w=384 < d_{\text{GV}}=415$, **543.1-bit classical / 271.5-bit quantum ISD**, $N=1024$ parties, $R=27$ rounds $\to 2^{-270}$ soundness, **75,684 B** — 6.36× smaller than v1.0!).
   - **`BastionKEM-512`** eliminates all cyclotomic rings and combines:
     1. **`BastionCode-512`** (100% non-lattice): Quasi-cyclic syndrome decoding KEM over $\mathbb{F}_2[X]/(X^{180259}-1)$ with concatenated $\text{RS}(128,64) + \text{RM}(1,7)\times 11$ (**526.6-bit classical / 263.3-bit quantum ISD**, $\text{DFR} \le 2^{-304.4}$, CT = `45,130 B`).
     2. **`BastionPlainLWE-2048`** (zero algebraic ring structure): Pure dense unstructured matrix Plain-LWE ($n=2048, q=65536, \bar{m}=8, \bar{n}=16$, 4 bits/entry with 8-bit compressed `c_mat`, **434.5-bit classical / 394.3-bit quantum Core-SVP**, $\text{DFR} \le 2^{-270.7}$, CT = `32,896 B`).
@@ -64,9 +64,9 @@ Copyright (c) 2026 **Carsen Klock** — Licensed under the [MIT License](LICENSE
 | **SLH-DSA-256f** | NIST FIPS 205 (Hash-Based) | None (Non-Lattice) | 256 bits | 128.0 bits (Grover) | 64 B | 128 B | 49,856 B | Yes | No |
 | **SLH-DSA-256s** | NIST FIPS 205 (Hash-Based) | None (Non-Lattice) | 256 bits | 128.0 bits (Grover) | 64 B | 128 B | 29,792 B | Yes | No |
 | **FAEST-256s** | NIST Add. Sig R3 (MPCitH AES) | None (Symmetric) | 256 bits | 128.0 bits (Grover) | 64 B | 32 B | ~11,240 B | Yes | No |
-| **`BastionZKP-SD-512`** *(Standalone)* | **BastionPQ-512** (5-Pass $\mathbb{F}_{2^8}$ SD ZKP) | **None (0% Lattice, 0% Ring)** | **543.1 bits** | **271.5 bits (ISD) / 270.5b ZKP** | 608 B | **64 B** | ~398 KB | Yes | **Yes** |
-| **`BastionSLH-512`** *(Standalone)* | **BastionPQ-512** (Dual-Hash Hypertree) | **None (0% Lattice, 0% Algebraic)** | **512–548 bits** | **256.0–274.1 bits** | 128 B | **64 B** | 214,080 B | Yes | **Yes** |
-| **`BastionSig-512`** *(Hybrid Dual Non-Lattice)* | **BastionPQ-512** (SLH-512 + ZKP-SD-512) | **None (0% Lattice, 2 Indep. Families)** | **>512 bits** | **>256 bits** | **64 B** / 736 B | **64 B** | ~612 KB | Yes | **Yes** |
+| **`BastionZKP-SD-512`** *(Standalone)* | **BastionPQ-512** (Hypercube-MPCitH $\mathbb{F}_{2^8}$ SD) | **None (0% Lattice, 0% Ring)** | **543.1 bits** | **271.5 bits (ISD) / 270.0b ZKP** | 608 B | **64 B** | **75,684 B** (73.9 KB) | Yes | **Yes** |
+| **`BastionSLH-512`** *(Standalone)* | **BastionPQ-512** (WOTS-32 Dual-Hash Hypertree) | **None (0% Lattice, 0% Algebraic)** | **512–514.7 bits** | **256.0–257.4 bits** | 128 B | **64 B** | **125,504 B** (122.6 KB) | Yes | **Yes** |
+| **`BastionSig-512`** *(Hybrid Dual Non-Lattice)* | **BastionPQ-512** (SLH-512 + ZKP-SD-512) | **None (0% Lattice, 2 Indep. Families)** | **>512 bits** | **>256 bits** | **64 B** / 736 B | **64 B** | **201,196 B** (196.5 KB) | Yes | **Yes** |
 
 ### Symmetric / Authenticated Encryption
 
@@ -77,17 +77,17 @@ Copyright (c) 2026 **Carsen Klock** — Licensed under the [MIT License](LICENSE
 
 ---
 
-## Measured Release Benchmarks
+## Measured Release Benchmarks (v2.0.0)
 
 Measured on local x86_64 hardware via `cargo build --release` and `./target/release/bastion benchmark`:
 
-| Primitive | KeyGen | Encaps / Sign | Decaps / Verify | Compact Key Sizes |
+| Primitive | KeyGen | Encaps / Sign | Decaps / Verify | Exact Sizes (Compact SK / PK / Output) |
 | :--- | :---: | :---: | :---: | :--- |
-| **`BastionCode-512`** | **1.21 ms** | **2.70 ms** | **4.25 ms** | SK = 64 B, PK = 24,641 B |
-| **`BastionPlainLWE-2048`** | 75.01 ms | 51.48 ms | 49.45 ms | SK = 64 B, PK = 65,600 B |
-| **`BastionZKP-SD-512`** | **1.55 ms** | **66.03 ms** | **28.66 ms** | SK = 64 B, PK = 608 B |
-| **`BastionSLH-512`** | 48.27 ms | 1.95 s | **27.38 ms** | SK = 64 B, PK = 128 B |
-| **`BastionSig-512` (Combined)** | ~50 ms | ~2.01 s | ~56 ms | **PK = 64 B**, **SK = 64 B** |
+| **`BastionCode-512`** *(0%-Lattice KEM)* | **1.09 ms** | **2.57 ms** | **4.11 ms** | SK = 64 B, PK = 22,597 B, CT = 45,130 B |
+| **`BastionPlainLWE-2048`** *(Zero-Ring KEM)* | 49.41 ms | 43.07 ms | 51.39 ms | SK = 64 B, PK = 65,600 B, CT = 32,896 B |
+| **`BastionZKP-SD-512` v2** *(Hypercube-MPCitH)* | **8.13 ms** | 1.04 s | 574.5 ms | SK = 64 B, PK = 608 B, **Sig = 75,684 B** |
+| **`BastionSLH-512` v2** *(WOTS-32 Dual-Hash)* | 305.8 ms | 4.82 s | **25.05 ms** | SK = 64 B, PK = 128 B, **Sig = 125,504 B** |
+| **`BastionSig-512` v2** *(Combined Non-Lattice)* | ~314 ms | ~5.86 s | ~600 ms | **PK = 64 B**, **SK = 64 B**, **Sig = 201,196 B** |
 
 ---
 
@@ -95,13 +95,14 @@ Measured on local x86_64 hardware via `cargo build --release` and `./target/rele
 
 ### 1. Lean 4 Formal Verification (`proofs/`)
 
-All 6 proof modules compile cleanly under Lean 4.36.0 (`lake build`, 16/16 jobs, **0 errors, 0 warnings, 0 `sorry`, 0 custom axioms**):
+All **7** proof modules compile cleanly under Lean 4.36.0 (`lake build`, 18/18 jobs, **0 errors, 0 warnings, 0 `sorry`, 0 custom axioms**):
 
 - [`proofs/BastionProofs/Combiners.lean`](proofs/BastionProofs/Combiners.lean) — Dual-hash CR/SPR reductions, SUF-CMA/EUF-CMA AND-combiner reductions, transcript-bound anti-stripping theorem, 512-bit XOR split-key bijection, and **64-byte Committed Public Key security reduction** (`committed_pk_sig_reduction`).
 - [`proofs/BastionProofs/HashSignatures.lean`](proofs/BastionProofs/HashSignatures.lean) — **WOTS+ Checksum Invariant** proving any distinct message forces backward hash-chain inversion, plus **Indexed Merkle Path Binding** collision extractor.
-- [`proofs/BastionProofs/ZkpSyndrome.lean`](proofs/BastionProofs/ZkpSyndrome.lean) — **5-Pass CVE Completeness** and **Special Soundness Witness Extractor** over any finite field, plus exact kernel verification that $(256/510)^{272} < 2^{-270}$.
-- [`proofs/BastionProofs/LatticeAlgebra.lean`](proofs/BastionProofs/LatticeAlgebra.lean) — Exact deterministic 2-bit-per-entry Plain-LWE decryption correctness for all symbols $m \in \{0,1,2,3\}$ whenever $|e| \le 8191$.
-- [`proofs/BastionProofs/CodeBased.lean`](proofs/BastionProofs/CodeBased.lean) — Hamming metric triangle inequality and **Bounded-Distance Decoding Uniqueness** for $\text{RM}(1,7)\times 12$ ($t=383$) and $\text{RS}(128,64)$ ($t=32$).
+- [`proofs/BastionProofs/HypercubeMpc.lean`](proofs/BastionProofs/HypercubeMpc.lean) — **Hypercube Polynomial-Identity Beaver MPC Completeness & Soundness** over characteristic-2 fields, **Vanishing-Polynomial Hamming-Weight Bound**, and kernel verification that $1024^{27} = 2^{270}$ and WOTS-32 checksum capacity $(32-1)\cdot 103 < 32^3$.
+- [`proofs/BastionProofs/ZkpSyndrome.lean`](proofs/BastionProofs/ZkpSyndrome.lean) — **5-Pass CVE Completeness** and **Special Soundness Witness Extractor** over any finite field.
+- [`proofs/BastionProofs/LatticeAlgebra.lean`](proofs/BastionProofs/LatticeAlgebra.lean) — Exact deterministic 4-bit-per-entry Plain-LWE decryption correctness for all 16 symbols $m \in \{0,\dots,15\}$ whenever $|e| \le 2047$.
+- [`proofs/BastionProofs/CodeBased.lean`](proofs/BastionProofs/CodeBased.lean) — Hamming metric triangle inequality and **Bounded-Distance Decoding Uniqueness** for $\text{RM}(1,7)\times 11$ ($t=351$) and $\text{RS}(128,64)$ ($t=32$).
 - [`proofs/BastionProofs/QuantumBounds.lean`](proofs/BastionProofs/QuantumBounds.lean) — Exact integer proofs of **1,000-year and 10,000-year Margolus-Levitin & Solar Landauer bounds** ($< 2^{256}$) and strict security dominance over FIPS 203, 204, 205, 206, and HQC-256.
 
 ### 2. Reproducible Attack Simulations (`analysis/attack_simulations.py`)

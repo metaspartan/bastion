@@ -207,8 +207,10 @@ fn test_slh_512_sign_verify_and_forgery_rejection() {
 fn test_zkp_sd_512_sign_verify_and_forgery_rejection() {
     let mut drbg = rng::BastionDrbg::from_seed([0x9Au8; 64]);
     let (pk, sk) = zkp_sd_sig::keygen_from_seed(drbg.next_64());
-    let msg = b"Zero-knowledge unstructured F_256 syndrome decoding signature";
+    let msg = b"Hypercube polynomial-identity GGM-tree MPCitH GF(256) SD signature";
     let sig = zkp_sd_sig::sign_hedged(&sk, msg, &drbg.next_64());
+    assert_eq!(sig.len(), zkp_sd_sig::ZKP_SIG_BYTES);
+    assert_eq!(sig.len(), 75_684);
     assert!(zkp_sd_sig::verify(&pk, msg, &sig));
 
     assert!(!zkp_sd_sig::verify(&pk, b"altered message", &sig));

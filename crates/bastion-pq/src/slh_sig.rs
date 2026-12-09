@@ -2,15 +2,16 @@ use crate::ct::{ct_eq, zeroize_bytes};
 use crate::hash::{bastion_hash_512_chunks, bastion_tweak_512, bastion_xof_chunks};
 
 pub const SLH_N: usize = 64;
-pub const SLH_W: usize = 16;
-pub const SLH_LEN1: usize = 128;
-pub const SLH_LEN2: usize = 4;
+pub const SLH_W: usize = 32;
+pub const SLH_LOGW: usize = 5;
+pub const SLH_LEN1: usize = 103;
+pub const SLH_LEN2: usize = 3;
 pub const SLH_LEN: usize = SLH_LEN1 + SLH_LEN2;
-pub const SLH_H: usize = 80;
-pub const SLH_D: usize = 20;
+pub const SLH_H: usize = 72;
+pub const SLH_D: usize = 12;
 pub const SLH_HP: usize = SLH_H / SLH_D;
-pub const SLH_FORS_K: usize = 48;
-pub const SLH_FORS_A: usize = 12;
+pub const SLH_FORS_K: usize = 44;
+pub const SLH_FORS_A: usize = 13;
 pub const SLH_FORS_T: usize = 1 << SLH_FORS_A;
 
 pub const SLH_PK_BYTES: usize = 2 * SLH_N;
@@ -62,7 +63,7 @@ impl Adrs {
 }
 
 fn tweak_hash(pk_seed: &[u8; SLH_N], adrs: &Adrs, msg: &[u8]) -> [u8; SLH_N] {
-    bastion_tweak_512(b"BASTION-SLH-T-v1", pk_seed, &adrs.bytes, msg, &[])
+    bastion_tweak_512(b"BASTION-SLH-T-v2", pk_seed, &adrs.bytes, msg, &[])
 }
 
 fn tweak_hash_pair(
@@ -71,11 +72,11 @@ fn tweak_hash_pair(
     left: &[u8; SLH_N],
     right: &[u8; SLH_N],
 ) -> [u8; SLH_N] {
-    bastion_tweak_512(b"BASTION-SLH-H-v1", pk_seed, &adrs.bytes, left, right)
+    bastion_tweak_512(b"BASTION-SLH-H-v2", pk_seed, &adrs.bytes, left, right)
 }
 
 fn prf_node(pk_seed: &[u8; SLH_N], sk_seed: &[u8; SLH_N], adrs: &Adrs) -> [u8; SLH_N] {
-    bastion_tweak_512(b"BASTION-SLH-PRF-v1", pk_seed, &adrs.bytes, sk_seed, &[])
+    bastion_tweak_512(b"BASTION-SLH-PRF-v2", pk_seed, &adrs.bytes, sk_seed, &[])
 }
 
 fn wots_chain(
@@ -93,20 +94,25 @@ fn wots_chain(
     tmp
 }
 
-fn base_w16_with_checksum(msg: &[u8; SLH_N]) -> [usize; SLH_LEN] {
+fn base_w32_with_checksum(msg: &[u8; SLH_N]) -> [usize; SLH_LEN] {
     let mut digits = [0usize; SLH_LEN];
     let mut csum: usize = 0;
-    for i in 0..SLH_N {
-        let hi = (msg[i] >> 4) as usize;
-        let lo = (msg[i] & 0x0F) as usize;
-        digits[2 * i] = hi;
-        digits[2 * i + 1] = lo;
-        csum += (SLH_W - 1 - hi) + (SLH_W - 1 - lo);
+    let mut bit_pos = 0usize;
+    for i in 0..SLH_LEN1 {
+        let mut val = 0usize;
+        for b in 0..SLH_LOGW {
+            if bit_pos < 512 {
+                let bit = ((msg[bit_pos / 8] >> (bit_pos % 8)) & 1) as usize;
+                val |= bit << b;
+                bit_pos += 1;
+            }
+        }
+        digits[i] = val;
+        csum += SLH_W - 1 - val;
     }
-    digits[SLH_LEN1] = (csum >> 12) & 0x0F;
-    digits[SLH_LEN1 + 1] = (csum >> 8) & 0x0F;
-    digits[SLH_LEN1 + 2] = (csum >> 4) & 0x0F;
-    digits[SLH_LEN1 + 3] = csum & 0x0F;
+    digits[SLH_LEN1] = (csum >> 10) & 0x1F;
+    digits[SLH_LEN1 + 1] = (csum >> 5) & 0x1F;
+    digits[SLH_LEN1 + 2] = csum & 0x1F;
     digits
 }
 
@@ -141,7 +147,7 @@ fn wots_sign(
     pk_seed: &[u8; SLH_N],
     base_adrs: &Adrs,
 ) -> Vec<u8> {
-    let digits = base_w16_with_checksum(msg);
+    let digits = base_w32_with_checksum(msg);
     let mut prf_adrs = *base_adrs;
     prf_adrs.set_type(ADRS_WOTS_PRF);
     prf_adrs.bytes[20..24].copy_from_slice(&base_adrs.bytes[20..24]);
@@ -168,7 +174,7 @@ fn wots_pk_from_sig(
     pk_seed: &[u8; SLH_N],
     base_adrs: &Adrs,
 ) -> [u8; SLH_N] {
-    let digits = base_w16_with_checksum(msg);
+    let digits = base_w32_with_checksum(msg);
     let mut chain_adrs = *base_adrs;
     chain_adrs.set_type(ADRS_WOTS_HASH);
     chain_adrs.bytes[20..24].copy_from_slice(&base_adrs.bytes[20..24]);
@@ -462,9 +468,9 @@ impl Drop for SlhSecretKey {
 }
 
 pub fn keygen_from_seed(seed: [u8; 64]) -> (SlhPublicKey, SlhSecretKey) {
-    let sk_seed = bastion_hash_512_chunks(b"BASTION-SLH-SKSEED-v1", &[&seed]);
-    let sk_prf = bastion_hash_512_chunks(b"BASTION-SLH-SKPRF-v1", &[&seed]);
-    let pk_seed = bastion_hash_512_chunks(b"BASTION-SLH-PKSEED-v1", &[&seed]);
+    let sk_seed = bastion_hash_512_chunks(b"BASTION-SLH-SKSEED-v2", &[&seed]);
+    let sk_prf = bastion_hash_512_chunks(b"BASTION-SLH-SKPRF-v2", &[&seed]);
+    let pk_seed = bastion_hash_512_chunks(b"BASTION-SLH-PKSEED-v2", &[&seed]);
 
     let top_nodes = xmss_subtree(&sk_seed, &pk_seed, (SLH_D - 1) as u32, 0);
     let pk = SlhPublicKey {
@@ -484,9 +490,9 @@ fn hash_message(
     pk: &SlhPublicKey,
     msg: &[u8],
 ) -> ([u8; 72], u128, usize) {
-    let mut digest = [0u8; 82];
+    let mut digest = [0u8; 81];
     bastion_xof_chunks(
-        b"BASTION-SLH-HMSG-v1",
+        b"BASTION-SLH-HMSG-v2",
         &[r, &pk.pk_seed, &pk.pk_root, msg],
         &mut digest,
     );
@@ -494,7 +500,7 @@ fn hash_message(
     md.copy_from_slice(&digest[..72]);
 
     let mut idx_bytes = [0u8; 16];
-    idx_bytes[6..16].copy_from_slice(&digest[72..82]);
+    idx_bytes[7..16].copy_from_slice(&digest[72..81]);
     let full_idx = u128::from_be_bytes(idx_bytes);
     let leaf_mask = (1u128 << SLH_HP) - 1;
     let leaf_idx = (full_idx & leaf_mask) as usize;
@@ -503,7 +509,7 @@ fn hash_message(
 }
 
 pub fn sign_hedged(sk: &SlhSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<u8> {
-    let r = bastion_hash_512_chunks(b"BASTION-SLH-R-v1", &[&sk.sk_prf, opt_rand, msg]);
+    let r = bastion_hash_512_chunks(b"BASTION-SLH-R-v2", &[&sk.sk_prf, opt_rand, msg]);
     let (md, mut tree_idx, mut leaf_idx) = hash_message(&r, &sk.pk, msg);
 
     let (fors_sig, mut current_root) =

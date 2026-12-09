@@ -1,9 +1,10 @@
 use crate::hash::bastion_hash_512_chunks;
 use crate::rng::BastionDrbg;
 use crate::slh_sig::{self, SlhPublicKey, SlhSecretKey, SLH_PK_BYTES, SLH_SIG_BYTES};
-use crate::zkp_sd_sig::{self, ZkpSdPublicKey, ZkpSdSecretKey, ZKP_PK_BYTES};
+use crate::zkp_sd_sig::{self, ZkpSdPublicKey, ZkpSdSecretKey, ZKP_PK_BYTES, ZKP_SIG_BYTES};
 
 pub const HYBRID_SIG_PK_BYTES: usize = SLH_PK_BYTES + ZKP_PK_BYTES;
+pub const HYBRID_SIG_BYTES: usize = 8 + SLH_SIG_BYTES + ZKP_SIG_BYTES;
 pub const COMPACT_SIG_PK_BYTES: usize = 64;
 pub const COMPACT_SIG_SK_BYTES: usize = 64;
 
@@ -148,7 +149,7 @@ impl BastionSignature {
         }
         let slh_len = u32::from_le_bytes(bytes[0..4].try_into().unwrap()) as usize;
         let zkp_len = u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize;
-        if slh_len != SLH_SIG_BYTES || bytes.len() != 8 + slh_len + zkp_len {
+        if slh_len != SLH_SIG_BYTES || zkp_len != ZKP_SIG_BYTES || bytes.len() != 8 + slh_len + zkp_len {
             return Err("Invalid BastionSig-512 signature length");
         }
         Ok(Self {

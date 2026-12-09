@@ -1,11 +1,11 @@
 [package]
 name = "bastion-pq"
-version = "1.1.0"
+version = "2.0.0"
 edition = "2021"
 authors = ["Carsen Klock"]
 license = "MIT"
-description = "Ultra-high-assurance zero-structured-lattice post-quantum cryptographic suite exceeding NIST Level 5 with 64-byte compact keys, multi-assumption combiners, and Lean 4 formal proofs"
-repository = "https://github.com/carsenklock/bastion-pq"
+description = "Ultra-high-assurance zero-structured-lattice post-quantum cryptographic suite exceeding NIST Level 5 with 64-byte compact keys, Hypercube-MPCitH ZKP signatures, and Lean 4 formal proofs"
+repository = "https://github.com/metaspartan/bastion"
 keywords = ["cryptography", "post-quantum", "kem", "signatures", "pqc"]
 categories = ["cryptography"]
 

@@ -1,6 +1,7 @@
 import BastionProofs.Combiners
 import BastionProofs.HashSignatures
 import BastionProofs.ZkpSyndrome
+import BastionProofs.HypercubeMpc
 import BastionProofs.LatticeAlgebra
 import BastionProofs.CodeBased
 import BastionProofs.QuantumBounds

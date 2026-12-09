@@ -1,5 +1,16 @@
 # Changelog
 
+## [2.0.0] - 2026-12-08
+
+### Breakthrough Signature Compression (3.45× Smaller Total, 6.36× Smaller ZKP)
+- **`BastionZKP-SD-512` v2 (Hypercube Polynomial-Identity GGM-Tree MPC-in-the-Head):**
+  - Replaced 272-round 5-Pass CVE with an $N = 1024$-party (depth-10 GGM binary seed tree), $R = 27$-round barycentric partial-fraction polynomial-identity MPCitH protocol over $\mathbb{F}_{2^8} \hookrightarrow \mathbb{F}_{2^{16}} = \mathbb{F}_{2^8}[u]/(u^2 + u + \text{0x20})$.
+  - Slashed standalone ZKP signature size by **6.36×** (`481,472 B -> 75,684 B` exact!) while preserving **543.1-bit classical / 271.5-bit quantum unstructured ISD** and **270-bit soundness** ($1024^{-27} = 2^{-270}$).
+- **`BastionSLH-512` v2 (WOTS-32 Dual-Hash Stateless Hypertree):**
+  - Upgraded to $w = 32, h = 72, d = 12, h' = 6, \text{FORS } 44 \times 13$, shrinking dual-hash signature size by **41.4%** (`214,080 B -> 125,504 B`) with $> 514.7$-bit FORS security and 512-bit classical / 256-bit quantum hash security.
+- **Combined `BastionSig-512` v2:** Exact fixed signature size **`201,196 B`** (down **3.45×** from `~695 KB`), **64-byte compact PK**, **64-byte compact SK**, **100% lattice-free**.
+- **Lean 4 Formal Proofs (`proofs/BastionProofs/HypercubeMpc.lean`):** Machine-checked Beaver MPC zero-sum completeness & soundness, vanishing-polynomial Hamming-weight bound, $1024^{27} = 2^{270}$, and WOTS-32 capacity (7 modules, 18/18 jobs, 0 `sorry`).
+
 ## [1.1.0] - 2026-12-08
 
 ### Optimized

@@ -164,11 +164,11 @@ def main():
     hqc256_prange = prange_isd_bits(2 * 57637, 57637, 2 * 131)
     code_pbit, code_rm_log2, code_dfr_log2 = hqc_dfr_log2(p_code, 263, 277, 277, 128, 64, 11)
 
-    zkp_n, zkp_m, zkp_w, zkp_rounds = 1088, 544, 384, 272
+    zkp_n, zkp_m, zkp_w, zkp_parties, zkp_rounds = 1088, 544, 384, 1024, 27
     zkp_gv = fq_gv_distance(zkp_n, zkp_m, 256)
     zkp_prange = prange_isd_bits(zkp_n, zkp_n - zkp_m, zkp_w)
     zkp_peters = fq_peters_isd_bits(zkp_n, zkp_m, zkp_w, 256)
-    zkp_soundness = zkp_rounds * math.log2(256.0 / 510.0)
+    zkp_soundness = -zkp_rounds * math.log2(zkp_parties)
 
     plwe_beta, plwe_cl, plwe_qu, plwe_qu_opt = lwe_core_svp(2048, 65536, math.sqrt(1.5))
     mlkem1024_beta, mlkem1024_cl, mlkem1024_qu, _ = lwe_core_svp(1024, 3329, 1.0)
@@ -178,7 +178,7 @@ def main():
     pd3 = prod_dist(cbd3, cbd3)
     plwe_dfr_log2 = exact_chernoff_mgf_log2(pd3, 2 * 2048, 2047 - 128 - 3) + 1.0 + math.log2(128.0)
 
-    slh_fors_log2 = fors_forgery_log2(80, 48, 12, 64)
+    slh_fors_log2 = fors_forgery_log2(72, 44, 13, 64)
 
     report = {
         "suite": "BastionPQ-512",
@@ -210,10 +210,12 @@ def main():
             "dfr_log2": round(plwe_dfr_log2, 2),
         },
         "zkp_sd_sig": {
-            "field": "GF(256)",
+            "protocol": "Hypercube-Polynomial-Identity-GGM-MPCitH",
+            "field": "GF(256) embedded in GF(2^16)",
             "n": zkp_n,
             "m": zkp_m,
             "w": zkp_w,
+            "parties_N": zkp_parties,
             "gilbert_varshamov_dist": zkp_gv,
             "unique_solution": zkp_w < zkp_gv,
             "prange_isd_classical_bits": round(zkp_prange, 2),
@@ -221,16 +223,19 @@ def main():
             "grover_isd_quantum_bits": round(zkp_peters / 2.0, 2),
             "soundness_rounds": zkp_rounds,
             "soundness_error_log2": round(zkp_soundness, 2),
+            "exact_sig_bytes": 75684,
         },
         "slh_512_sig": {
             "hash_bytes": 64,
             "hash_classical_preimage_bits": 512,
             "hash_quantum_grover_bits": 256,
-            "hypertree_h": 80,
-            "layers_d": 20,
-            "fors_k": 48,
-            "fors_a": 12,
+            "wots_w": 32,
+            "hypertree_h": 72,
+            "layers_d": 12,
+            "fors_k": 44,
+            "fors_a": 13,
             "fors_forgery_log2_at_2p64_sigs": round(slh_fors_log2, 2),
+            "exact_sig_bytes": 125504,
         },
         "nist_baselines": {
             "ml_kem_1024_classical_core_svp": round(mlkem1024_cl, 2),
@@ -250,8 +255,8 @@ def main():
     assert plwe_dfr_log2 < -256.0
     assert zkp_w < zkp_gv
     assert zkp_peters > 500.0
-    assert zkp_soundness < -270.0
-    assert slh_fors_log2 < -540.0
+    assert zkp_soundness <= -270.0
+    assert slh_fors_log2 < -512.0
 
     print(json.dumps(report, indent=2))
     return 0
