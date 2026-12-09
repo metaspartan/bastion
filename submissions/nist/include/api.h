@@ -28,6 +28,10 @@ extern "C" {
 #define BASTION_ZKPSD512_SIGBYTES 35369
 #define BASTION_ZKPSD512_Q256_SIGBYTES 76598
 
+#define BASTION_MQ512_PUBLICKEYBYTES 23320
+#define BASTION_MQ512_SECRETKEYBYTES 64
+#define BASTION_MQ512_SIGBYTES 2384
+
 #define BASTION_AEAD_KEYBYTES 64
 #define BASTION_AEAD_NONCEBYTES 32
 #define BASTION_AEAD_TAGBYTES 64
@@ -62,6 +66,10 @@ int bastion_zkpsd512_verify(const unsigned char *sig, unsigned long long siglen,
 
 int bastion_zkpsd512_q256_sign_derand(unsigned char *sig, unsigned long long *siglen, const unsigned char *m, unsigned long long mlen, const unsigned char *sk, const unsigned char *opt_rand);
 int bastion_zkpsd512_q256_verify(const unsigned char *sig, unsigned long long siglen, const unsigned char *m, unsigned long long mlen, const unsigned char *pk);
+
+int bastion_mq512_keypair_derand(unsigned char *pk, unsigned char *sk, const unsigned char *seed);
+int bastion_mq512_sign_derand(unsigned char *sig, unsigned long long *siglen, const unsigned char *m, unsigned long long mlen, const unsigned char *sk, const unsigned char *opt_rand);
+int bastion_mq512_verify(const unsigned char *sig, unsigned long long siglen, const unsigned char *m, unsigned long long mlen, const unsigned char *pk);
 
 #ifdef __cplusplus
 }

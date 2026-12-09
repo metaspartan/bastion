@@ -46,6 +46,22 @@ theorem wots_c_unforgeability (d1 d2 : List Nat)
   intro hall
   exact hne (list_ge_same_sum_eq d1 d2 hlen hsum hall)
 
+def gf16MulU8 (a b : UInt8) : UInt8 :=
+  let rec go (aa bb acc : UInt8) : Nat → UInt8
+    | 0 => acc &&& 0x0F
+    | n + 1 =>
+      let acc' := if (bb &&& 1) == 1 then acc ^^^ aa else acc
+      let hi := (aa >>> 3) &&& 1
+      let aa' := if hi == 1 then ((aa <<< 1) &&& 0x0F) ^^^ 0x03 else (aa <<< 1) &&& 0x0F
+      go aa' (bb >>> 1) acc' n
+  go (a &&& 0x0F) (b &&& 0x0F) 0 4
+
+def gf16InvU8 (a : UInt8) : UInt8 :=
+  let a2 := gf16MulU8 a a
+  let a4 := gf16MulU8 a2 a2
+  let a8 := gf16MulU8 a4 a4
+  gf16MulU8 (gf16MulU8 a2 a4) a8
+
 def gf256MulU8 (a b : UInt8) : UInt8 :=
   let rec go (aa bb acc : UInt8) : Nat → UInt8
     | 0 => acc

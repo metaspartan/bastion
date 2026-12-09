@@ -1,6 +1,6 @@
-# Lean 4 Formal Verification & Rust Cross-Check Catalog (`v6.0.0`)
+# Lean 4 Formal Verification & Rust Cross-Check Catalog (`v7.0.0`)
 
-BastionPQ-512 ships with **9 self-contained Lean 4.36.0 proof modules** plus a compiled Lean 4 executable verifier (`lake exe bastion_lean_verify`) verified with **zero `sorry`**, **zero warnings**, and **zero custom axioms** (`lake build`, 27/27 jobs).
+BastionPQ-512 ships with **10 self-contained Lean 4.36.0 proof modules** plus a compiled Lean 4 executable verifier (`lake exe bastion_lean_verify`) verified with **zero `sorry`**, **zero warnings**, and **zero custom axioms** (`lake build`, 29/29 jobs).
 
 ---
 
@@ -38,4 +38,5 @@ python analysis/lean_rust_crosscheck.py
 | [`ZkpSyndrome.lean`](../proofs/BastionProofs/ZkpSyndrome.lean) | `cve_5pass_completeness`, `cve_5pass_special_soundness_extractor` | Completeness and special-soundness witness extraction for 5-Pass CVE over any finite field |
 | [`LatticeAlgebra.lean`](../proofs/BastionProofs/LatticeAlgebra.lean) | `plain_lwe_message_bits`, `plain_lwe_decode_correct_all` | Exact deterministic 4-bit-per-entry Plain-LWE decoding for all $m \in \{0,\dots,15\}$ whenever $|e| \le 2047$ |
 | [`CodeBased.lean`](../proofs/BastionProofs/CodeBased.lean) | `hammingDist_triangle`, `bounded_distance_decoding_unique`, `bastion_rm_min_distance`, `bastion_rs_min_distance` | Unique bounded-distance decoding for $\text{RM}(1,7)^{11}$ ($t=351$) and $\text{RS}(128,64)$ ($t=32$) |
+| [`WhippedUov.lean`](../proofs/BastionProofs/WhippedUov.lean) | `uov_oil_vanishing_char2`, `whipped_polar_vanishes_on_oil`, `whipped_diag_linear_in_oil`, `whipped_cross_bilinear_cancels_oil_quad`, `gf16_inv_all_15_nonzero`, `bastion_mq512_exact_params_and_minrank_defense` | Whipped-UOV oil-subspace vanishing, bilinear polar cancellation, exhaustive $\mathbb{F}_{16}$ inversion, and exact `BastionMQ-512` (`2,384 B` sig, $v = m = 272$ Rectangular-MinRank defense) parameter bounds |
 | [`QuantumBounds.lean`](../proofs/BastionProofs/QuantumBounds.lean) | `grover_margin_over_nist_level5`, `kardashev_ii_solar_dyson_margolus_levitin_10000y_bound`, `kardashev_ii_solar_dyson_landauer_10000y_bound`, `bastion_kem_conservative_margin_over_fips203`, `bastion_sig_conservative_margin_over_fips204`, `bastion_lattice_classification_accurate`, `bastion_v6_all_primary_and_q256_bounds_clear_256b_quantum` | Kardashev-II Solar Dyson Sphere Margolus-Levitin ($< 2^{239}$) & Landauer ($< 2^{202}$) generic-search inequalities, accurate lattice & QROM classification, and $\ge 256$-bit conservative quantum verification across all primary + Q256 primitives |

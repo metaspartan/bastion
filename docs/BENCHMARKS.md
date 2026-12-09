@@ -9,6 +9,7 @@ Measured on x86_64 hardware using `cargo build --release --workspace` and `./tar
 | **`BastionCode-512` v6 (CT GF256, 0% Lattice)** | **0.73 ms** | **1.53 ms** | **2.33 ms** | SK = 64 B, PK = 22,597 B, CT = 45,130 B (**Wire = 67,727 B**) |
 | **`BastionPlainLWE-1920` v6 ($\eta=2$, 14b/14b)** | **3.79 ms** *(9.3× faster vs v5)* | **5.18 ms** *(6.3× faster)* | **5.07 ms** *(6.5× faster)* | SK = 64 B, PK = **53,824 B**, CT = **27,008 B** (**Wire = 80,832 B**) |
 | **`BastionKEM-512` v6 (Dual-Pillar Hybrid)** | **~4.5 ms** *(8.0× faster)* | **~6.7 ms** *(5.1× faster)* | **~7.4 ms** *(4.9× faster)* | SK = 64 B, PK = **76,421 B**, CT = **72,138 B** (**Wire = 148,559 B**) |
+| **`BastionMQ-512` v7 (Whipped UOV $\mathbb{F}_{16}$)** | **17.5 ms** | **39.0 ms** | **22.1 ms** | SK = 64 B, PK = 23,320 B (64 B commit), Sig = **`2,384 B`** (**Wire = 25,704 B**) |
 | **`BastionZKP-SD-512` v6 (19×13 + 17b grind)** | **1.58 ms** | **336.7 ms** | **296.0 ms** | SK = 64 B, PK = 637 B, Sig = **35,369 B** (**Wire = 36,006 B**) |
 | **`BastionZKP-SD-512-Q256` v6 (42×12 + 12b, $\mathbb{F}_{2^{520}}$)** | **1.58 ms** | **363.9 ms** | **269.6 ms** | SK = 64 B, PK = 637 B, Sig = **76,598 B** (**Wire = 77,235 B**) |
 | **`BastionSLH-512` v6 (WOTS+C / FORS+C)** | **149.2 ms** | **2.44 s** | **52.7 ms** *(1.5× faster)* | SK = 64 B, PK = 128 B, Sig = **89,840 B** (**Wire = 89,968 B**) |

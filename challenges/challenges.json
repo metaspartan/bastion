@@ -1,8 +1,8 @@
 {
   "suite": "BastionPQ-512",
-  "version": "6.1.0",
-  "challenge_count": 7,
-  "verification_rule": "Submit the recovered secret vector s such that SHA3-512(prefix || s) matches solution_sha3_512_commitment and H*s = syndrome (or ||b - A*s||_inf <= 2).",
+  "version": "7.0.0",
+  "challenge_count": 10,
+  "verification_rule": "Submit the recovered secret vector s (or oil matrix O) such that SHA3-512(prefix || secret) matches solution_sha3_512_commitment.",
   "challenges": [
     {
       "challenge_id": "SD-L1-TOY-32b",
@@ -164,6 +164,75 @@
         5391
       ],
       "solution_sha3_512_commitment": "8b704cc24c902765994e94ceb15de54e3bf9c22c083af0376fa48b360f82ec13940f2a2d0b72a75ee3826ab9a2047bde560888e889f91ab3f8d2dfd63779a3ec"
+    },
+    {
+      "challenge_id": "MQ-L1-TOY-32b",
+      "problem": "Whipped UOV Oil-Space Key Recovery over F_16 (BastionMQ-512 Family)",
+      "estimated_classical_bits": "~32b (Kipnis-Shamir / MinRank toy)",
+      "params": {
+        "m": 12,
+        "v": 12,
+        "o": 4,
+        "n": 16,
+        "k": 4,
+        "q": 16,
+        "minrank_v_le_m": true
+      },
+      "seed_pk_hex": "eca101c6efbb9d016968c8ed1ad83b647baadaa8e54e18d409615793e512c88410b0d900ba3524ed1f4a540e94b8e5a419791411058397d63584098e7c18f2cc",
+      "p3_first_eqs_hex": [
+        "040f090c0b0006080e02",
+        "0e0b0107080c0204090a",
+        "0a0c02020f090e010500",
+        "0d090401000900020f0a"
+      ],
+      "p3_upper_tri_entries_per_eq": 10,
+      "solution_sha3_512_commitment": "64a3d79a4164397447fe2cce66894ee113c12df30d774c1294d3c36e1c019ff6c29b4ed1b678c0d3844022a7f46d03a6a95428916170714be3986c2712f8329e"
+    },
+    {
+      "challenge_id": "MQ-L2-REDUCED-80b",
+      "problem": "Whipped UOV Oil-Space Key Recovery over F_16 (BastionMQ-512 Family)",
+      "estimated_classical_bits": "~80b (reduced Whipped-UOV target)",
+      "params": {
+        "m": 32,
+        "v": 32,
+        "o": 6,
+        "n": 38,
+        "k": 6,
+        "q": 16,
+        "minrank_v_le_m": true
+      },
+      "seed_pk_hex": "cd153641d64ddc764aa9d42884798c3a857fb1456825100c3a29133e7f1e66614fd260bc306f69e80f036e66140c73b3815eda7d81b1b94cfc728b8fb99ecd79",
+      "p3_first_eqs_hex": [
+        "0701000107060d020001030b0b06020b0b0c030a01",
+        "0d0f00030d05050b0a020e0c080502050d0b0c090b",
+        "0b050207090d0a070f040a0d050b0f0d09080c0800",
+        "0d000509050f090b0200060502030d090c0a080c0f"
+      ],
+      "p3_upper_tri_entries_per_eq": 21,
+      "solution_sha3_512_commitment": "68cf82fb758d99ab4e2f8c15dc1f03cd1e8a5a9d95372205d006890377b6f7527f9096ad7f9035427b9150b4354018f5bbc135a7f7ded83eae4588f699ad1bf8"
+    },
+    {
+      "challenge_id": "MQ-L3-FULL-556b",
+      "problem": "Whipped UOV Oil-Space Key Recovery over F_16 (BastionMQ-512 Family)",
+      "estimated_classical_bits": "556b C / 401b Q (Full BastionMQ-512 v7)",
+      "params": {
+        "m": 272,
+        "v": 272,
+        "o": 18,
+        "n": 290,
+        "k": 16,
+        "q": 16,
+        "minrank_v_le_m": true
+      },
+      "seed_pk_hex": "a4555904200061f77f8563904a51fd899086f6d642af08578a5e0ca43a6697263fe7ed6cb8877fd8722179f10d525230ffe4604bb6f2fc0024364894a5a0ba81",
+      "p3_first_eqs_hex": [
+        "020b0e0f0e0d000c050e0306050c0908010e0c050e0b0d0a0406080809050b090c0203020c090c0501050208020a02060b0f01080a04030f07080102020e040e0b000c0c090300030300070b0f0f080a020f0903040408060d0d080d0d0805020f0d0e0f0e0f04080400040b09070d020b0b0f04020b000d0a070c01010a0a0d0c0c000c00030b04040c09070d060703050d050c080b0f060f0f0f0c090c0d0902020704060f0106050c0f",
+        "01050903070e000b080b00080801010506010108000f0707040d020408000a0507020e0a0f0e040806060004050d0a0e0c000e0205000e030a050a070304090f0c040a0d06050b030c0a070701090d0704030c0c010d050e05050e02070b05070e05040d080d060e07080902070e0e07000504060f0f0d040b070f090e0503030c0e08060802080c0d0a080d000d0a0b050d0a0d020c0f08040d090e0c04060802020601040a000305020e",
+        "07000d07050c0007020900040e0e0a05040908040e0e0b000b000504010e02060204020001030e010e030a060e010a0c020b0b040f0c0907070f0407070d0f05000a08060b0f080e0a020c0c050802060b070505070f0b08080e0a03060d0f0d080408000d050d0c03000d010b0a0c0b0f0f08070708070c07030c0c000b0e09040303020b0f04050b05060c0602030c0605080102090100070000060805080d0406000c0a0008030e0708",
+        "0c0f0300030b000708060d0109050e0a030b0e0f02090d0f030e070f090c030c060900080c050409000a04050d0107050a0f0c010e03030f0509010f0a010b090d010e02040a0b010c03080f0f09080008010907040c0d0e060206010f04000a0808030801060d000e02080e080f0b070b06050409090c0201040201060b050b00000e03090a02000a0b05010b0103060a0f0c0a080b040d050e00000f030a070b0e070e0004070500070c"
+      ],
+      "p3_upper_tri_entries_per_eq": 171,
+      "solution_sha3_512_commitment": "101c28eef93bbdd265765ae61e5b4bc340041b04fbd504bd8c096f3686b9f473db98685d79a9d4e2ac481241cbab1ea8668c8eb2fa0919e0bdada9acec42e00d"
     }
   ]
 }

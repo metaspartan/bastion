@@ -244,6 +244,73 @@ def scrutiny_qrom_and_fiat_shamir():
     }
 
 
+def scrutiny_whipped_uov_mq512():
+    m = 272
+    v = 272
+    o = 18
+    n = v + o
+    k = 16
+    q = 16
+    kn = k * n
+    tw_fix = kn // m
+    m_eff = m - tw_fix + 1
+
+    def d_reg_f16(nv: int, ne: int) -> int:
+        max_d = 120
+        c = [1] + [0] * max_d
+        for _ in range(ne):
+            nxt = list(c)
+            for d in range(2, max_d + 1):
+                nxt[d] -= c[d - 2]
+            c = nxt
+        for _ in range(nv):
+            nxt = list(c)
+            for d in range(16, max_d + 1):
+                nxt[d] -= c[d - 16]
+            c = nxt
+        for _ in range(nv):
+            for d in range(1, max_d + 1):
+                c[d] += c[d - 1]
+        for d in range(1, max_d + 1):
+            if c[d] <= 0:
+                return d
+        return max_d
+
+    best_cl = 1e9
+    best_q = 1e9
+    for a in range(0, m_eff - 10, 4):
+        nv = m_eff - a
+        dr = d_reg_f16(nv, m_eff)
+        cols = log2_comb(nv + dr, dr)
+        solve_bits = 2.0 * cols + math.log2(max(1, nv))
+        best_cl = min(best_cl, a * 4.0 + solve_bits)
+        best_q = min(best_q, a * 2.0 + solve_bits)
+
+    ks_cl = 4.0 * (v - o)
+    ks_q = 2.0 * (v - o)
+    sig_bytes = 64 + (k * n) // 2
+    pk_bytes = 64 + (m * (o * (o + 1) // 2)) // 2
+
+    return {
+        "target": "BastionMQ-512 v7 (Whipped UOV over F_16: m=272, v=272, o=18, k=16, n=290)",
+        "irreducible_emulsifier": "z^272 + z^5 + z^2 + 0x02 over F_16",
+        "rectangular_minrank_defense_v_le_m": (n - o) <= m,
+        "thomae_wolf_effective_m": m_eff,
+        "direct_hybrid_xl_wiedemann_classical_bits": round(best_cl, 2),
+        "direct_hybrid_xl_wiedemann_quantum_bits": round(best_q, 2),
+        "kipnis_shamir_classical_bits": round(ks_cl, 2),
+        "kipnis_shamir_quantum_bits": round(ks_q, 2),
+        "intersection_ratio_n_over_o": round(n / float(o), 2),
+        "target_hash_entropy_bits": 4 * m,
+        "pk_bytes": pk_bytes,
+        "compact_pk_commit_bytes": 64,
+        "sk_bytes": 64,
+        "sig_bytes": sig_bytes,
+        "smaller_than_mldsa87_4627b": sig_bytes < 4627,
+        "clears_512b_classical_and_256b_quantum": best_cl >= 512.0 and best_q >= 256.0 and ks_q >= 256.0,
+    }
+
+
 def live_toy_break_validation():
     rng = random.Random(20261209)
     q = 257
@@ -293,12 +360,13 @@ def live_toy_break_validation():
 def main():
     report = {
         "suite": "BastionPQ-512",
-        "version": "6.1.0",
+        "version": "7.0.0",
         "scrutiny_1_algebraic_xl_and_minrank_on_zkp": scrutiny_algebraic_xl_on_zkp_sd(),
         "scrutiny_2_albrecht_lattice_suite_on_plain_lwe": scrutiny_albrecht_lattice_suite(),
         "scrutiny_3_qc_sd_doom_bjmm_bothmay_gjs": scrutiny_code_kem_attacks(),
         "scrutiny_4_qrom_fiat_shamir_and_fors_c": scrutiny_qrom_and_fiat_shamir(),
-        "scrutiny_5_live_toy_key_recovery_sanity": live_toy_break_validation(),
+        "scrutiny_5_whipped_uov_bastion_mq512": scrutiny_whipped_uov_mq512(),
+        "scrutiny_6_live_toy_key_recovery_sanity": live_toy_break_validation(),
     }
 
     assert not report["scrutiny_1_algebraic_xl_and_minrank_on_zkp"]["algebraic_beats_regular_isd"]
@@ -307,7 +375,10 @@ def main():
     assert report["scrutiny_3_qc_sd_doom_bjmm_bothmay_gjs"]["clears_256b_quantum_under_both_may_doom"]
     assert report["scrutiny_4_qrom_fiat_shamir_and_fors_c"]["q256_standalone_clears_256b_qrom"]
     assert report["scrutiny_4_qrom_fiat_shamir_and_fors_c"]["dual_sig_clears_256b_qrom"]
-    assert report["scrutiny_5_live_toy_key_recovery_sanity"]["toy_secret_recovered_exact"]
+    assert report["scrutiny_5_whipped_uov_bastion_mq512"]["rectangular_minrank_defense_v_le_m"]
+    assert report["scrutiny_5_whipped_uov_bastion_mq512"]["smaller_than_mldsa87_4627b"]
+    assert report["scrutiny_5_whipped_uov_bastion_mq512"]["clears_512b_classical_and_256b_quantum"]
+    assert report["scrutiny_6_live_toy_key_recovery_sanity"]["toy_secret_recovered_exact"]
 
     out_path = os.path.join("analysis", "cryptanalysis_scrutiny_report.json")
     with open(out_path, "w", encoding="utf-8") as f:

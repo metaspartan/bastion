@@ -1,6 +1,6 @@
 {
   "suite": "BastionPQ-512",
-  "version": "6.1.0",
+  "version": "7.0.0",
   "scrutiny_1_algebraic_xl_and_minrank_on_zkp": {
     "target": "BastionZKP-SD-512 / Q256 (5-block F_256 SD: n=1060, k=487, m=573, w=435)",
     "quadratic_system_variables": 922,
@@ -60,7 +60,25 @@
     "q256_standalone_clears_256b_qrom": true,
     "dual_sig_clears_256b_qrom": true
   },
-  "scrutiny_5_live_toy_key_recovery_sanity": {
+  "scrutiny_5_whipped_uov_bastion_mq512": {
+    "target": "BastionMQ-512 v7 (Whipped UOV over F_16: m=272, v=272, o=18, k=16, n=290)",
+    "irreducible_emulsifier": "z^272 + z^5 + z^2 + 0x02 over F_16",
+    "rectangular_minrank_defense_v_le_m": true,
+    "thomae_wolf_effective_m": 256,
+    "direct_hybrid_xl_wiedemann_classical_bits": 556.04,
+    "direct_hybrid_xl_wiedemann_quantum_bits": 401.08,
+    "kipnis_shamir_classical_bits": 1016.0,
+    "kipnis_shamir_quantum_bits": 508.0,
+    "intersection_ratio_n_over_o": 16.11,
+    "target_hash_entropy_bits": 1088,
+    "pk_bytes": 23320,
+    "compact_pk_commit_bytes": 64,
+    "sk_bytes": 64,
+    "sig_bytes": 2384,
+    "smaller_than_mldsa87_4627b": true,
+    "clears_512b_classical_and_256b_quantum": true
+  },
+  "scrutiny_6_live_toy_key_recovery_sanity": {
     "toy_plain_lwe_dim": 4,
     "toy_secret_recovered_exact": true,
     "exhaustive_attempts": 50,

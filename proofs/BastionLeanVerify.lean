@@ -43,8 +43,16 @@ def main : IO Unit := do
   let shamirZero := shamirLagrangeAtZero shamirXs shamirYs
   let qsValid := quicksilverCheckSpec a264 b264 c264 a264 b264 0x00 0x57
 
+  let gf16Pairs : Array (UInt8 × UInt8) := #[
+    (0, 15), (1, 13), (2, 8), (5, 11), (9, 14), (15, 15)
+  ]
+  let gf16Muls := gf16Pairs.map (fun (a, b) => gf16MulU8 a b)
+  let gf16Invs := (#[1, 2, 5, 9, 13, 15] : Array UInt8).map gf16InvU8
+
   IO.println "{"
-  IO.println "  \"suite_version\": \"6.1.0\","
+  IO.println "  \"suite_version\": \"7.0.0\","
+  IO.println s!"  \"gf16_muls\": \"{bytesToHex gf16Muls}\","
+  IO.println s!"  \"gf16_invs\": \"{bytesToHex gf16Invs}\","
   IO.println s!"  \"gf256_muls\": \"{bytesToHex gf256Muls}\","
   IO.println s!"  \"gf256_invs\": \"{bytesToHex gf256Invs}\","
   IO.println s!"  \"f264_mul\": \"{bytesToHex c264}\","

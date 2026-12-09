@@ -56,10 +56,22 @@ int main(void) {
     zkp_q256_sig[200] ^= 0x01;
     if (bastion_zkpsd512_q256_verify(zkp_q256_sig, zkp_q256_siglen, msg, sizeof(msg) - 1, zkp_pk) == 0) return 18;
 
+    unsigned char *mq_pk = (unsigned char *)malloc(BASTION_MQ512_PUBLICKEYBYTES);
+    unsigned char mq_sk[BASTION_MQ512_SECRETKEYBYTES];
+    unsigned char mq_sig[BASTION_MQ512_SIGBYTES];
+    unsigned long long mq_siglen = 0;
+    if (bastion_mq512_keypair_derand(mq_pk, mq_sk, zkp_seed) != 0) return 19;
+    if (bastion_mq512_sign_derand(mq_sig, &mq_siglen, msg, sizeof(msg) - 1, mq_sk, zkp_rand) != 0) return 20;
+    if (mq_siglen != BASTION_MQ512_SIGBYTES) return 21;
+    if (bastion_mq512_verify(mq_sig, mq_siglen, msg, sizeof(msg) - 1, mq_pk) != 0) return 22;
+    mq_sig[64] ^= 0x01;
+    if (bastion_mq512_verify(mq_sig, mq_siglen, msg, sizeof(msg) - 1, mq_pk) == 0) return 23;
+
     free(pk);
     free(ct);
     free(zkp_sig);
     free(zkp_q256_sig);
-    printf("C99 Quickstart Example PASSED (KEM + HKDF-512 + MAC-512 + 34.5 KB ZKP + 74.8 KB Q256 ZKP + tamper rejection)\n");
+    free(mq_pk);
+    printf("C99 Quickstart Example PASSED (KEM + HKDF-512 + MAC-512 + 34.5 KB ZKP + 74.8 KB Q256 + 2.33 KB MQ-512)\n");
     return 0;
 }

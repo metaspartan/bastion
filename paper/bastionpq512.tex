@@ -9,10 +9,10 @@
 \newtheorem{proposition}{Proposition}
 \newtheorem{remark}{Remark}
 
-\title{\textbf{BastionPQ-512: A Zero-Structured-Ring Post-Quantum Cryptographic Suite with Grinded VOLE-in-the-Head Signatures, Checksum-Free Dual-Hash Hypertrees, and Executable Lean 4 Verification}}
+\title{\textbf{BastionPQ-512: A Zero-Structured-Ring Post-Quantum Cryptographic Suite with 2.33 KB Whipped-UOV Signatures, Grinded VOLE-in-the-Head, Checksum-Free Hypertrees, and Executable Lean 4 Verification}}
 \author{Carsen Klock\\
 \texttt{https://github.com/metaspartan/bastion}\\
-MIT License (Experimental Research Preprint, v6.1.0)}
+MIT License (Experimental Research Preprint, v7.0.0)}
 \date{December 2026}
 
 \begin{document}
@@ -98,6 +98,11 @@ This yields two interoperable signature modes sharing the same 637-byte public k
 \paragraph{Algebraic Cryptanalysis.}
 For the $n_{\mathrm{eq}} = 1060$ quadratic equations $s_i \cdot Q_b(\alpha_j) = 0$ in $n_{\mathrm{var}} = 922$ variables over $\mathbb{F}_{2^8}$, computing the exact semi-regular Hilbert series gives degree of regularity $D_{\mathrm{reg}} = 232$ and Macaulay column count $\log_2 \binom{922+232}{232} = 830.41$, yielding $2{,}331\text{ b}$ (Strassen $\omega = 2.807$) and $1{,}671\text{ b}$ (Wiedemann $\omega = 2.0$). Even an idealized per-block bilinear MinRank lower bound sits at $698.1\text{ b}$, well above Regular-BJMM ($529.0\text{ b}$).
 
+\subsection{\texttt{BastionMQ-512}: 2.33 KB 100\% Lattice-Free Whipped-UOV Signatures over $\mathbb{F}_{16}$}
+For bandwidth-constrained protocols requiring signatures smaller than structured-ring \texttt{ML-DSA-87} ($4{,}627\text{ B}$) while remaining 100\% lattice-free and clearing $\ge 256$-bit quantum security, BastionPQ-512 introduces \texttt{BastionMQ-512}, scaling the NIST Round 3 MAYO Whipped-UOV construction \cite{beullens2022mayo} to $q = 16$, $m = 272$ equations ($1{,}088$-bit target), $v = 272$ vinegar variables, $o = 18$ oil variables ($n = 290$), and $k = 16$ whipping chunks ($k \cdot o = 288 \ge 272$) emulsified over the Rabin-verified irreducible polynomial $f(z) = z^{272} + z^5 + z^2 + \mathrm{0x02} \in \mathbb{F}_{16}[z]$.
+
+Because $v = n - o = 272 = m$ strictly satisfies the Round 2/3 mitigation $n - o \le m$ against Furue-Ikematsu Rectangular MinRank attacks \cite{furue2024rectangular}, and $n/o = 16.1 \gg 3$ blocks intersection attacks, the dominant attack is the Thomae-Wolf underdetermined Direct MQ attack ($m_{\mathrm{eff}} = 256$), requiring $556.0\text{ b}$ classical / $401.1\text{ b}$ quantum under Hybrid XL-Wiedemann (with Kipnis-Shamir at $1{,}016\text{ b}$ classical / $508\text{ b}$ quantum). Implemented via 64-wide bit-sliced constant-time $\mathbb{F}_{16}$ arithmetic, \texttt{BastionMQ-512} achieves $2{,}384\text{ B}$ signatures ($1.94\times$ smaller than \texttt{ML-DSA-87} and $20.9\times$ smaller than \texttt{SLH-DSA-256f}), $23{,}320\text{ B}$ full PK ($64\text{ B}$ committed PK, $64\text{ B}$ SK), $17.5\text{ ms}$ KeyGen, $39.0\text{ ms}$ Sign, and $22.1\text{ ms}$ Verify. We explicitly note that MQ trapdoor assumptions are structurally richer than hash-only \texttt{BastionSLH-512}, so deployments prioritizing maximal assumption conservatism may pair \texttt{BastionMQ-512} with hash or VOLEitH signatures.
+
 \subsection{\texttt{BastionSLH-512} (WOTS+C / FORS+C) and Dual \texttt{BastionSig-512}}
 Adapting SPHINCS+C \cite{hulsing2022sphincsc} to 64-byte dual-hash nodes, \texttt{BastionSLH-512} uses $h = 70, d = 10, h' = 7$, WOTS-128+C ($\ell_1 = 74, \ell_2 = 0$, target digit sum $S = 4699$ enforced via a 32-bit per-layer counter), and FORS+C ($37$ explicit trees of height $a = 15$ plus a $15$-bit PoW counter, effective $k_{\mathrm{eff}} = 38$, FORS forgery $\le 2^{-515.99}$ at $2^{64}$ signatures). Exact signature size is $89{,}840\text{ B}$ ($52.7\text{ ms}$ verify). Pairing \texttt{BastionSLH-512} and \texttt{BastionZKP-SD-512} in a transcript-bound AND-combiner under a 64-byte committed public key yields \texttt{BastionSig-512} ($125{,}217\text{ B}$ signature, $125{,}982\text{ B}$ self-contained wire, $\ge 512\text{ b}$ classical / $\ge 256\text{ b}$ QROM).
 
@@ -124,6 +129,7 @@ HQC-256 \cite{aguilar2018hqc} & 0\% Lattice & 254.5b / 127.3b & 7,245 / 7,333 B 
 \midrule
 ML-DSA-87 \cite{nist2024fips204} & Struct. Ring & 252.3b / 179.3b & 2,592 / 4,896 B & 4,627 B & 7,219 B \\
 SLH-DSA-256f \cite{nist2024fips205} & 0\% Lattice & 256.0b / 128.0b & 64 / 128 B & 49,856 B & 49,920 B \\
+\texttt{BastionMQ-512} & 0\% Lattice & 556.0b / 401.1b & 23,320* / 64 B & \textbf{2,384 B} & 25,704 B \\
 \texttt{BastionZKP-SD-512} & 0\% Lattice & 263.0b / 131.5b* & 637 / 64 B & 35,369 B & 36,006 B \\
 \texttt{BastionZKP-Q256} & 0\% Lattice & 515.0b / 257.5b & 637 / 64 B & 76,598 B & 77,235 B \\
 \texttt{BastionSLH-512} & 0\% Lattice & 512.0b / 256.0b & 128 / 64 B & 89,840 B & 89,968 B \\

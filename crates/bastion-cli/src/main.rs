@@ -1,5 +1,5 @@
 use bastion_pq::{
-    aead, armor, blake3, cert, code_kem, ct, hash, hybrid_kem, hybrid_sig, kdf, keccak,
+    aead, armor, blake3, cert, code_kem, ct, hash, hybrid_kem, hybrid_sig, kdf, keccak, mq_sig,
     plain_lwe_kem, ratchet, rng, slh_sig, threshold, zkp_sd_sig, SUITE_NAME, SUITE_VERSION,
 };
 use std::env;
@@ -73,6 +73,11 @@ fn print_info() {
         zkp_sd_sig::ZKP_Q256_SIG_BYTES
     );
     println!(
+        "  MQ  (0% Lat): BastionMQ-512 [Whipped UOV F16] (pk={} B / 64 B commit, sk=64 B, sig={} B)",
+        mq_sig::MQ_PK_BYTES,
+        mq_sig::MQ_SIG_BYTES
+    );
+    println!(
         "  AEAD:         BastionAEAD-512 (key={} B, nonce={} B, tag={} B)",
         aead::AEAD_KEY_BYTES,
         aead::AEAD_NONCE_BYTES,
@@ -114,6 +119,12 @@ fn run_self_test() -> Result<(), String> {
     let zkp_q256_sig = zkp_sd_sig::sign_q256_hedged(&s_sk.zkp_sk, msg, &drbg.next_64());
     if !zkp_sd_sig::verify_q256(&s_pk.zkp_pk, msg, &zkp_q256_sig) {
         return Err("BastionZKP-SD-512-Q256 verify failed".to_string());
+    }
+
+    let (mq_pk, mq_sk) = mq_sig::keygen_from_seed(drbg.next_64());
+    let mq_s = mq_sig::sign_hedged(&mq_sk, msg, &drbg.next_64());
+    if mq_s.len() != mq_sig::MQ_SIG_BYTES || !mq_sig::verify(&mq_pk, msg, &mq_s) {
+        return Err("BastionMQ-512 verify failed".to_string());
     }
 
     let shares = threshold::split_secret_64_with_seed(&ss1, 3, 5, drbg.next_64())
@@ -252,6 +263,16 @@ fn run_benchmark() {
     assert!(zkp_sd_sig::verify_q256(&zkp_pk, msg, &zkp_q_s));
     let t_zkp_q_ver = t0.elapsed();
 
+    let t0 = Instant::now();
+    let (mq_pk, mq_sk) = mq_sig::keygen_from_seed(drbg.next_64());
+    let t_mq_kg = t0.elapsed();
+    let t0 = Instant::now();
+    let mq_s = mq_sig::sign_hedged(&mq_sk, msg, &drbg.next_64());
+    let t_mq_sign = t0.elapsed();
+    let t0 = Instant::now();
+    assert!(mq_sig::verify(&mq_pk, msg, &mq_s));
+    let t_mq_ver = t0.elapsed();
+
     let aead_buf = vec![0x5Au8; 1024 * 1024];
     let nonce = [0x11u8; 32];
     let t0 = Instant::now();
@@ -303,6 +324,10 @@ fn run_benchmark() {
     println!(
         "  BastionZKP-SD-512-Q256 v6:  keygen={:?}, sign={:?}, verify={:?} (pk={} B, sig={} B)",
         t_zkp_kg, t_zkp_q_sign, t_zkp_q_ver, zkp_sd_sig::ZKP_PK_BYTES, zkp_q_s.len()
+    );
+    println!(
+        "  BastionMQ-512 v7 (UOV F16): keygen={:?}, sign={:?}, verify={:?} (pk={} B, sig={} B)",
+        t_mq_kg, t_mq_sign, t_mq_ver, mq_sig::MQ_PK_BYTES, mq_s.len()
     );
     println!(
         "  BastionAEAD-512 (1 MiB):    enc={:?} ({:.1} MiB/s), dec={:?} ({:.1} MiB/s)",
@@ -571,8 +596,14 @@ fn emit_lean_check_json() {
     }
     let qs_valid = ct::ct_eq(&lhs, &rhs);
 
+    let gf16_pairs: [(u8, u8); 6] = [(0, 15), (1, 13), (2, 8), (5, 11), (9, 14), (15, 15)];
+    let gf16_muls: Vec<u8> = gf16_pairs.iter().map(|&(a, b)| mq_sig::gf16_mul_ct(a, b)).collect();
+    let gf16_invs: Vec<u8> = [1u8, 2, 5, 9, 13, 15].iter().map(|&a| mq_sig::gf16_inv_ct(a)).collect();
+
     println!("{{");
     println!("  \"suite_version\": \"{}\",", SUITE_VERSION);
+    println!("  \"gf16_muls\": \"{}\",", to_hex(&gf16_muls));
+    println!("  \"gf16_invs\": \"{}\",", to_hex(&gf16_invs));
     println!("  \"gf256_muls\": \"{}\",", to_hex(&gf256_muls));
     println!("  \"gf256_invs\": \"{}\",", to_hex(&gf256_invs));
     println!("  \"f264_mul\": \"{}\",", to_hex(&c264));
@@ -658,6 +689,34 @@ fn measure_dudect<T, Prep: FnMut(bool, u64) -> T, Run: FnMut(&T)>(
 }
 
 fn run_timing_audit() -> Result<(), String> {
+    let t_gf16_mul = measure_dudect(
+        1000,
+        4096,
+        |cls, st| {
+            if cls {
+                (0x0Fu8, ((st & 0x0F) as u8) | 0x08)
+            } else {
+                (0x00u8, 0x01u8)
+            }
+        },
+        |&(a, b)| {
+            black_box(mq_sig::gf16_mul_ct(black_box(a), black_box(b)));
+        },
+    );
+    let t_gf16_inv = measure_dudect(
+        1000,
+        2048,
+        |cls, st| {
+            if cls {
+                ((st & 0x0F) as u8) | 0x09
+            } else {
+                0x01u8
+            }
+        },
+        |&a| {
+            black_box(mq_sig::gf16_inv_ct(black_box(a)));
+        },
+    );
     let t_gf256_mul = measure_dudect(
         1000,
         4096,
@@ -748,6 +807,8 @@ fn run_timing_audit() -> Result<(), String> {
     println!("{{");
     println!("  \"suite_version\": \"{}\",", SUITE_VERSION);
     println!("  \"methodology\": \"dudect Welch t-test (5%-95% trimmed, |t| < 4.5 threshold)\",");
+    println!("  \"ct_gf16_mul_t\": {:.3},", t_gf16_mul);
+    println!("  \"ct_gf16_inv_t\": {:.3},", t_gf16_inv);
     println!("  \"ct_gf256_mul_t\": {:.3},", t_gf256_mul);
     println!("  \"ct_gf256_inv_t\": {:.3},", t_gf256_inv);
     println!("  \"f264_mul_t\": {:.3},", t_f264_mul);
@@ -756,6 +817,8 @@ fn run_timing_audit() -> Result<(), String> {
     println!("  \"code_kem_decaps_valid_vs_invalid_t\": {:.3},", t_code_decaps);
     println!("  \"plain_lwe_decaps_valid_vs_invalid_t\": {:.3},", t_lwe_decaps);
     let max_abs = [
+        t_gf16_mul.abs(),
+        t_gf16_inv.abs(),
         t_gf256_mul.abs(),
         t_gf256_inv.abs(),
         t_f264_mul.abs(),

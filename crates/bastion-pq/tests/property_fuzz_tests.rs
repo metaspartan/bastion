@@ -1,6 +1,34 @@
 #[cfg(feature = "plain-lwe")]
 use bastion_pq::plain_lwe_kem;
-use bastion_pq::{aead, blake3, ct, hash, keccak, rng, slh_sig, threshold, zkp_sd_sig};
+use bastion_pq::{aead, blake3, ct, hash, keccak, mq_sig, rng, slh_sig, threshold, zkp_sd_sig};
+
+#[test]
+fn prop_gf16_exhaustive_256_pairs_and_field_axioms() {
+    for a in 0u8..16 {
+        assert_eq!(mq_sig::gf16_mul_ct(a, 0), 0);
+        assert_eq!(mq_sig::gf16_mul_ct(a, 1), a);
+        if a != 0 {
+            let inv = mq_sig::gf16_inv_ct(a);
+            assert_eq!(mq_sig::gf16_mul_ct(a, inv), 1);
+            assert_eq!(mq_sig::gf16_mul_ct(inv, a), 1);
+        } else {
+            assert_eq!(mq_sig::gf16_inv_ct(0), 0);
+        }
+        for b in 0u8..16 {
+            assert_eq!(mq_sig::gf16_mul_ct(a, b), mq_sig::gf16_mul_ct(b, a));
+            for c in 0u8..16 {
+                assert_eq!(
+                    mq_sig::gf16_mul_ct(mq_sig::gf16_mul_ct(a, b), c),
+                    mq_sig::gf16_mul_ct(a, mq_sig::gf16_mul_ct(b, c))
+                );
+                assert_eq!(
+                    mq_sig::gf16_mul_ct(a, b ^ c),
+                    mq_sig::gf16_mul_ct(a, b) ^ mq_sig::gf16_mul_ct(a, c)
+                );
+            }
+        }
+    }
+}
 
 #[test]
 fn prop_gf256_exhaustive_65536_pairs_commutativity_and_identities() {

@@ -395,3 +395,36 @@ fn adv_voleith_q256_full_257b_qrom_and_slh_grinding_tamper() {
     bad_wots_ctr[64 + 8 + 37 * 16 * 64] ^= 0x01;
     assert!(!slh_sig::verify(&s_pk, msg, &bad_wots_ctr));
 }
+
+#[test]
+fn adv_mq_512_whipped_uov_determinism_section_tamper_and_cross_key() {
+    let mut drbg = rng::BastionDrbg::from_seed([0xA7u8; 64]);
+    let seed1 = drbg.next_64();
+    let seed2 = drbg.next_64();
+    let rand = drbg.next_64();
+    let (pk1, sk1) = bastion_pq::mq_sig::keygen_from_seed(seed1);
+    let (pk1_b, sk1_b) = bastion_pq::mq_sig::keygen_from_seed(seed1);
+    let (pk2, _) = bastion_pq::mq_sig::keygen_from_seed(seed2);
+
+    assert_eq!(pk1.to_bytes().len(), 23_320);
+    assert_eq!(pk1.to_bytes(), pk1_b.to_bytes());
+    let pk1_rt = bastion_pq::mq_sig::MqPublicKey::from_bytes(&pk1.to_bytes()).unwrap();
+    assert_eq!(pk1_rt.compact_commitment(), pk1.compact_commitment());
+
+    let msg = b"BastionMQ-512 2.33 KB Whipped-UOV adversarial verification";
+    let sig1 = bastion_pq::mq_sig::sign_hedged(&sk1, msg, &rand);
+    let sig1_b = bastion_pq::mq_sig::sign_hedged(&sk1_b, msg, &rand);
+    assert_eq!(sig1.len(), 2_384);
+    assert_eq!(sig1, sig1_b);
+    assert!(bastion_pq::mq_sig::verify(&pk1_rt, msg, &sig1));
+    assert!(!bastion_pq::mq_sig::verify(&pk2, msg, &sig1));
+    assert!(!bastion_pq::mq_sig::verify(&pk1_rt, b"tampered", &sig1));
+
+    for pos in [0usize, 31, 63, 64, 500, 1192, 2383] {
+        let mut forged = sig1.clone();
+        forged[pos] ^= 0x01;
+        assert!(!bastion_pq::mq_sig::verify(&pk1_rt, msg, &forged));
+    }
+    assert!(!bastion_pq::mq_sig::verify(&pk1_rt, msg, &sig1[..2383]));
+    assert!(!bastion_pq::mq_sig::verify(&pk1_rt, msg, &[]));
+}

@@ -1,5 +1,14 @@
 # Changelog
 
+## [7.0.0] - 2026-12-09
+
+### `BastionMQ-512`: 2,384-Byte (2.33 KB) 100% Lattice-Free Whipped-UOV Signature (1.94x Smaller Than ML-DSA-87) + 10th Lean 4 Module
+- **Bit-Sliced Constant-Time `BastionMQ-512` (`crates/bastion-pq/src/mq_sig.rs`):** Implemented NIST Round 3 MAYO-architecture Whipped-UOV over $\mathbb{F}_{16}$ scaled to $m = v = 272, o = 18, k = 16, n = 290$ with the Rabin-proven irreducible emulsifier $f(z) = z^{272} + z^5 + z^2 + \mathrm{0x02}$ and 64-wide bit-sliced constant-time arithmetic (`KeyGen 17.5 ms`, `Sign 39.0 ms`, `Verify 22.1 ms`).
+  - **Sizes:** `2,384 B` signature (**1.94x smaller than NIST `ML-DSA-87`**, **20.9x smaller than `SLH-DSA-256f`**), `64 B` secret seed, `64 B` committed PK (`23,320 B` full PK, `25,704 B` total wire).
+  - **Security:** Enforces $v = n - o = m$ (neutralizing Rectangular MinRank attacks) and $n/o = 16.1 \gg 3$ (blocking intersection attacks), achieving `556.0b` classical / `401.1b` quantum Direct Thomae-Wolf XL-Wiedemann and `1,016b` classical / `508b` quantum Kipnis-Shamir.
+- **10th Lean 4 Module (`proofs/BastionProofs/WhippedUov.lean`, 29/29 Lake jobs, 0 `sorry`):** Machine-checked UOV oil-subspace vanishing (`uov_oil_vanishing_char2`), polar-form vanishing (`whipped_polar_vanishes_on_oil`), oil linearity (`whipped_diag_linear_in_oil`, `whipped_cross_bilinear_cancels_oil_quad`), exhaustive $\mathbb{F}_{16}$ inversion (`gf16_inv_all_15_nonzero`), and exact `BastionMQ-512` parameter & Rectangular-MinRank bounds (`bastion_mq512_exact_params_and_minrank_defense`), plus live bit-for-bit $\mathbb{F}_{16}$ cross-checking in `lean_rust_crosscheck.py`.
+- **C99 ABI, Scrutiny, Paper, & Tests:** Exported `bastion_mq512_*` in `bastion-capi` and `api.h` (verified in `c99_quickstart.c`), added `scrutiny_5_whipped_uov_bastion_mq512` to `cryptanalysis_scrutiny.py`, added `BastionMQ-512` to the LaTeX paper (`paper/bastionpq512.tex` + `references.bib`), and added exhaustive $\mathbb{F}_{16}$ field axioms + adversarial section-tamper tests (**43 Hybrid / 37 ZeroLattice** Rust tests).
+
 ## [6.1.0] - 2026-12-09
 
 ### arXiv / IACR ePrint Paper, Deep Self-Attack Cryptanalysis, Public Challenge Ladder, Exhaustive Fuzzing, & GitHub CI

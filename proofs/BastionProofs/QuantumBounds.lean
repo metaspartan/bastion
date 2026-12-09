@@ -46,6 +46,7 @@ def bastionKemHybrid : SecurityProfile := ⟨517, 258, 2, false, true, false⟩
 def bastionCodeKem : SecurityProfile := ⟨517, 258, 1, false, false, false⟩
 def bastionZkpSig : SecurityProfile := ⟨263, 131, 1, false, false, false⟩
 def bastionZkpQ256Sig : SecurityProfile := ⟨515, 257, 1, false, false, false⟩
+def bastionMqSig : SecurityProfile := ⟨556, 401, 1, false, false, false⟩
 def bastionSigHybrid : SecurityProfile := ⟨512, 256, 2, false, false, false⟩
 def bastionAead512 : SecurityProfile := ⟨512, 256, 2, false, false, false⟩
 
@@ -91,14 +92,15 @@ theorem bastion_lattice_classification_accurate :
     bastionAead512.containsUnstructuredLatticeLeg = false := by
   decide
 
-theorem bastion_v6_all_primary_and_q256_bounds_clear_256b_quantum :
+theorem bastion_v7_all_primary_and_mq_bounds_clear_256b_quantum :
     bastionCodeKem.conservativeQuantumBits ≥ 256 ∧
     bastionKemHybrid.conservativeQuantumBits ≥ 256 ∧
     bastionSigHybrid.conservativeQuantumBits ≥ 256 ∧
     bastionZkpQ256Sig.conservativeQuantumBits ≥ 256 ∧
+    bastionMqSig.conservativeQuantumBits ≥ 256 ∧
     bastionAead512.conservativeQuantumBits ≥ 256 ∧
     bastionZkpSig.conservativeQuantumBits > 128 ∧
-    272 ≥ 256 := by
+    266 ≥ 256 := by
   decide
 
 end BastionProofs.QuantumBounds

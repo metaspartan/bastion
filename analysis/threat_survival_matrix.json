@@ -1,7 +1,7 @@
 {
-  "suite_version": "6.0.0",
+  "suite_version": "7.0.0",
   "caveat": "BastionPQ-512 is an experimental research prototype awaiting independent peer review. The 10,000-year Solar Dyson Sphere Margolus-Levitin bound (2^238.72 quantum ops) applies strictly to unstructured/generic search; structural cryptanalysis remains the primary real-world risk.",
-  "total_algorithms_evaluated": 14,
+  "total_algorithms_evaluated": 15,
   "design_criteria": [
     "survives_shor",
     "survives_structured_ring_break",
@@ -14,6 +14,7 @@
     "BastionCode-512 v6 (ZeroLattice KEM)",
     "BastionKEM-512 v6 (Hybrid Defense-in-Depth)",
     "BastionZKP-SD-512-Q256 v6 (Full 257.5b QROM Standalone)",
+    "BastionMQ-512 v7 (Whipped UOV F16 Standalone)",
     "BastionSig-512 v6 (ZeroLattice Dual Sig)"
   ],
   "matrix": [
@@ -272,6 +273,27 @@
       "sk_bytes": 64,
       "output_bytes": 76598,
       "total_wire_bytes": 77235,
+      "survives_shor": true,
+      "survives_structured_ring_break": true,
+      "survives_total_lattice_break": true,
+      "survives_single_hash_break": true,
+      "clears_10ky_solar_dyson_ml_bound": true,
+      "lean4_formal_reductions": true,
+      "assumption_resilience_score": "6/6",
+      "meets_all_6_design_criteria": true
+    },
+    {
+      "name": "BastionMQ-512 v7 (Whipped UOV F16 Standalone)",
+      "kind": "Sig",
+      "maturity": "Experimental Research Prototype",
+      "lattice_classification": "100% Lattice-Free (Whipped UOV over F_16, v=m=272)",
+      "conservative_classical_bits": 556.0,
+      "conservative_quantum_bits": 401.1,
+      "pk_bytes": 23320,
+      "compact_pk_commit_bytes": 64,
+      "sk_bytes": 64,
+      "output_bytes": 2384,
+      "total_wire_bytes": 25704,
       "survives_shor": true,
       "survives_structured_ring_break": true,
       "survives_total_lattice_break": true,

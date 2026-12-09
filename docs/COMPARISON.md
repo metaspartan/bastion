@@ -22,6 +22,7 @@ All figures below are generated and asserted by [`analysis/security_estimator.py
 | **`BastionKEM-512` v6** | Experimental | Lattice-Hedged Hybrid | ✅ | ✅ | ✅ | ✅ | **✅ (`258.9b`/`272.9b`)** | ✅ | **6/6** |
 | **`BastionZKP-SD-512` v6** *(Cat 5+)* | Experimental | **100% Lattice-Free** | ✅ | ✅ | ✅ | ✅ | ❌ (`131.5b` QROM FS / `264.5b` Q ISD) | ✅ | 5/6 *(NIST L5+)* |
 | **`BastionZKP-SD-512-Q256` v6** | Experimental | **100% Lattice-Free** | ✅ | ✅ | ✅ | ✅ | **✅ (`257.5b` QROM FS / `264.5b` Q ISD)** | ✅ | **6/6** |
+| **`BastionMQ-512` v7** *(NEW!)* | Experimental | **100% Lattice-Free** | ✅ | ✅ | ✅ | ✅ | **✅ (`401.1b`)** | ✅ | **6/6** |
 | **`BastionSig-512` v6** | Experimental | **100% Lattice-Free** | ✅ | ✅ | ✅ | ✅ | **✅ (`256.0b`)** | ✅ | **6/6** |
 
 ---
@@ -48,6 +49,7 @@ All figures below are generated and asserted by [`analysis/security_estimator.py
 | **ML-DSA-87** *(FIPS 204)* | Structured-Ring Lattice | 252.3b / 229.0b | 252.3b / 179.3b (`0.2075β`) | 2,592 B | 4,896 B | 4,627 B | **7,219 B** |
 | **FAEST-256s** *(NIST R3)* | 100% Lattice-Free (VOLEitH) | 256b / 128b | 256b / 128b | 64 B | 32 B | ~11,200 B | **~11,264 B** |
 | **SLH-DSA-256s / 256f** *(FIPS 205)* | 100% Lattice-Free (Hash) | 256b / 128b | 256b / 128b | 64 B | 128 B | 29,792 / 49,856 B | **29,856 / 49,920 B** |
+| **`BastionMQ-512` v7** *(Whipped UOV $\mathbb{F}_{16}$)* | **100% Lattice-Free** *(v=m=272)* | 589.8b / 424.9b | **556.0b / 401.1b** *(Direct TW)*; 1016b KS | 64 B commit *(23,320 B full)* | 64 B | **`2,384 B`** *(1.94× smaller than ML-DSA-87!)* | **25,704 B** |
 | **`BastionZKP-SD-512` v6** *(Cat 5+)* | **100% Lattice-Free** *(VOLEitH+QS)* | 562.8b ISD / 263b FS | **263.0b C / 131.5b QROM** *(FS)*; **529b/264.5b** *(ISD)* | 637 B | 64 B | **35,369 B** | **36,006 B** |
 | **`BastionZKP-SD-512-Q256` v6** | **100% Lattice-Free** *(VOLEitH $\mathbb{F}_{2^{520}}$)* | 562.8b ISD / 515b FS | **515.0b C / 257.5b QROM** *(FS)*; **529b/264.5b** *(ISD)* | 637 B | 64 B | **76,598 B** | **77,235 B** |
 | **`BastionSLH-512` v6** | **100% Lattice-Free** *(WOTS+C / FORS+C)* | 512–516.0b / 256–258.0b | **512.0b / 256.0b** | 128 B | 64 B | **89,840 B** | **89,968 B** |

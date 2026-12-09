@@ -1,5 +1,5 @@
 name: BastionPQ-512
-version: 6.0.0
+version: 7.0.0
 maturity: experimental-research-prototype
 type: hybrid-pqc-suite
 claimed-nist-level: 5+
@@ -14,6 +14,7 @@ lattice-free-primitives:
   - BastionSLH-512
   - BastionZKP-SD-512
   - BastionZKP-SD-512-Q256
+  - BastionMQ-512
 unstructured-lattice-hedged-primitives:
   - BastionKEM-512
   - BastionPlainLWE-1920
@@ -33,6 +34,7 @@ formal-verification:
     - BastionProofs.QuantumBounds
     - BastionProofs.FullStack
     - BastionProofs.ExecutableSpec
+    - BastionProofs.WhippedUov
 kems:
   - name: BastionKEM-512
     profile: HybridDefenseInDepth
@@ -78,6 +80,17 @@ signatures:
     length-wire-pk-plus-sig: 77235
     assumptions:
       - VOLEitH + QuickSilver over 5-Block F256 SD (42 trees x depth 12 + 12b grind, GF(2^520), 257.5b QROM FS / 264.5b Q ISD)
+  - name: BastionMQ-512
+    profile: ZeroLattice
+    lattice-free: true
+    structured-ring-free: true
+    length-public-key-compact: 64
+    length-public-key-full: 23320
+    length-secret-key: 64
+    length-signature-exact: 2384
+    length-wire-pk-plus-sig: 25704
+    assumptions:
+      - Whipped Unbalanced Oil and Vinegar over F16 (m=v=272, o=18, k=16, n=290, z^272+z^5+z^2+0x02; 556.0b C / 401.1b Q Direct TW, v=m blocks Rectangular MinRank)
   - name: BastionSig-512
     profile: ZeroLattice
     lattice-free: true
@@ -92,7 +105,7 @@ signatures:
       - VOLEitH + QuickSilver 5-Block F256 SD (35369 B)
 implementations:
   - name: clean-rust-c99-abi
-    version: 6.0.0
+    version: 7.0.0
     zero-lattice-build-flag: cargo build -p bastion-pq --no-default-features
     supported-platforms:
       - architecture: x86_64

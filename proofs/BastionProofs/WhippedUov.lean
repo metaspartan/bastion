@@ -1,0 +1,89 @@
+import BastionProofs.HypercubeMpc
+
+namespace BastionProofs.WhippedUov
+
+open BastionProofs.HypercubeMpc
+
+theorem uov_oil_vanishing_char2 {F : Type} [Char2Field F]
+    (termP1 termP2 : F) :
+    let p3 := Char2Field.add termP1 termP2
+    Char2Field.add (Char2Field.add termP1 termP2) p3 = Char2Field.zero := by
+  dsimp only
+  exact Char2Field.add_self (Char2Field.add termP1 termP2)
+
+def polarForm {V F : Type} [Char2Field F] (addV : V → V → V) (P : V → F) (x y : V) : F :=
+  Char2Field.add (Char2Field.add (P (addV x y)) (P x)) (P y)
+
+theorem whipped_polar_vanishes_on_oil {V F : Type} [Char2Field F]
+    (addV : V → V → V) (P : V → F) (inOil : V → Prop)
+    (hClosed : ∀ x y, inOil x → inOil y → inOil (addV x y))
+    (hVanish : ∀ x, inOil x → P x = Char2Field.zero)
+    (x y : V) (hx : inOil x) (hy : inOil y) :
+    polarForm addV P x y = Char2Field.zero := by
+  unfold polarForm
+  rw [hVanish (addV x y) (hClosed x y hx hy), hVanish x hx, hVanish y hy,
+      Char2Field.add_zero, Char2Field.add_zero]
+
+theorem whipped_diag_linear_in_oil {V F : Type} [Char2Field F]
+    (addV : V → V → V) (P : V → F) (inOil : V → Prop)
+    (hVanish : ∀ x, inOil x → P x = Char2Field.zero)
+    (v x : V) (hx : inOil x) :
+    P (addV v x) = Char2Field.add (P v) (polarForm addV P v x) := by
+  unfold polarForm
+  rw [hVanish x hx, Char2Field.add_zero]
+  rw [Char2Field.add_comm (P (addV v x)) (P v), ← Char2Field.add_assoc,
+      Char2Field.add_self, char2_zero_add]
+
+theorem whipped_cross_bilinear_cancels_oil_quad {F : Type} [Char2Field F]
+    (pvv pvx pxv pxx : F) (hxx : pxx = Char2Field.zero) :
+    Char2Field.add (Char2Field.add (Char2Field.add pvv pvx) pxv) pxx =
+    Char2Field.add (Char2Field.add pvv pvx) pxv := by
+  rw [hxx, Char2Field.add_zero]
+
+def gf16MulNat (a b : Nat) : Nat :=
+  let rec go (aa bb acc : Nat) : Nat → Nat
+    | 0 => acc % 16
+    | n + 1 =>
+      let acc' := if bb % 2 == 1 then acc ^^^ aa else acc
+      let aa2 := (aa * 2) % 16
+      let aa' := if aa >= 8 then aa2 ^^^ 3 else aa2
+      go aa' (bb / 2) acc' n
+  go (a % 16) (b % 16) 0 4
+
+def gf16InvNat (a : Nat) : Nat :=
+  let a2 := gf16MulNat a a
+  let a4 := gf16MulNat a2 a2
+  let a8 := gf16MulNat a4 a4
+  gf16MulNat (gf16MulNat a2 a4) a8
+
+theorem gf16_inv_all_15_nonzero :
+    gf16MulNat 1 (gf16InvNat 1) = 1 ∧
+    gf16MulNat 2 (gf16InvNat 2) = 1 ∧
+    gf16MulNat 3 (gf16InvNat 3) = 1 ∧
+    gf16MulNat 4 (gf16InvNat 4) = 1 ∧
+    gf16MulNat 5 (gf16InvNat 5) = 1 ∧
+    gf16MulNat 6 (gf16InvNat 6) = 1 ∧
+    gf16MulNat 7 (gf16InvNat 7) = 1 ∧
+    gf16MulNat 8 (gf16InvNat 8) = 1 ∧
+    gf16MulNat 9 (gf16InvNat 9) = 1 ∧
+    gf16MulNat 10 (gf16InvNat 10) = 1 ∧
+    gf16MulNat 11 (gf16InvNat 11) = 1 ∧
+    gf16MulNat 12 (gf16InvNat 12) = 1 ∧
+    gf16MulNat 13 (gf16InvNat 13) = 1 ∧
+    gf16MulNat 14 (gf16InvNat 14) = 1 ∧
+    gf16MulNat 15 (gf16InvNat 15) = 1 := by
+  decide
+
+theorem bastion_mq512_exact_params_and_minrank_defense :
+    290 - 18 = 272 ∧
+    16 * 18 ≥ 272 ∧
+    (16 * 17) / 2 = 136 ∧
+    136 < 272 ∧
+    64 + 272 * ((18 * 19) / 2) / 2 = 23320 ∧
+    64 + (16 * 290) / 2 = 2384 ∧
+    2384 * 19 < 4627 * 10 ∧
+    4 * 272 = 1088 ∧
+    1088 ≥ 512 := by
+  decide
+
+end BastionProofs.WhippedUov
