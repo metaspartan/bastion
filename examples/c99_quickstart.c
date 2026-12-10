@@ -67,11 +67,35 @@ int main(void) {
     mq_sig[64] ^= 0x01;
     if (bastion_mq512_verify(mq_sig, mq_siglen, msg, sizeof(msg) - 1, mq_pk) == 0) return 23;
 
+    unsigned char *mqs_pk = (unsigned char *)malloc(BASTION_MQ512_SHORT_PUBLICKEYBYTES);
+    unsigned char mqs_sk[BASTION_MQ512_SHORT_SECRETKEYBYTES];
+    unsigned char mqs_sig[BASTION_MQ512_SHORT_SIGBYTES];
+    unsigned long long mqs_siglen = 0;
+    if (bastion_mq512_short_keypair_derand(mqs_pk, mqs_sk, zkp_seed) != 0) return 24;
+    if (bastion_mq512_short_sign_derand(mqs_sig, &mqs_siglen, msg, sizeof(msg) - 1, mqs_sk, zkp_rand) != 0) return 25;
+    if (mqs_siglen != BASTION_MQ512_SHORT_SIGBYTES) return 26;
+    if (bastion_mq512_short_verify(mqs_sig, mqs_siglen, msg, sizeof(msg) - 1, mqs_pk) != 0) return 27;
+    mqs_sig[64] ^= 0x01;
+    if (bastion_mq512_short_verify(mqs_sig, mqs_siglen, msg, sizeof(msg) - 1, mqs_pk) == 0) return 28;
+
+    unsigned char *bike_pk = (unsigned char *)malloc(BASTION_BIKE512_PUBLICKEYBYTES);
+    unsigned char bike_sk[BASTION_BIKE512_SECRETKEYBYTES];
+    unsigned char *bike_ct = (unsigned char *)malloc(BASTION_BIKE512_CIPHERTEXTBYTES);
+    unsigned char bike_ss1[BASTION_BIKE512_BYTES];
+    unsigned char bike_ss2[BASTION_BIKE512_BYTES];
+    if (bastion_bike512_keypair_derand(bike_pk, bike_sk, zkp_seed) != 0) return 29;
+    if (bastion_bike512_enc_derand(bike_ct, bike_ss1, bike_pk, zkp_rand) != 0) return 30;
+    if (bastion_bike512_dec(bike_ss2, bike_ct, bike_sk) != 0) return 31;
+    if (memcmp(bike_ss1, bike_ss2, BASTION_BIKE512_BYTES) != 0) return 32;
+
     free(pk);
     free(ct);
     free(zkp_sig);
     free(zkp_q256_sig);
     free(mq_pk);
-    printf("C99 Quickstart Example PASSED (KEM + HKDF-512 + MAC-512 + 34.5 KB ZKP + 74.8 KB Q256 + 2.33 KB MQ-512)\n");
+    free(mqs_pk);
+    free(bike_pk);
+    free(bike_ct);
+    printf("C99 Quickstart Example PASSED (HybridKEM + 36.2 KB BIKE-512 + HKDF/MAC + ZKP + Q256 + 2.33 KB MQ + 1.14 KB MQ-Short)\n");
     return 0;
 }

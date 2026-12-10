@@ -428,3 +428,112 @@ fn adv_mq_512_whipped_uov_determinism_section_tamper_and_cross_key() {
     assert!(!bastion_pq::mq_sig::verify(&pk1_rt, msg, &sig1[..2383]));
     assert!(!bastion_pq::mq_sig::verify(&pk1_rt, msg, &[]));
 }
+
+#[test]
+fn adv_mq_512_short_1172b_smaller_than_falcon_adversarial() {
+    let mut drbg = rng::BastionDrbg::from_seed([0xB8u8; 64]);
+    let seed1 = drbg.next_64();
+    let seed2 = drbg.next_64();
+    let rand = drbg.next_64();
+    let (pk1, sk1) = bastion_pq::mq_sig::keygen_short_from_seed(seed1);
+    let (pk2, _) = bastion_pq::mq_sig::keygen_short_from_seed(seed2);
+
+    assert_eq!(pk1.to_bytes().len(), 68_506);
+    let pk1_rt = bastion_pq::mq_sig::MqPublicKey::from_bytes_variant(
+        bastion_pq::mq_sig::MqVariant::Short244,
+        &pk1.to_bytes(),
+    )
+    .unwrap();
+    assert_eq!(pk1_rt.compact_commitment(), pk1.compact_commitment());
+
+    let msg = b"BastionMQ-512-Short 1,172 B sig smaller than Falcon-1024";
+    let sig = bastion_pq::mq_sig::sign_hedged(&sk1, msg, &rand);
+    assert_eq!(sig.len(), 1_172);
+    assert!(sig.len() < 1_280);
+    assert!(bastion_pq::mq_sig::verify(&pk1_rt, msg, &sig));
+    assert!(!bastion_pq::mq_sig::verify(&pk2, msg, &sig));
+    assert!(!bastion_pq::mq_sig::verify(&pk1_rt, b"tampered", &sig));
+    for pos in [0usize, 63, 64, 300, 600, 1171] {
+        let mut bad = sig.clone();
+        bad[pos] ^= 0x04;
+        assert!(!bastion_pq::mq_sig::verify(&pk1_rt, msg, &bad));
+    }
+    assert!(!bastion_pq::mq_sig::verify(&pk1_rt, msg, &sig[..1171]));
+}
+
+#[test]
+fn adv_mq_512_compact_13194b_wire_adversarial() {
+    let mut drbg = rng::BastionDrbg::from_seed([0xC9u8; 64]);
+    let seed1 = drbg.next_64();
+    let seed2 = drbg.next_64();
+    let rand = drbg.next_64();
+    let (pk1, sk1) = bastion_pq::mq_sig::keygen_compact_from_seed(seed1);
+    let (pk2, _) = bastion_pq::mq_sig::keygen_compact_from_seed(seed2);
+
+    assert_eq!(pk1.to_bytes().len(), 10_204);
+    let pk1_rt = bastion_pq::mq_sig::MqPublicKey::from_bytes_variant(
+        bastion_pq::mq_sig::MqVariant::Compact256,
+        &pk1.to_bytes(),
+    )
+    .unwrap();
+
+    let msg = b"BastionMQ-512-Compact 13,396 B total wire adversarial test";
+    let sig = bastion_pq::mq_sig::sign_hedged(&sk1, msg, &rand);
+    assert_eq!(sig.len(), 3_192);
+    assert_eq!(pk1.to_bytes().len() + sig.len(), 13_396);
+    assert!(bastion_pq::mq_sig::verify(&pk1_rt, msg, &sig));
+    assert!(!bastion_pq::mq_sig::verify(&pk2, msg, &sig));
+    assert!(!bastion_pq::mq_sig::verify(&pk1_rt, b"wrong", &sig));
+    for pos in [0usize, 63, 64, 1500, 3191] {
+        let mut bad = sig.clone();
+        bad[pos] ^= 0x80;
+        assert!(!bastion_pq::mq_sig::verify(&pk1_rt, msg, &bad));
+    }
+}
+
+#[test]
+fn adv_bike_512_qcmdpc_itoh_tsujii_bgf_and_fo_cca2() {
+    let mut drbg = rng::BastionDrbg::from_seed([0xD4u8; 64]);
+    let seed1 = drbg.next_64();
+    let seed2 = drbg.next_64();
+    let (pk1, sk1) = bastion_pq::mdpc_kem::keygen_from_seed(seed1);
+    let (_, sk2) = bastion_pq::mdpc_kem::keygen_from_seed(seed2);
+
+    assert_eq!(pk1.to_bytes().len(), 18_502);
+    let pk1_rt = bastion_pq::mdpc_kem::BikePublicKey::from_bytes(&pk1.to_bytes()).unwrap();
+    assert_eq!(pk1_rt.compact_commitment(), pk1.compact_commitment());
+
+    for _ in 0..8 {
+        let m_seed = drbg.next_64();
+        let (ct, ss_enc) = bastion_pq::mdpc_kem::encaps_from_seed(&pk1_rt, m_seed);
+        assert_eq!(ct.to_bytes().len(), 18_566);
+        let ct_rt = bastion_pq::mdpc_kem::BikeCiphertext::from_bytes(&ct.to_bytes()).unwrap();
+        let ss_dec = bastion_pq::mdpc_kem::decaps(&sk1, &ct_rt);
+        assert_eq!(ss_enc, ss_dec);
+    }
+
+    let (ct, ss_enc) = bastion_pq::mdpc_kem::encaps_from_seed(&pk1_rt, drbg.next_64());
+    let mut bad_c0 = ct.clone();
+    bad_c0.c0_bytes[0] ^= 0x01;
+    let ss_bad0 = bastion_pq::mdpc_kem::decaps(&sk1, &bad_c0);
+    let ss_bad0_repeat = bastion_pq::mdpc_kem::decaps(&sk1, &bad_c0);
+    assert_ne!(ss_bad0, ss_enc);
+    assert_eq!(ss_bad0, ss_bad0_repeat);
+
+    let mut bad_c1 = ct.clone();
+    bad_c1.c1[63] ^= 0x80;
+    let ss_bad1 = bastion_pq::mdpc_kem::decaps(&sk1, &bad_c1);
+    assert_ne!(ss_bad1, ss_enc);
+    assert_ne!(ss_bad1, ss_bad0);
+
+    let ss_other_sk = bastion_pq::mdpc_kem::decaps(&sk2, &ct);
+    assert_ne!(ss_other_sk, ss_enc);
+
+    let zero_ct = bastion_pq::mdpc_kem::BikeCiphertext {
+        c0_bytes: vec![0u8; bastion_pq::mdpc_kem::BIKE_R_BYTES],
+        c1: [0u8; 64],
+    };
+    let ss_zero = bastion_pq::mdpc_kem::decaps(&sk1, &zero_ct);
+    assert_ne!(ss_zero, [0u8; 64]);
+    assert_ne!(ss_zero, ss_enc);
+}

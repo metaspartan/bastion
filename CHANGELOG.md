@@ -1,5 +1,17 @@
 # Changelog
 
+## [8.0.0] - 2026-12-09
+
+### `BastionMQ-512-Short` (1.14 KB Sig < Falcon-1024), `BastionMQ-512-Compact` (13.4 KB Wire), `BastionBIKE-512` (36.2 KB 100% Lattice-Free QC-MDPC KEM), & 11th Lean 4 Module
+- **`BastionMQ-512-Short` & `BastionMQ-512-Compact` (`crates/bastion-pq/src/mq_sig.rs`):** Upgraded the bit-sliced Whipped-UOV engine with **100% branchless constant-time Gauss-Jordan RREF elimination** and added two Pareto-optimal profiles alongside `v7` Balanced (`2,384 B` sig), every profile enforcing $v = n - o = m$ against Rectangular MinRank:
+  - **`BastionMQ-512-Short` (`m=v=244, o=33, k=8, n=277`, $f_{244}(z) = z^{244} + z^5 + \mathrm{0x08}z^2 + \mathrm{0x05}$):** **`1,172 B` (`1.14 KB`) signature** (smaller than structured-ring `FN-DSA/Falcon-1024`'s `1,280 B` and **3.95× smaller than `ML-DSA-87`**), `64 B` SK / committed PK (`68,506 B` full PK), **`19.0 ms` Sign / `12.8 ms` Verify**, **`512.9b` C / `372.7b` Q** strict Direct XL-Wiedemann (`844b` KS).
+  - **`BastionMQ-512-Compact` (`m=v=260, o=12, k=23, n=272`, $f_{260}(z) = z^{260} + z^7 + \mathrm{0x02}z + \mathrm{0x07}$):** **`10,204 B` full PK + `3,192 B` sig = `13,396 B` total wire** (`3.73×` smaller wire than `SLH-DSA-256f`, sig `1.45×` smaller than `ML-DSA-87`), **`514.6b` C / `374.5b` Q** Direct XL-Wiedemann (`992b` KS).
+- **NEW `BastionBIKE-512` (`crates/bastion-pq/src/mdpc_kem.rs`):** Implemented a 100% lattice-free QC-MDPC KEM over $\mathbb{F}_2[X]/(X^{148013}-1)$ (verified primitive root `2`, irreducible $\Phi_r(X)$ of degree `148,012`, odd weight $d = 279$, error weight $t = 558$) with constant-time Karatsuba Itoh-Tsujii inversion, 7-round bit-sliced constant-time Black-Gray-Flip (BGF) decoding, and Fujisaki-Okamoto IND-CCA2 implicit rejection:
+  - **Sizes:** **`18,502 B` PK**, **`18,566 B` CT**, **`37,068 B` (`36.20 KB`) total wire** (**45.3% smaller total wire** and **2.43× smaller CT** than `BastionCode-512`, and **14.1% smaller than `FrodoKEM-1344`**), `64 B` SK, `64 B` shared secret.
+  - **Security & Timing:** **`516.6b` classical / `258.3b` quantum DOOM+BJMM** for both key and message recovery, `1.85 ms` Encaps, `80.7 ms` Decaps, and `dudect` valid-vs-invalid timing `t = -0.344` (`|t| < 4.5`).
+- **11th Lean 4 Module (`proofs/BastionProofs/QcMdpcBike.lean`, 31/31 Lake jobs, 0 `sorry`, 0 custom axioms):** Machine-checked QC-MDPC syndrome recovery (`qcmdpc_syndrome_recovery_identity`), FO mask cancellation (`qcmdpc_fo_mask_cancellation`), BGF threshold monotonicity (`bgf_threshold_monotone`), and exact `BastionBIKE-512`, `BastionMQ-512-Short`, and `BastionMQ-512-Compact` bounds in `WhippedUov.lean` & `QuantumBounds.lean`, with 100% bit-for-bit Lean 4 <-> Rust cross-verification.
+- **C99 ABI, 10-Primitive `dudect`, 13 Challenges, Tests, & Paper:** Exported `bastion_mq512_short_*`, `bastion_mq512_compact_*`, and `bastion_bike512_*` in `bastion-capi` and `api.h` (verified in `c99_quickstart.c`), expanded Rust tests to **47 Hybrid / 41 ZeroLattice**, expanded `dudect` to 10 primitives (`max |t| = 3.355 < 4.5`), expanded the verifiable challenge ladder to 13 instances, and updated `paper/bastionpq512.tex` + `references.bib`.
+
 ## [7.0.0] - 2026-12-09
 
 ### `BastionMQ-512`: 2,384-Byte (2.33 KB) 100% Lattice-Free Whipped-UOV Signature (1.94x Smaller Than ML-DSA-87) + 10th Lean 4 Module

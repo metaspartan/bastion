@@ -86,4 +86,32 @@ theorem bastion_mq512_exact_params_and_minrank_defense :
     1088 ≥ 512 := by
   decide
 
+theorem bastion_mq512_short_beats_falcon_and_mldsa :
+    277 - 33 = 244 ∧
+    8 * 33 = 264 ∧
+    264 ≥ 244 + 20 ∧
+    (8 * 9) / 2 = 36 ∧
+    36 < 244 ∧
+    64 + 244 * ((33 * 34) / 2) / 2 = 68506 ∧
+    64 + (8 * 277) / 2 = 1172 ∧
+    1172 < 1280 ∧
+    1172 * 39 < 4627 * 10 ∧
+    4 * (277 - 2 * 33) = 844 ∧
+    844 ≥ 512 := by
+  decide
+
+theorem bastion_mq512_compact_wire_beats_slh_and_v7 :
+    272 - 12 = 260 ∧
+    23 * 12 = 276 ∧
+    276 ≥ 260 + 16 ∧
+    64 + 260 * ((12 * 13) / 2) / 2 = 10204 ∧
+    64 + (23 * 272) / 2 = 3192 ∧
+    10204 + 3192 = 13396 ∧
+    13396 < 25704 ∧
+    13396 < 29856 ∧
+    3192 < 4627 ∧
+    4 * (272 - 2 * 12) = 992 ∧
+    992 ≥ 512 := by
+  decide
+
 end BastionProofs.WhippedUov

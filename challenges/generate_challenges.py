@@ -179,6 +179,40 @@ def generate_mq_challenge(level: str, m: int, v: int, o: int, k: int, target_bit
     }
 
 
+def generate_bike_challenge(level: str, r: int, d: int, t: int, target_bits: str, seed_tag: bytes):
+    seed_h0 = hashlib.sha3_512(b"CHALLENGE-BIKE-H0|" + seed_tag).digest()
+    seed_h1 = hashlib.sha3_512(b"CHALLENGE-BIKE-H1|" + seed_tag).digest()
+    raw0 = xof_bytes(b"BASTION-CHALLENGE-BIKE-P0", seed_h0, d * 8 + 128)
+    raw1 = xof_bytes(b"BASTION-CHALLENGE-BIKE-P1", seed_h1, d * 8 + 128)
+
+    def sample_pos(raw: bytes, weight: int, mod_r: int):
+        seen = set()
+        out = []
+        off = 0
+        while len(out) < weight:
+            v = int.from_bytes(raw[off:off + 4], "little") % mod_r
+            off += 4
+            if v not in seen:
+                seen.add(v)
+                out.append(v)
+        out.sort()
+        return out
+
+    h0 = sample_pos(raw0, d, r)
+    h1 = sample_pos(raw1, d, r)
+    sec_bytes = b"".join(x.to_bytes(4, "little") for x in (h0 + h1))
+    solution_commitment = hashlib.sha3_512(b"BASTION-BIKE-CHALLENGE-SOL|" + sec_bytes).hexdigest()
+    return {
+        "challenge_id": level,
+        "problem": "QC-MDPC Binary Syndrome Decoding over F_2[X]/(X^r - 1) (BastionBIKE-512 Family)",
+        "estimated_classical_bits": target_bits,
+        "params": {"r": r, "d": d, "w_key": 2 * d, "t_err": t},
+        "h0_first_8_positions_redacted": len(h0),
+        "public_seed_commitment": hashlib.sha3_512(seed_h0 + seed_h1).hexdigest(),
+        "solution_sha3_512_commitment": solution_commitment,
+    }
+
+
 def main():
     challenges = [
         generate_sd_challenge("SD-L1-TOY-32b", 2, 16, 4, 14, "~32b (solvable on laptop)", b"SD-L1"),
@@ -190,7 +224,10 @@ def main():
         generate_lwe_challenge("LWE-L3-MID-128b", 512, 65536, 2, "~128b (frontier BKZ target)", b"LWE-L3"),
         generate_mq_challenge("MQ-L1-TOY-32b", 12, 12, 4, 4, "~32b (Kipnis-Shamir / MinRank toy)", b"MQ-L1"),
         generate_mq_challenge("MQ-L2-REDUCED-80b", 32, 32, 6, 6, "~80b (reduced Whipped-UOV target)", b"MQ-L2"),
-        generate_mq_challenge("MQ-L3-FULL-556b", 272, 272, 18, 16, "556b C / 401b Q (Full BastionMQ-512 v7)", b"MQ-L3"),
+        generate_mq_challenge("MQ-L3-FULL-556b", 272, 272, 18, 16, "556b C / 401b Q (Full BastionMQ-512 Balanced)", b"MQ-L3"),
+        generate_mq_challenge("MQ-L4-SHORT-519b", 244, 244, 33, 8, "519b C / 378b Q (Full BastionMQ-512-Short 1,172 B sig)", b"MQ-L4"),
+        generate_bike_challenge("BIKE-L1-TOY-32b", 421, 17, 34, "~32b (QC-MDPC ISD toy)", b"BIKE-L1"),
+        generate_bike_challenge("BIKE-L2-FULL-516b", 148013, 279, 558, "516.6b C / 258.3b Q (Full BastionBIKE-512 v8)", b"BIKE-L2"),
     ]
     out_dir = os.path.join("challenges")
     os.makedirs(out_dir, exist_ok=True)
@@ -199,9 +236,9 @@ def main():
         json.dump(
             {
                 "suite": "BastionPQ-512",
-                "version": "7.0.0",
+                "version": "8.0.0",
                 "challenge_count": len(challenges),
-                "verification_rule": "Submit the recovered secret vector s (or oil matrix O) such that SHA3-512(prefix || secret) matches solution_sha3_512_commitment.",
+                "verification_rule": "Submit the recovered secret vector s (or oil matrix O / QC-MDPC support h0,h1) such that SHA3-512(prefix || secret) matches solution_sha3_512_commitment.",
                 "challenges": challenges,
             },
             f,

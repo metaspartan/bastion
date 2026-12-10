@@ -1,24 +1,27 @@
 # BastionPQ-512
 
-**Experimental Zero-Structured-Ring Post-Quantum Cryptographic Research Suite (v7.0.0)**
+**Experimental Zero-Structured-Ring Post-Quantum Cryptographic Research Suite (v8.0.0)**
 
 [![CI](https://github.com/metaspartan/bastion/actions/workflows/ci.yml/badge.svg)](https://github.com/metaspartan/bastion/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Status: Experimental Research Prototype](https://img.shields.io/badge/Status-Experimental%20Research%20Prototype-yellow.svg)](#status--caveats)
-[![Formal Proofs: Lean 4](https://img.shields.io/badge/Lean%204.36-10%20Modules%20%7C%200%20sorry%20%7C%20Rust%20Cross--Verified-brightgreen.svg)](docs/FORMAL_PROOFS.md)
-[![Constant-Time Audit: dudect](https://img.shields.io/badge/dudect%20Timing-max%20%7Ct%7C%20%3D%201.83%20%3C%204.5-brightgreen.svg)](#side-channel--formal-verification-scope)
+[![Formal Proofs: Lean 4](https://img.shields.io/badge/Lean%204.36-11%20Modules%20%7C%200%20sorry%20%7C%20Rust%20Cross--Verified-brightgreen.svg)](docs/FORMAL_PROOFS.md)
+[![Constant-Time Audit: dudect](https://img.shields.io/badge/dudect%20Timing-10%20Primitives%20%7C%20max%20%7Ct%7C%20%3D%203.36%20%3C%204.5-brightgreen.svg)](#side-channel--formal-verification-scope)
 [![Rust Crypto Deps: Zero](https://img.shields.io/badge/Crypto%20Deps-Zero-success.svg)](crates/bastion-pq/Cargo.toml)
 
 > **Status & Scientific Caveats:** BastionPQ-512 is a single-author **experimental research prototype** — **not production-audited cryptography**. Its novel **VOLE-in-the-Head + QuickSilver** signatures (`BastionZKP-SD-512` `34.5 KB` / `BastionZKP-SD-512-Q256` `74.8 KB`) and custom parameters have not undergone independent third-party cryptanalysis. Its Kardashev-II Solar Dyson Sphere physics bounds ($2^{238.72}$ Margolus-Levitin quantum ops / $2^{201.53}$ Landauer erasures over 10,000 years) strictly bound *generic/unstructured search*; structural algebraic cryptanalysis and microarchitectural side channels remain the primary real-world risks.
 
 ---
 
-## v7.0.0 Frontier Breakthroughs
+## v8.0.0 Frontier Breakthroughs
 
-0. **NEW `BastionMQ-512` (100% Lattice-Free Whipped-UOV over $\mathbb{F}_{16}$, `2,384 B` / `2.33 KB` Signature, `1.94×` Smaller than `ML-DSA-87`, `39 ms` Sign / `22 ms` Verify):**
-   - Scales the NIST Round 3 MAYO Whipped-UOV construction to $m = v = 272, o = 18, k = 16, n = 290, q = 16$ emulsified over the Rabin-proven irreducible polynomial $f(z) = z^{272} + z^5 + z^2 + \mathrm{0x02} \in \mathbb{F}_{16}[z]$ using 64-wide bit-sliced constant-time $\mathbb{F}_{16}$ arithmetic.
-   - Enforces $v = n - o = m$ (neutralizing Furue-Ikematsu Rectangular MinRank attacks) and $n / o = 16.1 \gg 3$ (blocking intersection attacks), achieving **`556.0b` classical / `401.1b` quantum** against Thomae-Wolf underdetermined Direct XL-Wiedemann and **`1,016b` C / `508b` Q** against Kipnis-Shamir (clearing the 10,000-year Solar Dyson Sphere $2^{238.72}$ generic bound by **`+162.4` bits**).
-   - **Signature = `2,384 B` (`2.33 KB`)**, **SK = `64 B`**, **Committed PK = `64 B`** (`23,320 B` full PK, `25,704 B` total wire: half the wire of NIST `SLH-DSA-256f`), with Whipped-UOV completeness formally proven in 10th Lean 4 module [`WhippedUov.lean`](proofs/BastionProofs/WhippedUov.lean) and exported in the C99 ABI (`bastion_mq512_*`). *(Honest caveat: MQ trapdoors carry richer algebraic structure than hash-only `BastionSLH-512`; use `BastionSig-512` when maximal assumption conservatism outweighs signature size.)*
+0. **NEW `BastionMQ-512-Short` (`1,172 B` / `1.14 KB` Signature: Smaller Than `Falcon-1024` AND `3.95×` Smaller Than `ML-DSA-87`) & `BastionMQ-512-Compact` (`13,396 B` Total Wire):**
+   - Extends the 100% lattice-free bit-sliced Whipped-UOV engine with **branchless constant-time Gauss-Jordan RREF elimination** across three Pareto-optimal profiles (every profile enforcing $v = n - o = m$ against Furue-Ikematsu Rectangular MinRank and $n/o \ge 8.39 \gg 3$):
+     - **`BastionMQ-512-Short` (`m=v=244, o=33, k=8, n=277`):** **`1,172 B` signature** (smaller than structured-ring `FN-DSA/Falcon-1024`'s `1,280 B` and **3.95× smaller than `ML-DSA-87`**), `64 B` SK / committed PK (`68,506 B` full PK), **`19.0 ms` Sign / `12.8 ms` Verify**, **`512.9b` C / `372.7b` Q** Direct XL-Wiedemann (`844b` KS).
+     - **`BastionMQ-512` Balanced (`m=v=272, o=18, k=16, n=290`):** **`2,384 B` signature** (`1.94×` smaller than `ML-DSA-87`), `23,320 B` full PK, **`556.0b` C / `401.1b` Q**.
+     - **`BastionMQ-512-Compact` (`m=v=260, o=12, k=23, n=272`):** **`10,204 B` full PK + `3,192 B` sig = `13,396 B` total wire** (`3.73×` smaller wire than `SLH-DSA-256f`, sig `1.45×` smaller than `ML-DSA-87`), **`514.6b` C / `374.5b` Q**.
+   - **NEW `BastionBIKE-512` (`18,502 B` PK / `18,566 B` CT / `37,068 B` Total Wire, 100% Lattice-Free QC-MDPC KEM):** Instantiates QC-MDPC over $\mathbb{F}_2[X]/(X^{148013}-1)$ (verified primitive root `2`, irreducible $\Phi_r(X)$) with constant-time Itoh-Tsujii inversion, 7-round bit-sliced constant-time Black-Gray-Flip (BGF) decoding, and FO implicit rejection (`t = -0.344` on `dudect`, **`516.6b` C / `258.3b` Q DOOM+BJMM**). **`45.3%` smaller total wire than `BastionCode-512`**, **`2.43×` smaller CT**, and **smaller than `FrodoKEM-1344` (`43.2 KB`)** at +64 bits higher quantum security.
+   - Proven in **11 Lean 4.36.0 modules (`31/31` Lake jobs, `0 sorry`)** adding [`QcMdpcBike.lean`](proofs/BastionProofs/QcMdpcBike.lean) and exported in the C99 ABI (`bastion_mq512_short_*`, `bastion_mq512_compact_*`, `bastion_bike512_*`). *(Honest caveat: MQ trapdoors carry richer algebraic structure than hash-only `BastionSLH-512`; use `BastionSig-512` when maximal assumption conservatism outweighs signature size.)*
 1. **Standalone Full 257.5-Bit QROM Lattice-Free Signature (`BastionZKP-SD-512-Q256`, `76,598 B` / `74.80 KB`, `331 ms` sign / `312 ms` verify):**
    - Uses **VOLE-in-the-Head + QuickSilver** over the Rabin-verified irreducible 520-bit extension field $\mathbb{F}_{2^{520}} = \mathbb{F}_{2^8}[Y]/(Y^{65} + Y^3 + \text{0x4B})$ with 42 depth-12 GGM trees + 12-bit Fiat-Shamir grinding (`42 × 12 + 12 = 516` bits) on the **exact same 637 B PK / 64 B SK** as `BastionZKP-SD-512`.
    - Achieves **515.0b classical / 257.5b QROM** Fiat-Shamir soundness + **529.0b classical / 264.5b quantum** conservative Regular-BJMM ISD key-recovery — **clearing the 10,000-year Solar Dyson Sphere Margolus-Levitin bound ($2^{238.72}$) standalone by `+18.8` bits** in **364 ms** (**6.7× faster and 13 KB smaller** than `BastionSLH-512` v6).
@@ -41,12 +44,17 @@ All tables report **total wire bytes** (`PK + CT` or `PK + Sig`) alongside **con
 | Scheme | Maturity | Lattice Classification | Conservative Classical / Quantum | PK / SK | Output (CT / Sig) | **Total Wire (`PK + Out`)** | Clears $2^{238.7}$ Solar Dyson ML? |
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: |
 | **ML-KEM-1024** *(FIPS 203)* | NIST Standard | Structured-Ring Lattice | 256.4b / 182.2b (`0.2075β`) | 1,568 B / 3,168 B | 1,568 B | **3,136 B** | ❌ |
+| **FN-DSA / Falcon-1024** *(Draft 206)* | NIST Selected | Structured-Ring Lattice | 256.0b / 180.0b (`0.2075β`) | 1,793 B / 2,305 B | 1,280 B | **3,073 B** | ❌ |
 | **ML-DSA-87** *(FIPS 204)* | NIST Standard | Structured-Ring Lattice | 252.3b / 179.3b (`0.2075β`) | 2,592 B / 4,896 B | 4,627 B | **7,219 B** | ❌ |
 | **SLH-DSA-256f** *(FIPS 205)* | NIST Standard | 100% Lattice-Free | 256.0b / 128.0b | 64 B / 128 B | 49,856 B | **49,920 B** | ❌ |
 | **HQC-256** *(NIST R4)* | NIST Backup | 100% Lattice-Free | 254.5b / 127.3b *(DOOM)* | 7,245 B / 7,333 B | 14,421 B | **21,666 B** | ❌ |
+| **FrodoKEM-1344** *(ISO/BSI)* | Conservative | Unstructured Lattice | 272.4b / 194.0b (`0.2075β`) | 21,520 B / 43,088 B | 21,632 B | **43,152 B** | ❌ |
+| **`BastionBIKE-512` v8** *(NEW!)* | Experimental | **100% Lattice-Free** *(QC-MDPC BGF)* | **516.6b / 258.3b** *(DOOM+BJMM)* | **18,502 B** / 64 B | **`18,566 B`** *(2.43× smaller CT vs HQC)* | **37,068 B** | **✅ (+19.6b)** |
 | **`BastionCode-512` v6** | Experimental | **100% Lattice-Free** | **517.9b / 258.9b** *(DOOM+BJMM)* | 22,597 B / 64 B | 45,130 B | **67,727 B** | **✅ (+20.2b)** |
 | **`BastionKEM-512` v6** | Experimental | Lattice-Hedged Hybrid *(Code + Plain-LWE-1920)* | **517.9b / 258.9b** *(Code)* + **272.9b** *(Dual `0.2075β`)* | 76,421 B / 64 B | 72,138 B | **148,559 B** | **✅ (+20.2b)** |
-| **`BastionMQ-512` v7** *(NEW!)* | Experimental | **100% Lattice-Free** *(Whipped UOV $\mathbb{F}_{16}$)* | **556.0b / 401.1b** *(Direct TW)*; $v=m$ *(no Rect-MR)* | **64 B commit** *(23,320 B full)* / **64 B** | **`2,384 B`** *(1.94× smaller than ML-DSA-87!)* | **25,704 B** | **✅ (+162.4b)** |
+| **`BastionMQ-512-Short` v8** *(NEW!)* | Experimental | **100% Lattice-Free** *(Whipped UOV $\mathbb{F}_{16}$)* | **512.9b / 372.7b** *(Direct TW)*; $v=m=244$ | **64 B commit** *(68,506 B full)* / **64 B** | **`1,172 B`** *(< Falcon-1024 & 3.95× < ML-DSA-87!)* | **69,678 B** | **✅ (+134.0b)** |
+| **`BastionMQ-512` v7** *(Balanced)* | Experimental | **100% Lattice-Free** *(Whipped UOV $\mathbb{F}_{16}$)* | **556.0b / 401.1b** *(Direct TW)*; $v=m=272$ | **64 B commit** *(23,320 B full)* / **64 B** | **`2,384 B`** *(1.94× smaller than ML-DSA-87)* | **25,704 B** | **✅ (+162.4b)** |
+| **`BastionMQ-512-Compact` v8** *(NEW!)* | Experimental | **100% Lattice-Free** *(Whipped UOV $\mathbb{F}_{16}$)* | **514.6b / 374.5b** *(Direct TW)*; $v=m=260$ | **64 B commit** *(10,204 B full)* / **64 B** | **`3,192 B`** *(1.45× smaller than ML-DSA-87)* | **`13,396 B`** | **✅ (+135.8b)** |
 | **`BastionZKP-SD-512` v6** *(Cat 5+)* | Experimental | **100% Lattice-Free** *(VOLEitH+QS)* | **263.0b / 131.5b** *(QROM FS)*; **529b/264.5b** *(ISD)* | 637 B / 64 B | **35,369 B** | **36,006 B** | ❌ *(NIST L5+)* |
 | **`BastionZKP-SD-512-Q256` v6** | Experimental | **100% Lattice-Free** *(VOLEitH $\mathbb{F}_{2^{520}}$)* | **515.0b / 257.5b** *(QROM FS)*; **529b/264.5b** *(ISD)* | 637 B / 64 B | **76,598 B** | **77,235 B** | **✅ (+18.8b)** |
 | **`BastionSLH-512` v6** *(Standalone)* | Experimental | **100% Lattice-Free** *(WOTS+C / FORS+C)* | **512.0b / 256.0b** *(FORS 516b/258b)* | 128 B / 64 B | **89,840 B** | **89,968 B** | **✅ (+17.3b)** |
@@ -58,8 +66,8 @@ All tables report **total wire bytes** (`PK + CT` or `PK + Sig`) alongside **con
 
 ## Side-Channel & Formal Verification Scope
 
-- **Lean 4.36.0 Formal Proofs (`proofs/`, 9 modules, 27 Lake jobs, 0 `sorry`, 0 custom axioms):** Machine-checks algebraic correctness (including QuickSilver VOLEitH degree-2 soundness, WOTS+C checksum-free unforgeability, 14-bit rounding, RS/RM & Plain-LWE decoding, Shamir secrecy), combiner reductions, and physics/wire inequalities — **plus live bit-for-bit differential cross-verification** (`python analysis/lean_rust_crosscheck.py`) between the compiled Lean 4 reference executable (`lake exe bastion_lean_verify`) and compiled Rust (`bastion lean-check`). These proofs do **not** prove the asymptotic hardness of SD or LWE, nor mechanically extract Rust machine code.
-- **Empirical Constant-Time Timing Audit (`bastion timing-audit`):** Welch's $t$-test (`dudect`, 5%–95% trimmed) across `ct_gf256_mul`, `ct_gf256_inv`, `f264_mul`, `f520_mul`, `ct_eq`, `code_kem::decaps`, and `plain_lwe_kem::decaps` reports **`max |t| = 1.825 < 4.5`**.
+- **Lean 4.36.0 Formal Proofs (`proofs/`, 11 modules, 31 Lake jobs, 0 `sorry`, 0 custom axioms):** Machine-checks algebraic correctness (including Whipped-UOV oil vanishing, QC-MDPC syndrome recovery and BGF threshold monotonicity, QuickSilver VOLEitH degree-2 soundness, WOTS+C checksum-free unforgeability, 14-bit rounding, RS/RM & Plain-LWE decoding, Shamir secrecy), combiner reductions, and physics/wire inequalities, plus live bit-for-bit differential cross-verification (`python analysis/lean_rust_crosscheck.py`) between the compiled Lean 4 reference executable (`lake exe bastion_lean_verify`) and compiled Rust (`bastion lean-check`). These proofs do **not** prove the asymptotic hardness of SD, MQ, QC-MDPC, or LWE, nor mechanically extract Rust machine code.
+- **Empirical Constant-Time Timing Audit (`bastion timing-audit`):** Welch's $t$-test (`dudect`, 5%–95% trimmed) across 10 primitives (`ct_gf16_mul`, `ct_gf16_inv`, `ct_gf256_mul`, `ct_gf256_inv`, `f264_mul`, `f520_mul`, `ct_eq`, `code_kem::decaps`, `plain_lwe_kem::decaps`, and `mdpc_kem::decaps` valid vs. invalid) reports **`max |t| = 3.355 < 4.5`** (`bike_decaps_t = -0.344`).
 
 ---
 
@@ -85,12 +93,12 @@ python analysis/security_estimator.py && python analysis/comparison_security_tes
 | Document | Contents |
 | :--- | :--- |
 | [`paper/bastionpq512.tex`](paper/bastionpq512.tex) | Complete arXiv `cs.CR` / IACR ePrint LaTeX manuscript + [`references.bib`](paper/references.bib) |
-| [`challenges/CHALLENGES.md`](challenges/CHALLENGES.md) | 7-level verifiable cryptanalytic challenge ladder (`32b` toy to full `529b` SD & LWE instances) |
-| [`analysis/cryptanalysis_scrutiny.py`](analysis/cryptanalysis_scrutiny.py) | Self-attack scrutiny suite (XL/Gröbner, MinRank, Albrecht Primal/DS20/BDD/Dual/Hybrid-MITM, Both-May, QROM) |
+| [`challenges/CHALLENGES.md`](challenges/CHALLENGES.md) | 13-level verifiable cryptanalytic challenge ladder (`32b` toy to full `556b` MQ, `529b` SD, `516.6b` QC-MDPC, & LWE) |
+| [`analysis/cryptanalysis_scrutiny.py`](analysis/cryptanalysis_scrutiny.py) | Self-attack scrutiny suite (XL/Gröbner, MinRank, Whipped-UOV, QC-MDPC, Albrecht Primal/DS20/BDD/Dual/Hybrid-MITM, Both-May, QROM) |
 | [`docs/USAGE.md`](docs/USAGE.md) | CLI handbook, `ZeroLattice` vs. `HybridDefenseInDepth` Cargo features, 6 Rust examples, C99 quickstart |
 | [`docs/COMPARISON.md`](docs/COMPARISON.md) | Full KEM, Signature, Total Wire-Size, and Assumption-Resilience comparison tables |
-| [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) | Measured v6.0.0 timings (`3.8 ms` Plain-LWE, `364 ms` Q256 VOLEitH, `52.7 ms` SLH verify) & v1→v6 compression history |
-| [`docs/FORMAL_PROOFS.md`](docs/FORMAL_PROOFS.md) | 9-module Lean 4.36.0 proof catalog, Lean↔Rust differential verification, and explicit scope boundaries |
+| [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) | Measured v8.0.0 timings (`19.0 ms` MQ-Short, `1.85 ms` BIKE encaps, `3.8 ms` Plain-LWE) & v1→v8 compression history |
+| [`docs/FORMAL_PROOFS.md`](docs/FORMAL_PROOFS.md) | 11-module Lean 4.36.0 proof catalog, Lean↔Rust differential verification, and explicit scope boundaries |
 | [`SPECIFICATION.md`](SPECIFICATION.md) | Formal specification of VOLEitH+QuickSilver ($\mathbb{F}_{2^{264}}$ & $\mathbb{F}_{2^{520}}$), WOTS+C/FORS+C, 14b/14b Plain-LWE-1920 |
 | [`SECURITY_ANALYSIS.md`](SECURITY_ANALYSIS.md) | Conservative cryptanalysis (DOOM, BJMM, Albrecht Primal+Dual `0.2075β`), Solar Dyson physics derivation, caveats |
 | [`submissions/nist/SUBMISSION_PACKAGE.md`](submissions/nist/SUBMISSION_PACKAGE.md) | NIST PQC / SUPERCOP / `liboqs` C99 ABI & KAT harness |

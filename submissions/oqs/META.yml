@@ -1,20 +1,23 @@
 name: BastionPQ-512
-version: 7.0.0
+version: 8.0.0
 maturity: experimental-research-prototype
 type: hybrid-pqc-suite
 claimed-nist-level: 5+
-claimed-security: IND-CCA2 / SUF-CMA (>=512-bit classical / >=256-bit quantum/QROM across every primary suite primitive plus standalone BastionZKP-SD-512-Q256 under conservative DOOM, BJMM, Regular-BJMM, and Albrecht Primal+Dual 0.2075-beta lower bounds, clearing the 10000-year Solar Dyson Sphere Margolus-Levitin 2^238.72 generic search bound by >=17.3 bits; compact BastionZKP-SD-512 Cat5+ provides 264.5b Q ISD key-recovery and 263b C / 131.5b QROM Fiat-Shamir)
+claimed-security: IND-CCA2 / SUF-CMA (>=512-bit classical / >=256-bit quantum/QROM across every primary suite primitive plus BastionBIKE-512, BastionMQ-512-Short/Balanced/Compact, and standalone BastionZKP-SD-512-Q256 under conservative DOOM, BJMM, Regular-BJMM, Thomae-Wolf XL-Wiedemann, and Albrecht Primal+Dual 0.2075-beta lower bounds, clearing the 10000-year Solar Dyson Sphere Margolus-Levitin 2^238.72 generic search bound by >=17.3 bits)
 principal-submitters:
   - Carsen Klock
 license: MIT
 zero-structured-ring-lattices: true
 lattice-free-primitives:
   - BastionCode-512
+  - BastionBIKE-512
   - BastionSig-512
   - BastionSLH-512
   - BastionZKP-SD-512
   - BastionZKP-SD-512-Q256
   - BastionMQ-512
+  - BastionMQ-512-Short
+  - BastionMQ-512-Compact
 unstructured-lattice-hedged-primitives:
   - BastionKEM-512
   - BastionPlainLWE-1920
@@ -23,7 +26,7 @@ formal-verification:
   sorry-count: 0
   custom-axioms: 0
   rust-differential-crosscheck: true
-  scope: algebraic correctness (QuickSilver VOLEitH, WOTS+C target-sum unforgeability, 14-bit rounding), combiner reductions, parameter/physics inequalities, and live Lean4-to-Rust executable differential cross-verification (does not prove asymptotic hardness of SD or LWE)
+  scope: algebraic correctness (Whipped-UOV, QC-MDPC syndrome recovery and BGF threshold monotonicity, QuickSilver VOLEitH, WOTS+C target-sum unforgeability, 14-bit rounding), combiner reductions, parameter/physics inequalities, and live Lean4-to-Rust executable differential cross-verification (does not prove asymptotic hardness of SD, MQ, QC-MDPC, or LWE)
   modules:
     - BastionProofs.Combiners
     - BastionProofs.HashSignatures
@@ -35,6 +38,7 @@ formal-verification:
     - BastionProofs.FullStack
     - BastionProofs.ExecutableSpec
     - BastionProofs.WhippedUov
+    - BastionProofs.QcMdpcBike
 kems:
   - name: BastionKEM-512
     profile: HybridDefenseInDepth

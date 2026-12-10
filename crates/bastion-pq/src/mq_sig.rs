@@ -10,15 +10,160 @@ pub const MQ_SHIFTS: usize = (MQ_K * (MQ_K + 1)) / 2;
 pub const MQ_M_BYTES: usize = MQ_M / 2;
 pub const MQ_M_WORDS: usize = (MQ_M + 63) / 64;
 pub const MQ_P3_TERMS: usize = (MQ_O * (MQ_O + 1)) / 2;
-
 pub const MQ_PK_BYTES: usize = 64 + MQ_P3_TERMS * MQ_M_BYTES;
 pub const MQ_COMPACT_PK_BYTES: usize = 64;
 pub const MQ_SK_BYTES: usize = 64;
 pub const MQ_SIG_BYTES: usize = 64 + (MQ_K * MQ_N) / 2;
 
-type BsVec = [[u64; 4]; MQ_M_WORDS];
+pub const MQ_SHORT_M: usize = 244;
+pub const MQ_SHORT_V: usize = 244;
+pub const MQ_SHORT_O: usize = 33;
+pub const MQ_SHORT_N: usize = MQ_SHORT_V + MQ_SHORT_O;
+pub const MQ_SHORT_K: usize = 8;
+pub const MQ_SHORT_P3_TERMS: usize = (MQ_SHORT_O * (MQ_SHORT_O + 1)) / 2;
+pub const MQ_SHORT_PK_BYTES: usize = 64 + MQ_SHORT_P3_TERMS * (MQ_SHORT_M / 2);
+pub const MQ_SHORT_SIG_BYTES: usize = 64 + (MQ_SHORT_K * MQ_SHORT_N) / 2;
 
-const BS_ZERO: BsVec = [[0u64; 4]; MQ_M_WORDS];
+pub const MQ_WIRE_M: usize = 260;
+pub const MQ_WIRE_V: usize = 260;
+pub const MQ_WIRE_O: usize = 12;
+pub const MQ_WIRE_N: usize = MQ_WIRE_V + MQ_WIRE_O;
+pub const MQ_WIRE_K: usize = 23;
+pub const MQ_WIRE_P3_TERMS: usize = (MQ_WIRE_O * (MQ_WIRE_O + 1)) / 2;
+pub const MQ_WIRE_PK_BYTES: usize = 64 + MQ_WIRE_P3_TERMS * (MQ_WIRE_M / 2);
+pub const MQ_WIRE_SIG_BYTES: usize = 64 + (MQ_WIRE_K * MQ_WIRE_N) / 2;
+
+const MAX_M_WORDS: usize = 5;
+type BsVec = [[u64; 4]; MAX_M_WORDS];
+const BS_ZERO: BsVec = [[0u64; 4]; MAX_M_WORDS];
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum MqVariant {
+    Balanced272,
+    Short244,
+    Compact256,
+}
+
+#[derive(Clone, Copy)]
+struct MqSpec {
+    m: usize,
+    v: usize,
+    o: usize,
+    k: usize,
+    tap_a: usize,
+    tap_b: usize,
+    coef_b: u8,
+    coef_0: u8,
+    dom_p12: &'static [u8],
+    dom_oil: &'static [u8],
+    dom_pk_commit: &'static [u8],
+    dom_pkseed: &'static [u8],
+    dom_oseed: &'static [u8],
+    dom_prf: &'static [u8],
+    dom_target: &'static [u8],
+    dom_salt: &'static [u8],
+    dom_vinegar: &'static [u8],
+}
+
+impl MqSpec {
+    #[inline]
+    const fn n(&self) -> usize {
+        self.v + self.o
+    }
+    #[inline]
+    const fn shifts(&self) -> usize {
+        (self.k * (self.k + 1)) / 2
+    }
+    #[inline]
+    const fn m_bytes(&self) -> usize {
+        self.m / 2
+    }
+    #[inline]
+    const fn m_words(&self) -> usize {
+        (self.m + 63) / 64
+    }
+    #[inline]
+    const fn p3_terms(&self) -> usize {
+        (self.o * (self.o + 1)) / 2
+    }
+    #[inline]
+    const fn pk_bytes(&self) -> usize {
+        64 + self.p3_terms() * self.m_bytes()
+    }
+    #[inline]
+    const fn sig_bytes(&self) -> usize {
+        64 + (self.k * self.n()) / 2
+    }
+}
+
+const SPEC_BALANCED_272: MqSpec = MqSpec {
+    m: MQ_M,
+    v: MQ_V,
+    o: MQ_O,
+    k: MQ_K,
+    tap_a: 5,
+    tap_b: 2,
+    coef_b: 0x01,
+    coef_0: 0x02,
+    dom_p12: b"BASTION-MQ-P12-ROW-v7",
+    dom_oil: b"BASTION-MQ-OIL-v7",
+    dom_pk_commit: b"BASTION-MQ-PK-COMMIT-v7",
+    dom_pkseed: b"BASTION-MQ-PKSEED-v7",
+    dom_oseed: b"BASTION-MQ-OSEED-v7",
+    dom_prf: b"BASTION-MQ-PRF-v7",
+    dom_target: b"BASTION-MQ-TARGET-v7",
+    dom_salt: b"BASTION-MQ-SALT-v7",
+    dom_vinegar: b"BASTION-MQ-VINEGAR-v7",
+};
+
+const SPEC_SHORT_244: MqSpec = MqSpec {
+    m: MQ_SHORT_M,
+    v: MQ_SHORT_V,
+    o: MQ_SHORT_O,
+    k: MQ_SHORT_K,
+    tap_a: 5,
+    tap_b: 2,
+    coef_b: 0x08,
+    coef_0: 0x05,
+    dom_p12: b"BASTION-MQ-SHORT-P12-v8",
+    dom_oil: b"BASTION-MQ-SHORT-OIL-v8",
+    dom_pk_commit: b"BASTION-MQ-SHORT-PKC-v8",
+    dom_pkseed: b"BASTION-MQ-SHORT-PKS-v8",
+    dom_oseed: b"BASTION-MQ-SHORT-OS-v8",
+    dom_prf: b"BASTION-MQ-SHORT-PRF-v8",
+    dom_target: b"BASTION-MQ-SHORT-TGT-v8",
+    dom_salt: b"BASTION-MQ-SHORT-SLT-v8",
+    dom_vinegar: b"BASTION-MQ-SHORT-VIN-v8",
+};
+
+const SPEC_COMPACT_256: MqSpec = MqSpec {
+    m: MQ_WIRE_M,
+    v: MQ_WIRE_V,
+    o: MQ_WIRE_O,
+    k: MQ_WIRE_K,
+    tap_a: 7,
+    tap_b: 1,
+    coef_b: 0x02,
+    coef_0: 0x07,
+    dom_p12: b"BASTION-MQ-COMP-P12-v8",
+    dom_oil: b"BASTION-MQ-COMP-OIL-v8",
+    dom_pk_commit: b"BASTION-MQ-COMP-PKC-v8",
+    dom_pkseed: b"BASTION-MQ-COMP-PKS-v8",
+    dom_oseed: b"BASTION-MQ-COMP-OS-v8",
+    dom_prf: b"BASTION-MQ-COMP-PRF-v8",
+    dom_target: b"BASTION-MQ-COMP-TGT-v8",
+    dom_salt: b"BASTION-MQ-COMP-SLT-v8",
+    dom_vinegar: b"BASTION-MQ-COMP-VIN-v8",
+};
+
+#[inline]
+fn spec_for(variant: MqVariant) -> &'static MqSpec {
+    match variant {
+        MqVariant::Balanced272 => &SPEC_BALANCED_272,
+        MqVariant::Short244 => &SPEC_SHORT_244,
+        MqVariant::Compact256 => &SPEC_COMPACT_256,
+    }
+}
 
 #[inline]
 pub fn gf16_mul_ct(mut a: u8, mut b: u8) -> u8 {
@@ -45,14 +190,19 @@ pub fn gf16_inv_ct(a: u8) -> u8 {
 }
 
 #[inline]
-fn gf16_xtime_ct(a: u8) -> u8 {
-    let hi = 0u8.wrapping_sub((a >> 3) & 1);
-    ((a << 1) & 0x0F) ^ (0x03 & hi)
+fn ct_nonzero_mask_u8(x: u8) -> u8 {
+    let t = (x | x.wrapping_neg()) >> 7;
+    0u8.wrapping_sub(t)
 }
 
 #[inline]
-fn bs_xor_inplace(dst: &mut BsVec, src: &BsVec) {
-    for w in 0..MQ_M_WORDS {
+fn ct_zero_mask_u8(x: u8) -> u8 {
+    !ct_nonzero_mask_u8(x)
+}
+
+#[inline]
+fn bs_xor_inplace(dst: &mut BsVec, src: &BsVec, words: usize) {
+    for w in 0..words {
         dst[w][0] ^= src[w][0];
         dst[w][1] ^= src[w][1];
         dst[w][2] ^= src[w][2];
@@ -61,12 +211,12 @@ fn bs_xor_inplace(dst: &mut BsVec, src: &BsVec) {
 }
 
 #[inline]
-fn bs_xor_mul_scalar(dst: &mut BsVec, src: &BsVec, scalar: u8) {
+fn bs_xor_mul_scalar(dst: &mut BsVec, src: &BsVec, scalar: u8, words: usize) {
     let s0 = 0u64.wrapping_sub((scalar & 1) as u64);
     let s1 = 0u64.wrapping_sub(((scalar >> 1) & 1) as u64);
     let s2 = 0u64.wrapping_sub(((scalar >> 2) & 1) as u64);
     let s3 = 0u64.wrapping_sub(((scalar >> 3) & 1) as u64);
-    for w in 0..MQ_M_WORDS {
+    for w in 0..words {
         let a0 = src[w][0];
         let a1 = src[w][1];
         let a2 = src[w][2];
@@ -85,9 +235,9 @@ fn bs_xor_mul_scalar(dst: &mut BsVec, src: &BsVec, scalar: u8) {
     }
 }
 
-fn bytes_to_bs(raw: &[u8]) -> BsVec {
+fn bytes_to_bs(raw: &[u8], m_bytes: usize) -> BsVec {
     let mut out = BS_ZERO;
-    for idx in 0..MQ_M_BYTES {
+    for idx in 0..m_bytes {
         let byte = raw[idx];
         let e0 = idx * 2;
         let n0 = byte & 0x0F;
@@ -110,9 +260,9 @@ fn bytes_to_bs(raw: &[u8]) -> BsVec {
     out
 }
 
-fn bs_to_nibbles(v: &BsVec) -> [u8; MQ_M] {
-    let mut out = [0u8; MQ_M];
-    for e in 0..MQ_M {
+fn bs_to_nibbles(v: &BsVec, m: usize) -> Vec<u8> {
+    let mut out = vec![0u8; m];
+    for e in 0..m {
         let w = e >> 6;
         let b = e & 63;
         let d0 = ((v[w][0] >> b) & 1) as u8;
@@ -124,117 +274,128 @@ fn bs_to_nibbles(v: &BsVec) -> [u8; MQ_M] {
     out
 }
 
-fn bs_to_bytes(v: &BsVec, out: &mut [u8]) {
-    let nibs = bs_to_nibbles(v);
-    for i in 0..MQ_M_BYTES {
+fn bs_to_bytes(v: &BsVec, m: usize, out: &mut [u8]) {
+    let nibs = bs_to_nibbles(v, m);
+    for i in 0..(m / 2) {
         out[i] = (nibs[2 * i] & 0x0F) | ((nibs[2 * i + 1] & 0x0F) << 4);
     }
 }
 
-fn reduce_mod_f272(poly: &mut [u8; MQ_M + MQ_SHIFTS]) -> [u8; MQ_M] {
-    for i in (MQ_M..(MQ_M + MQ_SHIFTS)).rev() {
+fn reduce_mod_emulsifier(spec: &MqSpec, poly: &mut [u8]) -> Vec<u8> {
+    let m = spec.m;
+    let total = m + spec.shifts();
+    for i in (m..total).rev() {
         let v = poly[i];
-        poly[i - MQ_M + 5] ^= v;
-        poly[i - MQ_M + 2] ^= v;
-        poly[i - MQ_M] ^= gf16_xtime_ct(v);
+        poly[i - m + spec.tap_a] ^= v;
+        poly[i - m + spec.tap_b] ^= gf16_mul_ct(v, spec.coef_b);
+        poly[i - m] ^= gf16_mul_ct(v, spec.coef_0);
     }
-    let mut out = [0u8; MQ_M];
-    out.copy_from_slice(&poly[..MQ_M]);
-    out
+    poly[..m].to_vec()
 }
 
-fn shift_reduce_single(vec: &[u8; MQ_M], shift: usize) -> [u8; MQ_M] {
-    let mut poly = [0u8; MQ_M + MQ_SHIFTS];
-    poly[shift..shift + MQ_M].copy_from_slice(vec);
-    reduce_mod_f272(&mut poly)
+fn shift_reduce_single(spec: &MqSpec, vec: &[u8], shift: usize) -> Vec<u8> {
+    let mut poly = vec![0u8; spec.m + spec.shifts()];
+    poly[shift..shift + spec.m].copy_from_slice(vec);
+    reduce_mod_emulsifier(spec, &mut poly)
 }
 
-fn reduce_shift_accumulators(acc: &[BsVec; MQ_SHIFTS]) -> [u8; MQ_M] {
-    let mut poly = [0u8; MQ_M + MQ_SHIFTS];
-    for ell in 0..MQ_SHIFTS {
-        let nibs = bs_to_nibbles(&acc[ell]);
-        for i in 0..MQ_M {
+fn reduce_shift_accumulators(spec: &MqSpec, acc: &[BsVec]) -> Vec<u8> {
+    let mut poly = vec![0u8; spec.m + spec.shifts()];
+    for ell in 0..spec.shifts() {
+        let nibs = bs_to_nibbles(&acc[ell], spec.m);
+        for i in 0..spec.m {
             poly[ell + i] ^= nibs[i];
         }
     }
-    reduce_mod_f272(&mut poly)
+    reduce_mod_emulsifier(spec, &mut poly)
 }
 
 #[inline]
-fn shift_index(i: usize, j: usize) -> usize {
+fn shift_index(k: usize, i: usize, j: usize) -> usize {
     let (a, b) = if i <= j { (i, j) } else { (j, i) };
-    a * MQ_K - (a * (a.wrapping_sub(1))) / 2 + (b - a)
+    a * k - (a * (a.wrapping_sub(1))) / 2 + (b - a)
 }
 
-fn expand_p12_row(seed_pk: &[u8; 64], row: usize, out_buf: &mut Vec<u8>) {
-    let cols_p1 = MQ_V - row;
-    let total_vecs = cols_p1 + MQ_O;
-    out_buf.resize(total_vecs * MQ_M_BYTES, 0);
+fn expand_p12_row(spec: &MqSpec, seed_pk: &[u8; 64], row: usize, out_buf: &mut Vec<u8>) {
+    let cols_p1 = spec.v - row;
+    let total_vecs = cols_p1 + spec.o;
+    out_buf.resize(total_vecs * spec.m_bytes(), 0);
     let r_bytes = (row as u32).to_le_bytes();
-    bastion_xof_chunks(b"BASTION-MQ-P12-ROW-v7", &[seed_pk, &r_bytes], out_buf);
+    bastion_xof_chunks(spec.dom_p12, &[seed_pk, &r_bytes], out_buf);
 }
 
-fn expand_oil_matrix(seed_o: &[u8; 64]) -> Vec<[u8; MQ_O]> {
-    let total_nibbles = MQ_V * MQ_O;
+fn expand_oil_matrix(spec: &MqSpec, seed_o: &[u8; 64]) -> Vec<u8> {
+    let total_nibbles = spec.v * spec.o;
     let mut raw = vec![0u8; (total_nibbles + 1) / 2];
-    bastion_xof_chunks(b"BASTION-MQ-OIL-v7", &[seed_o], &mut raw);
-    let mut o_mat = vec![[0u8; MQ_O]; MQ_V];
-    let mut idx = 0usize;
-    for r in 0..MQ_V {
-        for c in 0..MQ_O {
-            let b = raw[idx >> 1];
-            o_mat[r][c] = if idx & 1 == 0 { b & 0x0F } else { (b >> 4) & 0x0F };
-            idx += 1;
-        }
+    bastion_xof_chunks(spec.dom_oil, &[seed_o], &mut raw);
+    let mut o_mat = vec![0u8; total_nibbles];
+    for idx in 0..total_nibbles {
+        let b = raw[idx >> 1];
+        o_mat[idx] = if idx & 1 == 0 { b & 0x0F } else { (b >> 4) & 0x0F };
     }
     zeroize_bytes(&mut raw);
     o_mat
 }
 
-fn unpack_p3_bs(p3_bytes: &[u8]) -> Vec<BsVec> {
-    let mut out = Vec::with_capacity(MQ_P3_TERMS);
-    for t in 0..MQ_P3_TERMS {
-        out.push(bytes_to_bs(&p3_bytes[t * MQ_M_BYTES..(t + 1) * MQ_M_BYTES]));
+fn unpack_p3_bs(spec: &MqSpec, p3_bytes: &[u8]) -> Vec<BsVec> {
+    let terms = spec.p3_terms();
+    let mb = spec.m_bytes();
+    let mut out = Vec::with_capacity(terms);
+    for t in 0..terms {
+        out.push(bytes_to_bs(&p3_bytes[t * mb..(t + 1) * mb], mb));
     }
     out
 }
 
 #[derive(Clone)]
 pub struct MqPublicKey {
+    pub variant: MqVariant,
     pub seed_pk: [u8; 64],
     pub p3_bytes: Vec<u8>,
 }
 
 impl MqPublicKey {
     pub fn to_bytes(&self) -> Vec<u8> {
-        let mut out = Vec::with_capacity(MQ_PK_BYTES);
+        let spec = spec_for(self.variant);
+        let mut out = Vec::with_capacity(spec.pk_bytes());
         out.extend_from_slice(&self.seed_pk);
         out.extend_from_slice(&self.p3_bytes);
         out
     }
 
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, &'static str> {
-        if bytes.len() != MQ_PK_BYTES {
+        Self::from_bytes_variant(MqVariant::Balanced272, bytes)
+    }
+
+    pub fn from_bytes_variant(variant: MqVariant, bytes: &[u8]) -> Result<Self, &'static str> {
+        let spec = spec_for(variant);
+        if bytes.len() != spec.pk_bytes() {
             return Err("Invalid BastionMQ-512 public key length");
         }
         let mut seed_pk = [0u8; 64];
         seed_pk.copy_from_slice(&bytes[..64]);
         let p3_bytes = bytes[64..].to_vec();
-        Ok(Self { seed_pk, p3_bytes })
+        Ok(Self {
+            variant,
+            seed_pk,
+            p3_bytes,
+        })
     }
 
     pub fn compact_commitment(&self) -> [u8; MQ_COMPACT_PK_BYTES] {
+        let spec = spec_for(self.variant);
         let raw = self.to_bytes();
-        bastion_hash_512_chunks(b"BASTION-MQ-PK-COMMIT-v7", &[&raw])
+        bastion_hash_512_chunks(spec.dom_pk_commit, &[&raw])
     }
 }
 
 #[derive(Clone)]
 pub struct MqSecretKey {
+    pub variant: MqVariant,
     pub seed: [u8; 64],
     pub prf_key: [u8; 64],
-    pub o_mat: Vec<[u8; MQ_O]>,
-    pub l_mat: Vec<[BsVec; MQ_O]>,
+    pub o_mat: Vec<u8>,
+    pub l_mat: Vec<BsVec>,
     pub pk: MqPublicKey,
 }
 
@@ -242,16 +403,12 @@ impl Drop for MqSecretKey {
     fn drop(&mut self) {
         zeroize_bytes(&mut self.seed);
         zeroize_bytes(&mut self.prf_key);
-        for row in &mut self.o_mat {
-            zeroize_bytes(row);
-        }
-        for row in &mut self.l_mat {
-            for v in row.iter_mut() {
-                for w in v.iter_mut() {
-                    for x in w.iter_mut() {
-                        unsafe {
-                            core::ptr::write_volatile(x, 0);
-                        }
+        zeroize_bytes(&mut self.o_mat);
+        for v in &mut self.l_mat {
+            for w in v.iter_mut() {
+                for x in w.iter_mut() {
+                    unsafe {
+                        core::ptr::write_volatile(x, 0);
                     }
                 }
             }
@@ -260,22 +417,41 @@ impl Drop for MqSecretKey {
 }
 
 pub fn keygen_from_seed(seed: [u8; 64]) -> (MqPublicKey, MqSecretKey) {
-    let seed_pk = bastion_hash_512_chunks(b"BASTION-MQ-PKSEED-v7", &[&seed]);
-    let seed_o = bastion_hash_512_chunks(b"BASTION-MQ-OSEED-v7", &[&seed]);
-    let prf_key = bastion_hash_512_chunks(b"BASTION-MQ-PRF-v7", &[&seed]);
+    keygen_variant_from_seed(MqVariant::Balanced272, seed)
+}
 
-    let o_mat = expand_oil_matrix(&seed_o);
+pub fn keygen_short_from_seed(seed: [u8; 64]) -> (MqPublicKey, MqSecretKey) {
+    keygen_variant_from_seed(MqVariant::Short244, seed)
+}
+
+pub fn keygen_compact_from_seed(seed: [u8; 64]) -> (MqPublicKey, MqSecretKey) {
+    keygen_variant_from_seed(MqVariant::Compact256, seed)
+}
+
+pub fn keygen_variant_from_seed(variant: MqVariant, seed: [u8; 64]) -> (MqPublicKey, MqSecretKey) {
+    let spec = spec_for(variant);
+    let seed_pk = bastion_hash_512_chunks(spec.dom_pkseed, &[&seed]);
+    let seed_o = bastion_hash_512_chunks(spec.dom_oseed, &[&seed]);
+    let prf_key = bastion_hash_512_chunks(spec.dom_prf, &[&seed]);
+
+    let o_mat = expand_oil_matrix(spec, &seed_o);
+    let v_dim = spec.v;
+    let o_dim = spec.o;
+    let words = spec.m_words();
+    let mb = spec.m_bytes();
 
     let threads = std::thread::available_parallelism()
         .map(|n| n.get())
         .unwrap_or(1)
         .min(16);
-    let rows_per_chunk = (MQ_V + threads - 1) / threads;
+    let rows_per_chunk = (v_dim + threads - 1) / threads;
 
-    let mut partial_l: Vec<Vec<[BsVec; MQ_O]>> = (0..threads)
-        .map(|_| vec![[BS_ZERO; MQ_O]; MQ_V])
+    let mut partial_l: Vec<Vec<BsVec>> = (0..threads)
+        .map(|_| vec![BS_ZERO; v_dim * o_dim])
         .collect();
-    let mut partial_m3: Vec<[[BsVec; MQ_O]; MQ_O]> = vec![[[BS_ZERO; MQ_O]; MQ_O]; threads];
+    let mut partial_m3: Vec<Vec<BsVec>> = (0..threads)
+        .map(|_| vec![BS_ZERO; o_dim * o_dim])
+        .collect();
 
     let o_ref = &o_mat;
     let seed_pk_ref = &seed_pk;
@@ -287,37 +463,49 @@ pub fn keygen_from_seed(seed: [u8; 64]) -> (MqPublicKey, MqSecretKey) {
             .enumerate()
         {
             let start_r = tid * rows_per_chunk;
-            let end_r = (start_r + rows_per_chunk).min(MQ_V);
+            let end_r = (start_r + rows_per_chunk).min(v_dim);
             s.spawn(move || {
                 let mut raw = Vec::new();
+                let mut row_p1_o = vec![BS_ZERO; o_dim];
                 for r in start_r..end_r {
-                    expand_p12_row(seed_pk_ref, r, &mut raw);
-                    let cols_p1 = MQ_V - r;
-                    let mut row_p1_o = [BS_ZERO; MQ_O];
+                    expand_p12_row(spec, seed_pk_ref, r, &mut raw);
+                    let cols_p1 = v_dim - r;
+                    for b in 0..o_dim {
+                        row_p1_o[b] = BS_ZERO;
+                    }
                     for offset in 0..cols_p1 {
                         let c = r + offset;
-                        let p1_rc =
-                            bytes_to_bs(&raw[offset * MQ_M_BYTES..(offset + 1) * MQ_M_BYTES]);
-                        for b in 0..MQ_O {
-                            bs_xor_mul_scalar(&mut row_p1_o[b], &p1_rc, o_ref[c][b]);
+                        let p1_rc = bytes_to_bs(&raw[offset * mb..(offset + 1) * mb], mb);
+                        for b in 0..o_dim {
+                            bs_xor_mul_scalar(&mut row_p1_o[b], &p1_rc, o_ref[c * o_dim + b], words);
                         }
                         if r < c {
-                            for b in 0..MQ_O {
-                                bs_xor_mul_scalar(&mut l_acc[r][b], &p1_rc, o_ref[c][b]);
-                                bs_xor_mul_scalar(&mut l_acc[c][b], &p1_rc, o_ref[r][b]);
+                            for b in 0..o_dim {
+                                bs_xor_mul_scalar(
+                                    &mut l_acc[r * o_dim + b],
+                                    &p1_rc,
+                                    o_ref[c * o_dim + b],
+                                    words,
+                                );
+                                bs_xor_mul_scalar(
+                                    &mut l_acc[c * o_dim + b],
+                                    &p1_rc,
+                                    o_ref[r * o_dim + b],
+                                    words,
+                                );
                             }
                         }
                     }
-                    for b in 0..MQ_O {
+                    for b in 0..o_dim {
                         let idx = cols_p1 + b;
-                        let p2_rb = bytes_to_bs(&raw[idx * MQ_M_BYTES..(idx + 1) * MQ_M_BYTES]);
-                        bs_xor_inplace(&mut l_acc[r][b], &p2_rb);
-                        bs_xor_inplace(&mut row_p1_o[b], &p2_rb);
+                        let p2_rb = bytes_to_bs(&raw[idx * mb..(idx + 1) * mb], mb);
+                        bs_xor_inplace(&mut l_acc[r * o_dim + b], &p2_rb, words);
+                        bs_xor_inplace(&mut row_p1_o[b], &p2_rb, words);
                     }
-                    for a in 0..MQ_O {
-                        let ora = o_ref[r][a];
-                        for b in 0..MQ_O {
-                            bs_xor_mul_scalar(&mut m3_acc[a][b], &row_p1_o[b], ora);
+                    for a in 0..o_dim {
+                        let ora = o_ref[r * o_dim + a];
+                        for b in 0..o_dim {
+                            bs_xor_mul_scalar(&mut m3_acc[a * o_dim + b], &row_p1_o[b], ora, words);
                         }
                     }
                 }
@@ -325,39 +513,37 @@ pub fn keygen_from_seed(seed: [u8; 64]) -> (MqPublicKey, MqSecretKey) {
         }
     });
 
-    let mut l_mat = vec![[BS_ZERO; MQ_O]; MQ_V];
-    let mut m3_total = [[BS_ZERO; MQ_O]; MQ_O];
+    let mut l_mat = vec![BS_ZERO; v_dim * o_dim];
+    let mut m3_total = vec![BS_ZERO; o_dim * o_dim];
     for tid in 0..threads {
-        for r in 0..MQ_V {
-            for b in 0..MQ_O {
-                bs_xor_inplace(&mut l_mat[r][b], &partial_l[tid][r][b]);
-            }
+        for idx in 0..(v_dim * o_dim) {
+            bs_xor_inplace(&mut l_mat[idx], &partial_l[tid][idx], words);
         }
-        for a in 0..MQ_O {
-            for b in 0..MQ_O {
-                bs_xor_inplace(&mut m3_total[a][b], &partial_m3[tid][a][b]);
-            }
+        for idx in 0..(o_dim * o_dim) {
+            bs_xor_inplace(&mut m3_total[idx], &partial_m3[tid][idx], words);
         }
     }
 
-    let mut p3_bytes = vec![0u8; MQ_P3_TERMS * MQ_M_BYTES];
+    let mut p3_bytes = vec![0u8; spec.p3_terms() * mb];
     let mut term_idx = 0usize;
-    for a in 0..MQ_O {
-        for b in a..MQ_O {
-            let mut folded = m3_total[a][b];
+    for a in 0..o_dim {
+        for b in a..o_dim {
+            let mut folded = m3_total[a * o_dim + b];
             if a < b {
-                bs_xor_inplace(&mut folded, &m3_total[b][a]);
+                bs_xor_inplace(&mut folded, &m3_total[b * o_dim + a], words);
             }
-            bs_to_bytes(
-                &folded,
-                &mut p3_bytes[term_idx * MQ_M_BYTES..(term_idx + 1) * MQ_M_BYTES],
-            );
+            bs_to_bytes(&folded, spec.m, &mut p3_bytes[term_idx * mb..(term_idx + 1) * mb]);
             term_idx += 1;
         }
     }
 
-    let pk = MqPublicKey { seed_pk, p3_bytes };
+    let pk = MqPublicKey {
+        variant,
+        seed_pk,
+        p3_bytes,
+    };
     let sk = MqSecretKey {
+        variant,
         seed,
         prf_key,
         o_mat,
@@ -367,69 +553,71 @@ pub fn keygen_from_seed(seed: [u8; 64]) -> (MqPublicKey, MqSecretKey) {
     (pk, sk)
 }
 
-fn solve_linear_gf16(mat_a: &[[u8; MQ_K * MQ_O]; MQ_M], rhs: &[u8; MQ_M]) -> Option<[u8; MQ_K * MQ_O]> {
-    const COLS: usize = MQ_K * MQ_O;
-    let mut aug = [[0u8; COLS + 1]; MQ_M];
-    for r in 0..MQ_M {
-        aug[r][..COLS].copy_from_slice(&mat_a[r]);
-        aug[r][COLS] = rhs[r] & 0x0F;
+fn solve_linear_gf16_ct(m: usize, cols: usize, mat_a: &[u8], rhs: &[u8]) -> Option<Vec<u8>> {
+    let stride = cols + 1;
+    let mut aug = vec![0u8; m * stride];
+    for r in 0..m {
+        aug[r * stride..r * stride + cols].copy_from_slice(&mat_a[r * cols..(r + 1) * cols]);
+        aug[r * stride + cols] = rhs[r] & 0x0F;
     }
 
-    let mut pivot_cols = [0usize; MQ_M];
+    let mut pivot_cols = vec![0usize; m];
     let mut row = 0usize;
-    for col in 0..COLS {
-        if row == MQ_M {
+    for col in 0..cols {
+        if row == m {
             break;
         }
-        let mut piv_row = None;
-        for r in row..MQ_M {
-            if aug[r][col] != 0 {
-                piv_row = Some(r);
-                break;
+        let row_off = row * stride;
+        for r2 in (row + 1)..m {
+            let need = ct_zero_mask_u8(aug[row_off + col]) & ct_nonzero_mask_u8(aug[r2 * stride + col]);
+            let r2_off = r2 * stride;
+            for c in col..=cols {
+                aug[row_off + c] ^= aug[r2_off + c] & need;
             }
         }
-        let pr = match piv_row {
-            Some(r) => r,
-            None => continue,
-        };
-        if pr != row {
-            aug.swap(pr, row);
+        let piv_val = aug[row_off + col];
+        let piv_nz = ct_nonzero_mask_u8(piv_val);
+        let inv = gf16_inv_ct(piv_val);
+        let scale = (inv & piv_nz) | (1u8 & !piv_nz);
+        for c in col..=cols {
+            aug[row_off + c] = gf16_mul_ct(aug[row_off + c], scale);
         }
-        let inv = gf16_inv_ct(aug[row][col]);
-        for c in col..=COLS {
-            aug[row][c] = gf16_mul_ct(aug[row][c], inv);
-        }
-        for r in 0..MQ_M {
+        for r in 0..m {
             if r != row {
-                let factor = aug[r][col];
-                if factor != 0 {
-                    for c in col..=COLS {
-                        aug[r][c] ^= gf16_mul_ct(factor, aug[row][c]);
-                    }
+                let r_off = r * stride;
+                let factor = aug[r_off + col] & piv_nz;
+                for c in col..=cols {
+                    aug[r_off + c] ^= gf16_mul_ct(factor, aug[row_off + c]);
                 }
             }
         }
-        pivot_cols[row] = col;
-        row += 1;
+        let advance = (piv_nz & 1) as usize;
+        if advance == 1 {
+            pivot_cols[row] = col;
+            row += 1;
+        }
     }
 
-    if row < MQ_M {
+    if row < m {
+        zeroize_bytes(&mut aug);
         return None;
     }
 
-    let mut sol = [0u8; COLS];
-    for r in 0..MQ_M {
-        sol[pivot_cols[r]] = aug[r][COLS] & 0x0F;
+    let mut sol = vec![0u8; cols];
+    for r in 0..m {
+        sol[pivot_cols[r]] = aug[r * stride + cols] & 0x0F;
     }
+    zeroize_bytes(&mut aug);
     Some(sol)
 }
 
-fn hash_target(pk: &MqPublicKey, msg: &[u8], salt: &[u8; 64]) -> [u8; MQ_M] {
+fn hash_target(spec: &MqSpec, pk: &MqPublicKey, msg: &[u8], salt: &[u8; 64]) -> Vec<u8> {
     let pk_commit = pk.compact_commitment();
-    let mut raw = [0u8; MQ_M_BYTES];
-    bastion_xof_chunks(b"BASTION-MQ-TARGET-v7", &[&pk_commit, msg, salt], &mut raw);
-    let mut t = [0u8; MQ_M];
-    for i in 0..MQ_M_BYTES {
+    let mb = spec.m_bytes();
+    let mut raw = vec![0u8; mb];
+    bastion_xof_chunks(spec.dom_target, &[&pk_commit, msg, salt], &mut raw);
+    let mut t = vec![0u8; spec.m];
+    for i in 0..mb {
         t[2 * i] = raw[i] & 0x0F;
         t[2 * i + 1] = (raw[i] >> 4) & 0x0F;
     }
@@ -437,71 +625,79 @@ fn hash_target(pk: &MqPublicKey, msg: &[u8], salt: &[u8; 64]) -> [u8; MQ_M] {
 }
 
 pub fn sign_hedged(sk: &MqSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<u8> {
-    let salt = bastion_hash_512_chunks(b"BASTION-MQ-SALT-v7", &[&sk.prf_key, opt_rand, msg]);
-    let target = hash_target(&sk.pk, msg, &salt);
+    let spec = spec_for(sk.variant);
+    let salt = bastion_hash_512_chunks(spec.dom_salt, &[&sk.prf_key, opt_rand, msg]);
+    let target = hash_target(spec, &sk.pk, msg, &salt);
+
+    let m = spec.m;
+    let v_dim = spec.v;
+    let o_dim = spec.o;
+    let k_dim = spec.k;
+    let n_dim = spec.n();
+    let shifts = spec.shifts();
+    let words = spec.m_words();
+    let mb = spec.m_bytes();
+    let cols = k_dim * o_dim;
 
     let threads = std::thread::available_parallelism()
         .map(|n| n.get())
         .unwrap_or(1)
         .min(16);
-    let rows_per_chunk = (MQ_V + threads - 1) / threads;
+    let rows_per_chunk = (v_dim + threads - 1) / threads;
 
     let mut attempt = 0u32;
     loop {
         let att_bytes = attempt.to_le_bytes();
-        let total_rand_nibs = MQ_K * MQ_V + MQ_K * MQ_O;
+        let total_rand_nibs = k_dim * v_dim + cols;
         let mut raw_rand = vec![0u8; (total_rand_nibs + 1) / 2];
         bastion_xof_chunks(
-            b"BASTION-MQ-VINEGAR-v7",
+            spec.dom_vinegar,
             &[&sk.prf_key, &salt, &att_bytes],
             &mut raw_rand,
         );
 
-        let mut v_vecs = [[0u8; MQ_V]; MQ_K];
-        let mut r_oil = [0u8; MQ_K * MQ_O];
+        let mut v_vecs = vec![0u8; k_dim * v_dim];
+        let mut r_oil = vec![0u8; cols];
         let mut nib_idx = 0usize;
-        for i in 0..MQ_K {
-            for r in 0..MQ_V {
-                let b = raw_rand[nib_idx >> 1];
-                v_vecs[i][r] = if nib_idx & 1 == 0 { b & 0x0F } else { (b >> 4) & 0x0F };
-                nib_idx += 1;
-            }
+        for idx in 0..(k_dim * v_dim) {
+            let b = raw_rand[nib_idx >> 1];
+            v_vecs[idx] = if nib_idx & 1 == 0 { b & 0x0F } else { (b >> 4) & 0x0F };
+            nib_idx += 1;
         }
-        for idx in 0..(MQ_K * MQ_O) {
+        for idx in 0..cols {
             let b = raw_rand[nib_idx >> 1];
             r_oil[idx] = if nib_idx & 1 == 0 { b & 0x0F } else { (b >> 4) & 0x0F };
             nib_idx += 1;
         }
         zeroize_bytes(&mut raw_rand);
 
-        let mut partial_acc: Vec<[BsVec; MQ_SHIFTS]> = vec![[BS_ZERO; MQ_SHIFTS]; threads];
+        let mut partial_acc: Vec<Vec<BsVec>> = (0..threads).map(|_| vec![BS_ZERO; shifts]).collect();
         let seed_pk_ref = &sk.pk.seed_pk;
         let v_ref = &v_vecs;
 
         std::thread::scope(|s| {
             for (tid, acc) in partial_acc.iter_mut().enumerate() {
                 let start_r = tid * rows_per_chunk;
-                let end_r = (start_r + rows_per_chunk).min(MQ_V);
+                let end_r = (start_r + rows_per_chunk).min(v_dim);
                 s.spawn(move || {
                     let mut raw = Vec::new();
                     for r in start_r..end_r {
-                        expand_p12_row(seed_pk_ref, r, &mut raw);
-                        let cols_p1 = MQ_V - r;
+                        expand_p12_row(spec, seed_pk_ref, r, &mut raw);
+                        let cols_p1 = v_dim - r;
                         for offset in 0..cols_p1 {
                             let c = r + offset;
-                            let p1_rc =
-                                bytes_to_bs(&raw[offset * MQ_M_BYTES..(offset + 1) * MQ_M_BYTES]);
+                            let p1_rc = bytes_to_bs(&raw[offset * mb..(offset + 1) * mb], mb);
                             let mut ell = 0usize;
-                            for i in 0..MQ_K {
-                                let vir = v_ref[i][r];
-                                let vic = v_ref[i][c];
+                            for i in 0..k_dim {
+                                let vir = v_ref[i * v_dim + r];
+                                let vic = v_ref[i * v_dim + c];
                                 let diag_s = gf16_mul_ct(vir, vic);
-                                bs_xor_mul_scalar(&mut acc[ell], &p1_rc, diag_s);
+                                bs_xor_mul_scalar(&mut acc[ell], &p1_rc, diag_s, words);
                                 ell += 1;
-                                for j in (i + 1)..MQ_K {
-                                    let cross_s = gf16_mul_ct(vir, v_ref[j][c])
-                                        ^ gf16_mul_ct(vic, v_ref[j][r]);
-                                    bs_xor_mul_scalar(&mut acc[ell], &p1_rc, cross_s);
+                                for j in (i + 1)..k_dim {
+                                    let cross_s = gf16_mul_ct(vir, v_ref[j * v_dim + c])
+                                        ^ gf16_mul_ct(vic, v_ref[j * v_dim + r]);
+                                    bs_xor_mul_scalar(&mut acc[ell], &p1_rc, cross_s, words);
                                     ell += 1;
                                 }
                             }
@@ -511,112 +707,126 @@ pub fn sign_hedged(sk: &MqSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<u8>
             }
         });
 
-        let mut acc_total = [BS_ZERO; MQ_SHIFTS];
+        let mut acc_total = vec![BS_ZERO; shifts];
         for tid in 0..threads {
-            for ell in 0..MQ_SHIFTS {
-                bs_xor_inplace(&mut acc_total[ell], &partial_acc[tid][ell]);
+            for ell in 0..shifts {
+                bs_xor_inplace(&mut acc_total[ell], &partial_acc[tid][ell], words);
             }
         }
-        let y_v = reduce_shift_accumulators(&acc_total);
+        let y_v = reduce_shift_accumulators(spec, &acc_total);
 
-        let mut lv = vec![[[0u8; MQ_M]; MQ_O]; MQ_K];
-        for j in 0..MQ_K {
-            for b in 0..MQ_O {
+        let mut lv = vec![vec![0u8; m]; k_dim * o_dim];
+        for j in 0..k_dim {
+            for b in 0..o_dim {
                 let mut col_bs = BS_ZERO;
-                for r in 0..MQ_V {
-                    bs_xor_mul_scalar(&mut col_bs, &sk.l_mat[r][b], v_vecs[j][r]);
+                for r in 0..v_dim {
+                    bs_xor_mul_scalar(
+                        &mut col_bs,
+                        &sk.l_mat[r * o_dim + b],
+                        v_vecs[j * v_dim + r],
+                        words,
+                    );
                 }
-                lv[j][b] = bs_to_nibbles(&col_bs);
+                lv[j * o_dim + b] = bs_to_nibbles(&col_bs, m);
             }
         }
 
-        let mut mat_a = [[0u8; MQ_K * MQ_O]; MQ_M];
-        for i in 0..MQ_K {
-            for b in 0..MQ_O {
-                let col_idx = i * MQ_O + b;
-                let mut col_acc = [0u8; MQ_M];
-                for j in 0..MQ_K {
-                    let ell = shift_index(i, j);
-                    let shifted = shift_reduce_single(&lv[j][b], ell);
-                    for row in 0..MQ_M {
+        let mut mat_a = vec![0u8; m * cols];
+        for i in 0..k_dim {
+            for b in 0..o_dim {
+                let col_idx = i * o_dim + b;
+                let mut col_acc = vec![0u8; m];
+                for j in 0..k_dim {
+                    let ell = shift_index(k_dim, i, j);
+                    let shifted = shift_reduce_single(spec, &lv[j * o_dim + b], ell);
+                    for row in 0..m {
                         col_acc[row] ^= shifted[row];
                     }
                 }
-                for row in 0..MQ_M {
-                    mat_a[row][col_idx] = col_acc[row];
+                for row in 0..m {
+                    mat_a[row * cols + col_idx] = col_acc[row];
                 }
             }
         }
 
-        let mut rhs = [0u8; MQ_M];
-        for row in 0..MQ_M {
+        let mut rhs = vec![0u8; m];
+        for row in 0..m {
             let mut val = target[row] ^ y_v[row];
-            for col in 0..(MQ_K * MQ_O) {
-                val ^= gf16_mul_ct(mat_a[row][col], r_oil[col]);
+            for col in 0..cols {
+                val ^= gf16_mul_ct(mat_a[row * cols + col], r_oil[col]);
             }
             rhs[row] = val;
         }
 
-        if let Some(dx) = solve_linear_gf16(&mat_a, &rhs) {
-            let mut x_sol = [0u8; MQ_K * MQ_O];
-            for idx in 0..(MQ_K * MQ_O) {
+        if let Some(dx) = solve_linear_gf16_ct(m, cols, &mat_a, &rhs) {
+            let mut x_sol = vec![0u8; cols];
+            for idx in 0..cols {
                 x_sol[idx] = dx[idx] ^ r_oil[idx];
             }
 
-            let mut s_nibs = [0u8; MQ_K * MQ_N];
-            for i in 0..MQ_K {
-                let base_s = i * MQ_N;
-                let base_x = i * MQ_O;
-                for r in 0..MQ_V {
-                    let mut val = v_vecs[i][r];
-                    for b in 0..MQ_O {
-                        val ^= gf16_mul_ct(sk.o_mat[r][b], x_sol[base_x + b]);
+            let mut s_nibs = vec![0u8; k_dim * n_dim];
+            for i in 0..k_dim {
+                let base_s = i * n_dim;
+                let base_x = i * o_dim;
+                for r in 0..v_dim {
+                    let mut val = v_vecs[i * v_dim + r];
+                    for b in 0..o_dim {
+                        val ^= gf16_mul_ct(sk.o_mat[r * o_dim + b], x_sol[base_x + b]);
                     }
                     s_nibs[base_s + r] = val;
                 }
-                for b in 0..MQ_O {
-                    s_nibs[base_s + MQ_V + b] = x_sol[base_x + b];
+                for b in 0..o_dim {
+                    s_nibs[base_s + v_dim + b] = x_sol[base_x + b];
                 }
             }
 
-            let mut sig = Vec::with_capacity(MQ_SIG_BYTES);
+            let mut sig = Vec::with_capacity(spec.sig_bytes());
             sig.extend_from_slice(&salt);
-            for idx in 0..((MQ_K * MQ_N) / 2) {
+            for idx in 0..((k_dim * n_dim) / 2) {
                 sig.push((s_nibs[2 * idx] & 0x0F) | ((s_nibs[2 * idx + 1] & 0x0F) << 4));
             }
             zeroize_bytes(&mut r_oil);
             zeroize_bytes(&mut x_sol);
+            zeroize_bytes(&mut v_vecs);
             return sig;
         }
 
+        zeroize_bytes(&mut r_oil);
+        zeroize_bytes(&mut v_vecs);
         attempt = attempt.wrapping_add(1);
     }
 }
 
 pub fn verify(pk: &MqPublicKey, msg: &[u8], sig: &[u8]) -> bool {
-    if sig.len() != MQ_SIG_BYTES {
+    let spec = spec_for(pk.variant);
+    if sig.len() != spec.sig_bytes() {
         return false;
     }
     let mut salt = [0u8; 64];
     salt.copy_from_slice(&sig[..64]);
-    let target = hash_target(pk, msg, &salt);
+    let target = hash_target(spec, pk, msg, &salt);
 
-    let mut s_vecs = [[0u8; MQ_N]; MQ_K];
+    let v_dim = spec.v;
+    let o_dim = spec.o;
+    let k_dim = spec.k;
+    let n_dim = spec.n();
+    let shifts = spec.shifts();
+    let words = spec.m_words();
+    let mb = spec.m_bytes();
+
+    let mut s_vecs = vec![0u8; k_dim * n_dim];
     let s_bytes = &sig[64..];
-    for i in 0..MQ_K {
-        for pos in 0..MQ_N {
-            let idx = i * MQ_N + pos;
-            let b = s_bytes[idx >> 1];
-            s_vecs[i][pos] = if idx & 1 == 0 { b & 0x0F } else { (b >> 4) & 0x0F };
-        }
+    for idx in 0..(k_dim * n_dim) {
+        let b = s_bytes[idx >> 1];
+        s_vecs[idx] = if idx & 1 == 0 { b & 0x0F } else { (b >> 4) & 0x0F };
     }
 
     let threads = std::thread::available_parallelism()
         .map(|n| n.get())
         .unwrap_or(1)
         .min(16);
-    let rows_per_chunk = (MQ_V + threads - 1) / threads;
-    let mut partial_acc: Vec<[BsVec; MQ_SHIFTS]> = vec![[BS_ZERO; MQ_SHIFTS]; threads];
+    let rows_per_chunk = (v_dim + threads - 1) / threads;
+    let mut partial_acc: Vec<Vec<BsVec>> = (0..threads).map(|_| vec![BS_ZERO; shifts]).collect();
 
     let seed_pk_ref = &pk.seed_pk;
     let s_ref = &s_vecs;
@@ -624,46 +834,45 @@ pub fn verify(pk: &MqPublicKey, msg: &[u8], sig: &[u8]) -> bool {
     std::thread::scope(|sc| {
         for (tid, acc) in partial_acc.iter_mut().enumerate() {
             let start_r = tid * rows_per_chunk;
-            let end_r = (start_r + rows_per_chunk).min(MQ_V);
+            let end_r = (start_r + rows_per_chunk).min(v_dim);
             sc.spawn(move || {
                 let mut raw = Vec::new();
                 for r in start_r..end_r {
-                    expand_p12_row(seed_pk_ref, r, &mut raw);
-                    let cols_p1 = MQ_V - r;
+                    expand_p12_row(spec, seed_pk_ref, r, &mut raw);
+                    let cols_p1 = v_dim - r;
                     for offset in 0..cols_p1 {
                         let c = r + offset;
-                        let p1_rc =
-                            bytes_to_bs(&raw[offset * MQ_M_BYTES..(offset + 1) * MQ_M_BYTES]);
+                        let p1_rc = bytes_to_bs(&raw[offset * mb..(offset + 1) * mb], mb);
                         let mut ell = 0usize;
-                        for i in 0..MQ_K {
-                            let sir = s_ref[i][r];
-                            let sic = s_ref[i][c];
+                        for i in 0..k_dim {
+                            let sir = s_ref[i * n_dim + r];
+                            let sic = s_ref[i * n_dim + c];
                             let diag_s = gf16_mul_ct(sir, sic);
-                            bs_xor_mul_scalar(&mut acc[ell], &p1_rc, diag_s);
+                            bs_xor_mul_scalar(&mut acc[ell], &p1_rc, diag_s, words);
                             ell += 1;
-                            for j in (i + 1)..MQ_K {
-                                let cross_s = gf16_mul_ct(sir, s_ref[j][c])
-                                    ^ gf16_mul_ct(sic, s_ref[j][r]);
-                                bs_xor_mul_scalar(&mut acc[ell], &p1_rc, cross_s);
+                            for j in (i + 1)..k_dim {
+                                let cross_s = gf16_mul_ct(sir, s_ref[j * n_dim + c])
+                                    ^ gf16_mul_ct(sic, s_ref[j * n_dim + r]);
+                                bs_xor_mul_scalar(&mut acc[ell], &p1_rc, cross_s, words);
                                 ell += 1;
                             }
                         }
                     }
-                    for b in 0..MQ_O {
+                    for b in 0..o_dim {
                         let idx = cols_p1 + b;
-                        let c = MQ_V + b;
-                        let p2_rb = bytes_to_bs(&raw[idx * MQ_M_BYTES..(idx + 1) * MQ_M_BYTES]);
+                        let c = v_dim + b;
+                        let p2_rb = bytes_to_bs(&raw[idx * mb..(idx + 1) * mb], mb);
                         let mut ell = 0usize;
-                        for i in 0..MQ_K {
-                            let sir = s_ref[i][r];
-                            let sic = s_ref[i][c];
+                        for i in 0..k_dim {
+                            let sir = s_ref[i * n_dim + r];
+                            let sic = s_ref[i * n_dim + c];
                             let diag_s = gf16_mul_ct(sir, sic);
-                            bs_xor_mul_scalar(&mut acc[ell], &p2_rb, diag_s);
+                            bs_xor_mul_scalar(&mut acc[ell], &p2_rb, diag_s, words);
                             ell += 1;
-                            for j in (i + 1)..MQ_K {
-                                let cross_s = gf16_mul_ct(sir, s_ref[j][c])
-                                    ^ gf16_mul_ct(sic, s_ref[j][r]);
-                                bs_xor_mul_scalar(&mut acc[ell], &p2_rb, cross_s);
+                            for j in (i + 1)..k_dim {
+                                let cross_s = gf16_mul_ct(sir, s_ref[j * n_dim + c])
+                                    ^ gf16_mul_ct(sic, s_ref[j * n_dim + r]);
+                                bs_xor_mul_scalar(&mut acc[ell], &p2_rb, cross_s, words);
                                 ell += 1;
                             }
                         }
@@ -673,31 +882,31 @@ pub fn verify(pk: &MqPublicKey, msg: &[u8], sig: &[u8]) -> bool {
         }
     });
 
-    let mut acc_total = [BS_ZERO; MQ_SHIFTS];
+    let mut acc_total = vec![BS_ZERO; shifts];
     for tid in 0..threads {
-        for ell in 0..MQ_SHIFTS {
-            bs_xor_inplace(&mut acc_total[ell], &partial_acc[tid][ell]);
+        for ell in 0..shifts {
+            bs_xor_inplace(&mut acc_total[ell], &partial_acc[tid][ell], words);
         }
     }
 
-    let p3_bs = unpack_p3_bs(&pk.p3_bytes);
+    let p3_bs = unpack_p3_bs(spec, &pk.p3_bytes);
     let mut term_idx = 0usize;
-    for a in 0..MQ_O {
-        let ra = MQ_V + a;
-        for b in a..MQ_O {
-            let cb = MQ_V + b;
+    for a in 0..o_dim {
+        let ra = v_dim + a;
+        for b in a..o_dim {
+            let cb = v_dim + b;
             let p3_ab = &p3_bs[term_idx];
             let mut ell = 0usize;
-            for i in 0..MQ_K {
-                let sira = s_vecs[i][ra];
-                let sicb = s_vecs[i][cb];
+            for i in 0..k_dim {
+                let sira = s_vecs[i * n_dim + ra];
+                let sicb = s_vecs[i * n_dim + cb];
                 let diag_s = gf16_mul_ct(sira, sicb);
-                bs_xor_mul_scalar(&mut acc_total[ell], p3_ab, diag_s);
+                bs_xor_mul_scalar(&mut acc_total[ell], p3_ab, diag_s, words);
                 ell += 1;
-                for j in (i + 1)..MQ_K {
-                    let cross_s = gf16_mul_ct(sira, s_vecs[j][cb])
-                        ^ gf16_mul_ct(sicb, s_vecs[j][ra]);
-                    bs_xor_mul_scalar(&mut acc_total[ell], p3_ab, cross_s);
+                for j in (i + 1)..k_dim {
+                    let cross_s = gf16_mul_ct(sira, s_vecs[j * n_dim + cb])
+                        ^ gf16_mul_ct(sicb, s_vecs[j * n_dim + ra]);
+                    bs_xor_mul_scalar(&mut acc_total[ell], p3_ab, cross_s, words);
                     ell += 1;
                 }
             }
@@ -705,6 +914,6 @@ pub fn verify(pk: &MqPublicKey, msg: &[u8], sig: &[u8]) -> bool {
         }
     }
 
-    let eval = reduce_shift_accumulators(&acc_total);
+    let eval = reduce_shift_accumulators(spec, &acc_total);
     ct_eq(&eval, &target)
 }

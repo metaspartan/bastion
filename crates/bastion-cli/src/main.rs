@@ -1,6 +1,6 @@
 use bastion_pq::{
-    aead, armor, blake3, cert, code_kem, ct, hash, hybrid_kem, hybrid_sig, kdf, keccak, mq_sig,
-    plain_lwe_kem, ratchet, rng, slh_sig, threshold, zkp_sd_sig, SUITE_NAME, SUITE_VERSION,
+    aead, armor, blake3, cert, code_kem, ct, hash, hybrid_kem, hybrid_sig, kdf, keccak, mdpc_kem,
+    mq_sig, plain_lwe_kem, ratchet, rng, slh_sig, threshold, zkp_sd_sig, SUITE_NAME, SUITE_VERSION,
 };
 use std::env;
 use std::fs;
@@ -55,10 +55,16 @@ fn print_info() {
         hybrid_kem::HYBRID_KEM_PK_BYTES + hybrid_kem::HYBRID_KEM_CT_BYTES
     );
     println!(
-        "  KEM (0% Lat): BastionCode-512 [100% Lattice-Free] (pk={} B, sk=64 B, ct={} B, wire={} B, ss=64 B)",
+        "  KEM (0% Lat): BastionCode-512 [HQC 100% Lattice-Free] (pk={} B, sk=64 B, ct={} B, wire={} B, ss=64 B)",
         code_kem::CODE_PK_BYTES,
         code_kem::CODE_CT_BYTES,
         code_kem::CODE_PK_BYTES + code_kem::CODE_CT_BYTES
+    );
+    println!(
+        "  KEM (0% Lat): BastionBIKE-512 [QC-MDPC 100% Lattice-Free] (pk={} B, sk=64 B, ct={} B, wire={} B, ss=64 B)",
+        mdpc_kem::BIKE_PK_BYTES,
+        mdpc_kem::BIKE_CT_BYTES,
+        mdpc_kem::BIKE_PK_BYTES + mdpc_kem::BIKE_CT_BYTES
     );
     println!(
         "  Sig (0% Lat): BastionSig-512 [100% Lattice-Free] (compact pk=64 B, full pk={} B, sk=64 B, sig={} B, wire={} B)",
@@ -73,9 +79,13 @@ fn print_info() {
         zkp_sd_sig::ZKP_Q256_SIG_BYTES
     );
     println!(
-        "  MQ  (0% Lat): BastionMQ-512 [Whipped UOV F16] (pk={} B / 64 B commit, sk=64 B, sig={} B)",
+        "  MQ  (0% Lat): BastionMQ-512 [Balanced] (pk={} B, sig={} B) | Short (sig={} B < Falcon-1024!) | Compact (pk={} B, sig={} B, wire={} B)",
         mq_sig::MQ_PK_BYTES,
-        mq_sig::MQ_SIG_BYTES
+        mq_sig::MQ_SIG_BYTES,
+        mq_sig::MQ_SHORT_SIG_BYTES,
+        mq_sig::MQ_WIRE_PK_BYTES,
+        mq_sig::MQ_WIRE_SIG_BYTES,
+        mq_sig::MQ_WIRE_PK_BYTES + mq_sig::MQ_WIRE_SIG_BYTES
     );
     println!(
         "  AEAD:         BastionAEAD-512 (key={} B, nonce={} B, tag={} B)",
@@ -125,6 +135,25 @@ fn run_self_test() -> Result<(), String> {
     let mq_s = mq_sig::sign_hedged(&mq_sk, msg, &drbg.next_64());
     if mq_s.len() != mq_sig::MQ_SIG_BYTES || !mq_sig::verify(&mq_pk, msg, &mq_s) {
         return Err("BastionMQ-512 verify failed".to_string());
+    }
+
+    let (mqs_pk, mqs_sk) = mq_sig::keygen_short_from_seed(drbg.next_64());
+    let mqs_s = mq_sig::sign_hedged(&mqs_sk, msg, &drbg.next_64());
+    if mqs_s.len() != mq_sig::MQ_SHORT_SIG_BYTES || !mq_sig::verify(&mqs_pk, msg, &mqs_s) {
+        return Err("BastionMQ-512-Short verify failed".to_string());
+    }
+
+    let (mqc_pk, mqc_sk) = mq_sig::keygen_compact_from_seed(drbg.next_64());
+    let mqc_s = mq_sig::sign_hedged(&mqc_sk, msg, &drbg.next_64());
+    if mqc_s.len() != mq_sig::MQ_WIRE_SIG_BYTES || !mq_sig::verify(&mqc_pk, msg, &mqc_s) {
+        return Err("BastionMQ-512-Compact verify failed".to_string());
+    }
+
+    let (bk_pk, bk_sk) = mdpc_kem::keygen_from_seed(drbg.next_64());
+    let (bk_ct, bk_ss1) = mdpc_kem::encaps_from_seed(&bk_pk, drbg.next_64());
+    let bk_ss2 = mdpc_kem::decaps(&bk_sk, &bk_ct);
+    if bk_ss1 != bk_ss2 {
+        return Err("BastionBIKE-512 roundtrip failed".to_string());
     }
 
     let shares = threshold::split_secret_64_with_seed(&ss1, 3, 5, drbg.next_64())
@@ -273,6 +302,37 @@ fn run_benchmark() {
     assert!(mq_sig::verify(&mq_pk, msg, &mq_s));
     let t_mq_ver = t0.elapsed();
 
+    let t0 = Instant::now();
+    let (mqs_pk, mqs_sk) = mq_sig::keygen_short_from_seed(drbg.next_64());
+    let t_mqs_kg = t0.elapsed();
+    let t0 = Instant::now();
+    let mqs_s = mq_sig::sign_hedged(&mqs_sk, msg, &drbg.next_64());
+    let t_mqs_sign = t0.elapsed();
+    let t0 = Instant::now();
+    assert!(mq_sig::verify(&mqs_pk, msg, &mqs_s));
+    let t_mqs_ver = t0.elapsed();
+
+    let t0 = Instant::now();
+    let (mqc_pk, mqc_sk) = mq_sig::keygen_compact_from_seed(drbg.next_64());
+    let t_mqc_kg = t0.elapsed();
+    let t0 = Instant::now();
+    let mqc_s = mq_sig::sign_hedged(&mqc_sk, msg, &drbg.next_64());
+    let t_mqc_sign = t0.elapsed();
+    let t0 = Instant::now();
+    assert!(mq_sig::verify(&mqc_pk, msg, &mqc_s));
+    let t_mqc_ver = t0.elapsed();
+
+    let t0 = Instant::now();
+    let (bk_pk, bk_sk) = mdpc_kem::keygen_from_seed(drbg.next_64());
+    let t_bk_kg = t0.elapsed();
+    let t0 = Instant::now();
+    let (bk_ct, bk_ss1) = mdpc_kem::encaps_from_seed(&bk_pk, drbg.next_64());
+    let t_bk_enc = t0.elapsed();
+    let t0 = Instant::now();
+    let bk_ss2 = mdpc_kem::decaps(&bk_sk, &bk_ct);
+    let t_bk_dec = t0.elapsed();
+    assert_eq!(bk_ss1, bk_ss2);
+
     let aead_buf = vec![0x5Au8; 1024 * 1024];
     let nonce = [0x11u8; 32];
     let t0 = Instant::now();
@@ -326,8 +386,30 @@ fn run_benchmark() {
         t_zkp_kg, t_zkp_q_sign, t_zkp_q_ver, zkp_sd_sig::ZKP_PK_BYTES, zkp_q_s.len()
     );
     println!(
+        "  BastionBIKE-512 v8 (MDPC):  keygen={:?}, encaps={:?}, decaps={:?} (pk={} B, ct={} B, wire={} B)",
+        t_bk_kg,
+        t_bk_enc,
+        t_bk_dec,
+        mdpc_kem::BIKE_PK_BYTES,
+        mdpc_kem::BIKE_CT_BYTES,
+        mdpc_kem::BIKE_PK_BYTES + mdpc_kem::BIKE_CT_BYTES
+    );
+    println!(
         "  BastionMQ-512 v7 (UOV F16): keygen={:?}, sign={:?}, verify={:?} (pk={} B, sig={} B)",
         t_mq_kg, t_mq_sign, t_mq_ver, mq_sig::MQ_PK_BYTES, mq_s.len()
+    );
+    println!(
+        "  BastionMQ-512-Short v8:     keygen={:?}, sign={:?}, verify={:?} (pk={} B, sig={} B)",
+        t_mqs_kg, t_mqs_sign, t_mqs_ver, mq_sig::MQ_SHORT_PK_BYTES, mqs_s.len()
+    );
+    println!(
+        "  BastionMQ-512-Compact v8:   keygen={:?}, sign={:?}, verify={:?} (pk={} B, sig={} B, wire={} B)",
+        t_mqc_kg,
+        t_mqc_sign,
+        t_mqc_ver,
+        mq_sig::MQ_WIRE_PK_BYTES,
+        mqc_s.len(),
+        mq_sig::MQ_WIRE_PK_BYTES + mqc_s.len()
     );
     println!(
         "  BastionAEAD-512 (1 MiB):    enc={:?} ({:.1} MiB/s), dec={:?} ({:.1} MiB/s)",
@@ -804,6 +886,20 @@ fn run_timing_audit() -> Result<(), String> {
         },
     );
 
+    let (bike_pk, bike_sk) = mdpc_kem::keygen_from_seed(drbg.next_64());
+    let (bike_ct_valid, _) = mdpc_kem::encaps_from_seed(&bike_pk, drbg.next_64());
+    let mut bike_ct_invalid = bike_ct_valid.clone();
+    bike_ct_invalid.c0_bytes[0] ^= 0xFF;
+    let t_bike_decaps = measure_dudect(
+        20,
+        1,
+        |cls, _| cls,
+        |&cls| {
+            let c = if cls { &bike_ct_valid } else { &bike_ct_invalid };
+            black_box(mdpc_kem::decaps(black_box(&bike_sk), black_box(c)));
+        },
+    );
+
     println!("{{");
     println!("  \"suite_version\": \"{}\",", SUITE_VERSION);
     println!("  \"methodology\": \"dudect Welch t-test (5%-95% trimmed, |t| < 4.5 threshold)\",");
@@ -816,6 +912,7 @@ fn run_timing_audit() -> Result<(), String> {
     println!("  \"ct_eq_64b_t\": {:.3},", t_ct_eq);
     println!("  \"code_kem_decaps_valid_vs_invalid_t\": {:.3},", t_code_decaps);
     println!("  \"plain_lwe_decaps_valid_vs_invalid_t\": {:.3},", t_lwe_decaps);
+    println!("  \"bike_decaps_valid_vs_invalid_t\": {:.3},", t_bike_decaps);
     let max_abs = [
         t_gf16_mul.abs(),
         t_gf16_inv.abs(),
@@ -826,6 +923,7 @@ fn run_timing_audit() -> Result<(), String> {
         t_ct_eq.abs(),
         t_code_decaps.abs(),
         t_lwe_decaps.abs(),
+        t_bike_decaps.abs(),
     ]
     .into_iter()
     .fold(0.0f64, f64::max);

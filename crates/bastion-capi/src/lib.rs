@@ -1,4 +1,4 @@
-use bastion_pq::{aead, code_kem, hybrid_kem, hybrid_sig, kdf, mq_sig, rng, zkp_sd_sig};
+use bastion_pq::{aead, code_kem, hybrid_kem, hybrid_sig, kdf, mdpc_kem, mq_sig, rng, zkp_sd_sig};
 use core::slice;
 
 const CTX_NIST_SIGN: &[u8] = b"BASTION-NIST-SIGN-v1";
@@ -677,4 +677,234 @@ pub unsafe extern "C" fn bastion_mq512_verify(
     } else {
         -1
     }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bastion_mq512_short_keypair_derand(
+    pk: *mut u8,
+    sk: *mut u8,
+    seed: *const u8,
+) -> i32 {
+    if pk.is_null() || sk.is_null() || seed.is_null() {
+        return -1;
+    }
+    let mut s = [0u8; 64];
+    s.copy_from_slice(slice::from_raw_parts(seed, 64));
+    let (pub_k, _) = mq_sig::keygen_short_from_seed(s);
+    slice::from_raw_parts_mut(pk, mq_sig::MQ_SHORT_PK_BYTES).copy_from_slice(&pub_k.to_bytes());
+    slice::from_raw_parts_mut(sk, mq_sig::MQ_SK_BYTES).copy_from_slice(&s);
+    0
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bastion_mq512_short_sign_derand(
+    sig: *mut u8,
+    siglen: *mut u64,
+    m: *const u8,
+    mlen: u64,
+    sk: *const u8,
+    opt_rand: *const u8,
+) -> i32 {
+    if sig.is_null() || siglen.is_null() || sk.is_null() || opt_rand.is_null() {
+        return -1;
+    }
+    if mlen > 0 && m.is_null() {
+        return -1;
+    }
+    let msg = if mlen == 0 {
+        &[]
+    } else {
+        slice::from_raw_parts(m, mlen as usize)
+    };
+    let mut s = [0u8; 64];
+    s.copy_from_slice(slice::from_raw_parts(sk, 64));
+    let (_, full_sk) = mq_sig::keygen_short_from_seed(s);
+    let mut r = [0u8; 64];
+    r.copy_from_slice(slice::from_raw_parts(opt_rand, 64));
+    let out = mq_sig::sign_hedged(&full_sk, msg, &r);
+    slice::from_raw_parts_mut(sig, out.len()).copy_from_slice(&out);
+    *siglen = out.len() as u64;
+    0
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bastion_mq512_short_verify(
+    sig: *const u8,
+    siglen: u64,
+    m: *const u8,
+    mlen: u64,
+    pk: *const u8,
+) -> i32 {
+    if sig.is_null() || pk.is_null() {
+        return -1;
+    }
+    if mlen > 0 && m.is_null() {
+        return -1;
+    }
+    let pub_k = match mq_sig::MqPublicKey::from_bytes_variant(
+        mq_sig::MqVariant::Short244,
+        slice::from_raw_parts(pk, mq_sig::MQ_SHORT_PK_BYTES),
+    ) {
+        Ok(k) => k,
+        Err(_) => return -1,
+    };
+    let msg = if mlen == 0 {
+        &[]
+    } else {
+        slice::from_raw_parts(m, mlen as usize)
+    };
+    let sig_slice = slice::from_raw_parts(sig, siglen as usize);
+    if mq_sig::verify(&pub_k, msg, sig_slice) {
+        0
+    } else {
+        -1
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bastion_mq512_compact_keypair_derand(
+    pk: *mut u8,
+    sk: *mut u8,
+    seed: *const u8,
+) -> i32 {
+    if pk.is_null() || sk.is_null() || seed.is_null() {
+        return -1;
+    }
+    let mut s = [0u8; 64];
+    s.copy_from_slice(slice::from_raw_parts(seed, 64));
+    let (pub_k, _) = mq_sig::keygen_compact_from_seed(s);
+    slice::from_raw_parts_mut(pk, mq_sig::MQ_WIRE_PK_BYTES).copy_from_slice(&pub_k.to_bytes());
+    slice::from_raw_parts_mut(sk, mq_sig::MQ_SK_BYTES).copy_from_slice(&s);
+    0
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bastion_mq512_compact_sign_derand(
+    sig: *mut u8,
+    siglen: *mut u64,
+    m: *const u8,
+    mlen: u64,
+    sk: *const u8,
+    opt_rand: *const u8,
+) -> i32 {
+    if sig.is_null() || siglen.is_null() || sk.is_null() || opt_rand.is_null() {
+        return -1;
+    }
+    if mlen > 0 && m.is_null() {
+        return -1;
+    }
+    let msg = if mlen == 0 {
+        &[]
+    } else {
+        slice::from_raw_parts(m, mlen as usize)
+    };
+    let mut s = [0u8; 64];
+    s.copy_from_slice(slice::from_raw_parts(sk, 64));
+    let (_, full_sk) = mq_sig::keygen_compact_from_seed(s);
+    let mut r = [0u8; 64];
+    r.copy_from_slice(slice::from_raw_parts(opt_rand, 64));
+    let out = mq_sig::sign_hedged(&full_sk, msg, &r);
+    slice::from_raw_parts_mut(sig, out.len()).copy_from_slice(&out);
+    *siglen = out.len() as u64;
+    0
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bastion_mq512_compact_verify(
+    sig: *const u8,
+    siglen: u64,
+    m: *const u8,
+    mlen: u64,
+    pk: *const u8,
+) -> i32 {
+    if sig.is_null() || pk.is_null() {
+        return -1;
+    }
+    if mlen > 0 && m.is_null() {
+        return -1;
+    }
+    let pub_k = match mq_sig::MqPublicKey::from_bytes_variant(
+        mq_sig::MqVariant::Compact256,
+        slice::from_raw_parts(pk, mq_sig::MQ_WIRE_PK_BYTES),
+    ) {
+        Ok(k) => k,
+        Err(_) => return -1,
+    };
+    let msg = if mlen == 0 {
+        &[]
+    } else {
+        slice::from_raw_parts(m, mlen as usize)
+    };
+    let sig_slice = slice::from_raw_parts(sig, siglen as usize);
+    if mq_sig::verify(&pub_k, msg, sig_slice) {
+        0
+    } else {
+        -1
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bastion_bike512_keypair_derand(
+    pk: *mut u8,
+    sk: *mut u8,
+    seed: *const u8,
+) -> i32 {
+    if pk.is_null() || sk.is_null() || seed.is_null() {
+        return -1;
+    }
+    let mut s = [0u8; 64];
+    s.copy_from_slice(slice::from_raw_parts(seed, 64));
+    let (pub_k, _) = mdpc_kem::keygen_from_seed(s);
+    slice::from_raw_parts_mut(pk, mdpc_kem::BIKE_PK_BYTES).copy_from_slice(&pub_k.to_bytes());
+    slice::from_raw_parts_mut(sk, mdpc_kem::BIKE_SK_BYTES).copy_from_slice(&s);
+    0
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bastion_bike512_enc_derand(
+    ct: *mut u8,
+    ss: *mut u8,
+    pk: *const u8,
+    seed: *const u8,
+) -> i32 {
+    if ct.is_null() || ss.is_null() || pk.is_null() || seed.is_null() {
+        return -1;
+    }
+    let pub_k = match mdpc_kem::BikePublicKey::from_bytes(slice::from_raw_parts(
+        pk,
+        mdpc_kem::BIKE_PK_BYTES,
+    )) {
+        Ok(k) => k,
+        Err(_) => return -1,
+    };
+    let mut m_seed = [0u8; 64];
+    m_seed.copy_from_slice(slice::from_raw_parts(seed, 64));
+    let (c, k) = mdpc_kem::encaps_from_seed(&pub_k, m_seed);
+    slice::from_raw_parts_mut(ct, mdpc_kem::BIKE_CT_BYTES).copy_from_slice(&c.to_bytes());
+    slice::from_raw_parts_mut(ss, mdpc_kem::BIKE_SS_BYTES).copy_from_slice(&k);
+    0
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bastion_bike512_dec(
+    ss: *mut u8,
+    ct: *const u8,
+    sk: *const u8,
+) -> i32 {
+    if ss.is_null() || ct.is_null() || sk.is_null() {
+        return -1;
+    }
+    let mut s = [0u8; 64];
+    s.copy_from_slice(slice::from_raw_parts(sk, 64));
+    let (_, full_sk) = mdpc_kem::keygen_from_seed(s);
+    let c = match mdpc_kem::BikeCiphertext::from_bytes(slice::from_raw_parts(
+        ct,
+        mdpc_kem::BIKE_CT_BYTES,
+    )) {
+        Ok(v) => v,
+        Err(_) => return -1,
+    };
+    let k = mdpc_kem::decaps(&full_sk, &c);
+    slice::from_raw_parts_mut(ss, mdpc_kem::BIKE_SS_BYTES).copy_from_slice(&k);
+    0
 }
