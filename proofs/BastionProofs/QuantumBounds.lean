@@ -45,12 +45,14 @@ def nistHqc256 : SecurityProfile := ⟨254, 127, 1, false, false, false⟩
 def bastionKemHybrid : SecurityProfile := ⟨517, 258, 2, false, true, false⟩
 def bastionCodeKem : SecurityProfile := ⟨517, 258, 1, false, false, false⟩
 def bastionBikeKem : SecurityProfile := ⟨516, 258, 1, false, false, false⟩
+def bastionZeroLatticeKem : SecurityProfile := ⟨516, 258, 2, false, false, false⟩
 def bastionZkpSig : SecurityProfile := ⟨263, 131, 1, false, false, false⟩
 def bastionZkpQ256Sig : SecurityProfile := ⟨515, 257, 1, false, false, false⟩
 def bastionMqSig : SecurityProfile := ⟨556, 401, 1, false, false, false⟩
 def bastionMqShortSig : SecurityProfile := ⟨512, 372, 1, false, false, false⟩
 def bastionMqCompactSig : SecurityProfile := ⟨514, 374, 1, false, false, false⟩
 def bastionMqTinySig : SecurityProfile := ⟨516, 373, 1, false, false, false⟩
+def bastionDualMqSig : SecurityProfile := ⟨515, 257, 2, false, false, false⟩
 def bastionSigHybrid : SecurityProfile := ⟨512, 256, 2, false, false, false⟩
 def bastionAead512 : SecurityProfile := ⟨512, 256, 2, false, false, false⟩
 
@@ -99,8 +101,10 @@ theorem bastion_lattice_classification_accurate :
 theorem bastion_v8_all_primary_mq_and_bike_clear_256b_quantum :
     bastionCodeKem.conservativeQuantumBits ≥ 256 ∧
     bastionBikeKem.conservativeQuantumBits ≥ 256 ∧
+    bastionZeroLatticeKem.conservativeQuantumBits ≥ 256 ∧
     bastionKemHybrid.conservativeQuantumBits ≥ 256 ∧
     bastionSigHybrid.conservativeQuantumBits ≥ 256 ∧
+    bastionDualMqSig.conservativeQuantumBits ≥ 256 ∧
     bastionZkpQ256Sig.conservativeQuantumBits ≥ 256 ∧
     bastionMqSig.conservativeQuantumBits ≥ 256 ∧
     bastionMqShortSig.conservativeQuantumBits ≥ 256 ∧

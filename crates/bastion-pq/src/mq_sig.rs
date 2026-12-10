@@ -952,3 +952,143 @@ pub fn verify(pk: &MqPublicKey, msg: &[u8], sig: &[u8]) -> bool {
     let eval = reduce_shift_accumulators(spec, &acc_total);
     ct_eq(&eval, &target)
 }
+
+pub fn verify_batch(pk: &MqPublicKey, items: &[(&[u8], &[u8])]) -> bool {
+    if items.is_empty() {
+        return true;
+    }
+    let spec = spec_for(pk.variant);
+    let batch = items.len();
+    let v_dim = spec.v;
+    let o_dim = spec.o;
+    let k_dim = spec.k;
+    let n_dim = spec.n();
+    let shifts = spec.shifts();
+    let words = spec.m_words();
+    let mb = spec.m_bytes();
+
+    let mut targets = Vec::with_capacity(batch);
+    let mut all_s = Vec::with_capacity(batch);
+    for &(msg, sig) in items {
+        if sig.len() != spec.sig_bytes() {
+            return false;
+        }
+        let mut salt = [0u8; 64];
+        salt.copy_from_slice(&sig[..64]);
+        targets.push(hash_target(spec, pk, msg, &salt));
+        let mut s_vecs = vec![0u8; k_dim * n_dim];
+        let s_bytes = &sig[64..];
+        for idx in 0..(k_dim * n_dim) {
+            let b = s_bytes[idx >> 1];
+            s_vecs[idx] = if idx & 1 == 0 { b & 0x0F } else { (b >> 4) & 0x0F };
+        }
+        all_s.push(s_vecs);
+    }
+
+    let threads = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(1)
+        .min(16);
+    let rows_per_chunk = (v_dim + threads - 1) / threads;
+    let mut partial_acc: Vec<Vec<Vec<BsVec>>> = (0..threads)
+        .map(|_| (0..batch).map(|_| vec![BS_ZERO; shifts]).collect())
+        .collect();
+
+    let seed_pk_ref = &pk.seed_pk;
+    let all_s_ref = &all_s;
+
+    std::thread::scope(|sc| {
+        for (tid, acc_b) in partial_acc.iter_mut().enumerate() {
+            let start_r = tid * rows_per_chunk;
+            let end_r = (start_r + rows_per_chunk).min(v_dim);
+            sc.spawn(move || {
+                let mut raw = Vec::new();
+                for r in start_r..end_r {
+                    expand_p12_row(spec, seed_pk_ref, r, &mut raw);
+                    let cols_p1 = v_dim - r;
+                    for offset in 0..cols_p1 {
+                        let c = r + offset;
+                        let p1_rc = bytes_to_bs(&raw[offset * mb..(offset + 1) * mb], mb);
+                        for u in 0..batch {
+                            let s_ref = &all_s_ref[u];
+                            let mut ell = 0usize;
+                            for i in 0..k_dim {
+                                let sir = s_ref[i * n_dim + r];
+                                let sic = s_ref[i * n_dim + c];
+                                let diag_s = gf16_mul_ct(sir, sic);
+                                bs_xor_mul_scalar(&mut acc_b[u][ell], &p1_rc, diag_s, words);
+                                ell += 1;
+                                for j in (i + 1)..k_dim {
+                                    let cross_s = gf16_mul_ct(sir, s_ref[j * n_dim + c])
+                                        ^ gf16_mul_ct(sic, s_ref[j * n_dim + r]);
+                                    bs_xor_mul_scalar(&mut acc_b[u][ell], &p1_rc, cross_s, words);
+                                    ell += 1;
+                                }
+                            }
+                        }
+                    }
+                    for b in 0..o_dim {
+                        let idx = cols_p1 + b;
+                        let c = v_dim + b;
+                        let p2_rb = bytes_to_bs(&raw[idx * mb..(idx + 1) * mb], mb);
+                        for u in 0..batch {
+                            let s_ref = &all_s_ref[u];
+                            let mut ell = 0usize;
+                            for i in 0..k_dim {
+                                let sir = s_ref[i * n_dim + r];
+                                let sic = s_ref[i * n_dim + c];
+                                let diag_s = gf16_mul_ct(sir, sic);
+                                bs_xor_mul_scalar(&mut acc_b[u][ell], &p2_rb, diag_s, words);
+                                ell += 1;
+                                for j in (i + 1)..k_dim {
+                                    let cross_s = gf16_mul_ct(sir, s_ref[j * n_dim + c])
+                                        ^ gf16_mul_ct(sic, s_ref[j * n_dim + r]);
+                                    bs_xor_mul_scalar(&mut acc_b[u][ell], &p2_rb, cross_s, words);
+                                    ell += 1;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+    });
+
+    let p3_bs = unpack_p3_bs(spec, &pk.p3_bytes);
+    let mut all_ok = true;
+    for u in 0..batch {
+        let mut acc_total = vec![BS_ZERO; shifts];
+        for tid in 0..threads {
+            for ell in 0..shifts {
+                bs_xor_inplace(&mut acc_total[ell], &partial_acc[tid][u][ell], words);
+            }
+        }
+        let s_vecs = &all_s[u];
+        let mut term_idx = 0usize;
+        for a in 0..o_dim {
+            let ra = v_dim + a;
+            for b in a..o_dim {
+                let cb = v_dim + b;
+                let p3_ab = &p3_bs[term_idx];
+                let mut ell = 0usize;
+                for i in 0..k_dim {
+                    let sira = s_vecs[i * n_dim + ra];
+                    let sicb = s_vecs[i * n_dim + cb];
+                    let diag_s = gf16_mul_ct(sira, sicb);
+                    bs_xor_mul_scalar(&mut acc_total[ell], p3_ab, diag_s, words);
+                    ell += 1;
+                    for j in (i + 1)..k_dim {
+                        let cross_s = gf16_mul_ct(sira, s_vecs[j * n_dim + cb])
+                            ^ gf16_mul_ct(sicb, s_vecs[j * n_dim + ra]);
+                        bs_xor_mul_scalar(&mut acc_total[ell], p3_ab, cross_s, words);
+                        ell += 1;
+                    }
+                }
+                term_idx += 1;
+            }
+        }
+        let eval = reduce_shift_accumulators(spec, &acc_total);
+        all_ok &= ct_eq(&eval, &targets[u]);
+    }
+    all_ok
+}

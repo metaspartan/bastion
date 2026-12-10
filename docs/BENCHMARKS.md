@@ -1,6 +1,6 @@
-# Benchmarks & Wire-Size Evolution (`v8.0.0`)
+# Benchmarks & Wire-Size Evolution (`v9.0.0`)
 
-## 1. Measured Release Benchmarks (`v8.0.0`)
+## 1. Measured Release Benchmarks (`v9.0.0`)
 
 Measured on x86_64 hardware using `cargo build --release --workspace` and `./target/release/bastion benchmark` (pure Rust `std`, zero external dependencies: unrolled Keccak-f1600, zero-alloc BLAKE3 + in-place XOR XOF, 64-wide bit-sliced $\mathbb{F}_{16}$ Whipped-UOV, bit-sliced constant-time QC-MDPC BGF, and deterministic `std::thread::scope` multi-core parallelism):
 
@@ -10,7 +10,7 @@ Measured on x86_64 hardware using `cargo build --release --workspace` and `./tar
 | **`BastionBIKE-512` v8 (QC-MDPC BGF, 0% Lattice)** | **138.0 ms** | **1.85 ms** | **80.7 ms** | SK = 64 B, PK = **18,502 B**, CT = **`18,566 B`** (**Wire = `37,068 B`**) |
 | **`BastionPlainLWE-1920` v6 ($\eta=2$, 14b/14b)** | **4.58 ms** | **5.71 ms** | **5.50 ms** | SK = 64 B, PK = **53,824 B**, CT = **27,008 B** (**Wire = 80,832 B**) |
 | **`BastionKEM-512` v6 (Dual-Pillar Hybrid)** | **~5.4 ms** | **~7.4 ms** | **~8.1 ms** | SK = 64 B, PK = **76,421 B**, CT = **72,138 B** (**Wire = 148,559 B**) |
-| **`BastionMQ-512-Tiny` v8.1 (553 B Sig, k=3)** | **50.5 ms** | **16.6 ms** | **13.6 ms** | SK = 64 B, PK = 448,984 B (64 B commit), Sig = **`553 B`** *(2.31× < Falcon-1024!)* |
+| **`BastionMQ-512-Tiny` v8.1 (553 B Sig, k=3)** | **47.4 ms** | **13.6 ms** | **11.9 ms** *(6.22 ms/sig batch8)* | SK = 64 B, PK = 448,984 B (64 B commit), Sig = **`553 B`** *(2.31× < Falcon-1024!)* |
 | **`BastionMQ-512-Short` v8 (Whipped UOV $\mathbb{F}_{16}$)** | **22.5 ms** | **15.1 ms** | **10.2 ms** | SK = 64 B, PK = 68,506 B (64 B commit), Sig = **`1,172 B`** *(< Falcon-1024)* |
 | **`BastionMQ-512` v7 (Balanced Whipped UOV)** | **20.8 ms** | **44.9 ms** | **29.9 ms** | SK = 64 B, PK = 23,320 B (64 B commit), Sig = **`2,384 B`** (**Wire = 25,704 B**) |
 | **`BastionMQ-512-Compact` v8 (Smallest Wire)** | **15.0 ms** | **59.8 ms** | **41.8 ms** | SK = 64 B, PK = **10,204 B** (64 B commit), Sig = **`3,192 B`** (**Wire = `13,396 B`**) |

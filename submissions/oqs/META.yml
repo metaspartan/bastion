@@ -1,5 +1,5 @@
 name: BastionPQ-512
-version: 8.1.0
+version: 9.0.0
 maturity: experimental-research-prototype
 type: hybrid-pqc-suite
 claimed-nist-level: 5+
@@ -11,7 +11,9 @@ zero-structured-ring-lattices: true
 lattice-free-primitives:
   - BastionCode-512
   - BastionBIKE-512
+  - BastionZeroLatticeKEM-512
   - BastionSig-512
+  - BastionDualMQ-512
   - BastionSLH-512
   - BastionZKP-SD-512
   - BastionZKP-SD-512-Q256
@@ -40,6 +42,7 @@ formal-verification:
     - BastionProofs.ExecutableSpec
     - BastionProofs.WhippedUov
     - BastionProofs.QcMdpcBike
+    - BastionProofs.NumberTheory
 kems:
   - name: BastionKEM-512
     profile: HybridDefenseInDepth

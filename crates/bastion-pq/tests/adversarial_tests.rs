@@ -570,3 +570,76 @@ fn adv_mq_512_tiny_553b_fits_single_mtu_and_beats_falcon() {
     }
     assert!(!bastion_pq::mq_sig::verify(&pk1_rt, msg, &sig[..552]));
 }
+
+#[test]
+fn adv_zero_lattice_dual_code_kem_single_leg_tamper_and_combiner_isolation() {
+    let mut drbg = rng::BastionDrbg::from_seed([0xF1u8; 64]);
+    let (pk1, sk1) = bastion_pq::dual_code_kem::keygen_from_seed(drbg.next_64());
+    let (_, sk2) = bastion_pq::dual_code_kem::keygen_from_seed(drbg.next_64());
+
+    assert_eq!(pk1.to_bytes().len(), 41_099);
+    let pk1_rt = bastion_pq::dual_code_kem::ZeroLatticeKemPublicKey::from_bytes(&pk1.to_bytes()).unwrap();
+    let (ct, ss_enc) = bastion_pq::dual_code_kem::encaps_from_seed(&pk1_rt, drbg.next_64());
+    assert_eq!(ct.to_bytes().len(), 63_696);
+    let ct_rt = bastion_pq::dual_code_kem::ZeroLatticeKemCiphertext::from_bytes(&ct.to_bytes()).unwrap();
+    assert_eq!(ss_enc, bastion_pq::dual_code_kem::decaps(&sk1, &ct_rt));
+
+    let mut bad_bike = ct.clone();
+    bad_bike.bike_ct.c0_bytes[0] ^= 0x01;
+    assert_ne!(bastion_pq::dual_code_kem::decaps(&sk1, &bad_bike), ss_enc);
+
+    let mut bad_code = ct.clone();
+    bad_code.code_ct.u_bytes[0] ^= 0x01;
+    assert_ne!(bastion_pq::dual_code_kem::decaps(&sk1, &bad_code), ss_enc);
+
+    assert_ne!(bastion_pq::dual_code_kem::decaps(&sk2, &ct), ss_enc);
+}
+
+#[test]
+fn adv_dual_mq_512_independent_family_anti_stripping_and_context_binding() {
+    let mut drbg = rng::BastionDrbg::from_seed([0xF2u8; 64]);
+    let (pk1, sk1) = bastion_pq::dual_mq_sig::keygen_from_seed(drbg.next_64());
+    let (pk2, _) = bastion_pq::dual_mq_sig::keygen_from_seed(drbg.next_64());
+
+    let msg = b"BastionDualMQ-512 dual-family 100% lattice-free payload";
+    let ctx = b"CTX-DUALMQ-v9";
+    let sig = bastion_pq::dual_mq_sig::sign_hedged(&sk1, ctx, msg, &drbg.next_64());
+    assert_eq!(sig.len(), 77_151);
+    assert!(bastion_pq::dual_mq_sig::verify(&pk1, ctx, msg, &sig));
+    assert!(!bastion_pq::dual_mq_sig::verify(&pk2, ctx, msg, &sig));
+    assert!(!bastion_pq::dual_mq_sig::verify(&pk1, b"WRONG-CTX", msg, &sig));
+    assert!(!bastion_pq::dual_mq_sig::verify(&pk1, ctx, b"wrong msg", &sig));
+
+    let mut bad_mq = sig.clone();
+    bad_mq[100] ^= 0x01;
+    assert!(!bastion_pq::dual_mq_sig::verify(&pk1, ctx, msg, &bad_mq));
+
+    let mut bad_zkp = sig.clone();
+    bad_zkp[553 + 200] ^= 0x01;
+    assert!(!bastion_pq::dual_mq_sig::verify(&pk1, ctx, msg, &bad_zkp));
+}
+
+#[test]
+fn adv_mq_512_batch_verify_all_valid_and_single_corrupt_detection() {
+    let mut drbg = rng::BastionDrbg::from_seed([0xF3u8; 64]);
+    let (pk, sk) = bastion_pq::mq_sig::keygen_tiny_from_seed(drbg.next_64());
+    let msgs: Vec<[u8; 32]> = (0..6).map(|i| [i as u8 ^ 0xA5; 32]).collect();
+    let mut sigs: Vec<Vec<u8>> = msgs
+        .iter()
+        .map(|m| bastion_pq::mq_sig::sign_hedged(&sk, m, &drbg.next_64()))
+        .collect();
+    let items: Vec<(&[u8], &[u8])> = msgs
+        .iter()
+        .zip(sigs.iter())
+        .map(|(m, s)| (m.as_slice(), s.as_slice()))
+        .collect();
+    assert!(bastion_pq::mq_sig::verify_batch(&pk, &items));
+
+    sigs[4][120] ^= 0x04;
+    let bad_items: Vec<(&[u8], &[u8])> = msgs
+        .iter()
+        .zip(sigs.iter())
+        .map(|(m, s)| (m.as_slice(), s.as_slice()))
+        .collect();
+    assert!(!bastion_pq::mq_sig::verify_batch(&pk, &bad_items));
+}

@@ -1,6 +1,7 @@
 use bastion_pq::{
-    aead, armor, blake3, cert, code_kem, ct, hash, hybrid_kem, hybrid_sig, kdf, keccak, mdpc_kem,
-    mq_sig, plain_lwe_kem, ratchet, rng, slh_sig, threshold, zkp_sd_sig, SUITE_NAME, SUITE_VERSION,
+    aead, armor, blake3, cert, code_kem, ct, dual_code_kem, dual_mq_sig, hash, hybrid_kem,
+    hybrid_sig, kdf, keccak, mdpc_kem, mq_sig, plain_lwe_kem, ratchet, rng, slh_sig, threshold,
+    zkp_sd_sig, SUITE_NAME, SUITE_VERSION,
 };
 use std::env;
 use std::fs;
@@ -67,10 +68,15 @@ fn print_info() {
         mdpc_kem::BIKE_PK_BYTES + mdpc_kem::BIKE_CT_BYTES
     );
     println!(
-        "  Sig (0% Lat): BastionSig-512 [100% Lattice-Free] (compact pk=64 B, full pk={} B, sk=64 B, sig={} B, wire={} B)",
-        hybrid_sig::HYBRID_SIG_PK_BYTES,
+        "  KEM (Dual 0): BastionZeroLatticeKEM-512 [BIKE+HQC Dual Code] (pk={} B, sk=64 B, ct={} B, wire={} B, ss=64 B)",
+        dual_code_kem::ZL_KEM_PK_BYTES,
+        dual_code_kem::ZL_KEM_CT_BYTES,
+        dual_code_kem::ZL_KEM_PK_BYTES + dual_code_kem::ZL_KEM_CT_BYTES
+    );
+    println!(
+        "  Sig (0% Lat): BastionSig-512 [SLH+VOLE] (sig={} B) | BastionDualMQ-512 [MQ-Tiny+VOLE-Q256] (sig={} B)",
         hybrid_sig::HYBRID_SIG_BYTES,
-        hybrid_sig::HYBRID_SIG_PK_BYTES + hybrid_sig::HYBRID_SIG_BYTES
+        dual_mq_sig::DUAL_MQ_SIG_BYTES
     );
     println!(
         "  ZKP (0% Lat): BastionZKP-SD-512 (pk={} B, sig={} B Cat5+ QROM / {} B Full 257.5b QROM)",
@@ -158,6 +164,18 @@ fn run_self_test() -> Result<(), String> {
     let bk_ss2 = mdpc_kem::decaps(&bk_sk, &bk_ct);
     if bk_ss1 != bk_ss2 {
         return Err("BastionBIKE-512 roundtrip failed".to_string());
+    }
+
+    let (zlk_pk, zlk_sk) = dual_code_kem::keygen_from_seed(drbg.next_64());
+    let (zlk_ct, zlk_ss1) = dual_code_kem::encaps_from_seed(&zlk_pk, drbg.next_64());
+    if zlk_ss1 != dual_code_kem::decaps(&zlk_sk, &zlk_ct) {
+        return Err("BastionZeroLatticeKEM-512 roundtrip failed".to_string());
+    }
+
+    let (dmq_pk, dmq_sk) = dual_mq_sig::keygen_from_seed(drbg.next_64());
+    let dmq_s = dual_mq_sig::sign_hedged(&dmq_sk, ctx, msg, &drbg.next_64());
+    if dmq_s.len() != dual_mq_sig::DUAL_MQ_SIG_BYTES || !dual_mq_sig::verify(&dmq_pk, ctx, msg, &dmq_s) {
+        return Err("BastionDualMQ-512 verify failed".to_string());
     }
 
     let shares = threshold::split_secret_64_with_seed(&ss1, 3, 5, drbg.next_64())
@@ -336,6 +354,19 @@ fn run_benchmark() {
     assert!(mq_sig::verify(&mqt_pk, msg, &mqt_s));
     let t_mqt_ver = t0.elapsed();
 
+    let batch_sigs: Vec<Vec<u8>> = (0..8)
+        .map(|i| mq_sig::sign_hedged(&mqt_sk, &[i as u8; 32], &drbg.next_64()))
+        .collect();
+    let batch_msgs: Vec<[u8; 32]> = (0..8).map(|i| [i as u8; 32]).collect();
+    let batch_items: Vec<(&[u8], &[u8])> = batch_msgs
+        .iter()
+        .zip(batch_sigs.iter())
+        .map(|(m, s)| (m.as_slice(), s.as_slice()))
+        .collect();
+    let t0 = Instant::now();
+    assert!(mq_sig::verify_batch(&mqt_pk, &batch_items));
+    let t_mqt_batch8 = t0.elapsed();
+
     let t0 = Instant::now();
     let (bk_pk, bk_sk) = mdpc_kem::keygen_from_seed(drbg.next_64());
     let t_bk_kg = t0.elapsed();
@@ -413,8 +444,14 @@ fn run_benchmark() {
         t_mq_kg, t_mq_sign, t_mq_ver, mq_sig::MQ_PK_BYTES, mq_s.len()
     );
     println!(
-        "  BastionMQ-512-Tiny v8.1:    keygen={:?}, sign={:?}, verify={:?} (pk={} B, sig={} B)",
-        t_mqt_kg, t_mqt_sign, t_mqt_ver, mq_sig::MQ_TINY_PK_BYTES, mqt_s.len()
+        "  BastionMQ-512-Tiny v8.1:    keygen={:?}, sign={:?}, verify={:?}, batch8={:?} ({:.2} ms/sig) (pk={} B, sig={} B)",
+        t_mqt_kg,
+        t_mqt_sign,
+        t_mqt_ver,
+        t_mqt_batch8,
+        t_mqt_batch8.as_secs_f64() * 1000.0 / 8.0,
+        mq_sig::MQ_TINY_PK_BYTES,
+        mqt_s.len()
     );
     println!(
         "  BastionMQ-512-Short v8:     keygen={:?}, sign={:?}, verify={:?} (pk={} B, sig={} B)",
