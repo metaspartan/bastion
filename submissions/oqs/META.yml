@@ -1,5 +1,5 @@
 name: BastionPQ-512
-version: 8.0.0
+version: 8.1.0
 maturity: experimental-research-prototype
 type: hybrid-pqc-suite
 claimed-nist-level: 5+
@@ -16,6 +16,7 @@ lattice-free-primitives:
   - BastionZKP-SD-512
   - BastionZKP-SD-512-Q256
   - BastionMQ-512
+  - BastionMQ-512-Tiny
   - BastionMQ-512-Short
   - BastionMQ-512-Compact
 unstructured-lattice-hedged-primitives:

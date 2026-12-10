@@ -537,3 +537,36 @@ fn adv_bike_512_qcmdpc_itoh_tsujii_bgf_and_fo_cca2() {
     assert_ne!(ss_zero, [0u8; 64]);
     assert_ne!(ss_zero, ss_enc);
 }
+
+#[test]
+fn adv_mq_512_tiny_553b_fits_single_mtu_and_beats_falcon() {
+    let mut drbg = rng::BastionDrbg::from_seed([0xE5u8; 64]);
+    let seed1 = drbg.next_64();
+    let seed2 = drbg.next_64();
+    let rand = drbg.next_64();
+    let (pk1, sk1) = bastion_pq::mq_sig::keygen_tiny_from_seed(seed1);
+    let (pk2, _) = bastion_pq::mq_sig::keygen_tiny_from_seed(seed2);
+
+    assert_eq!(pk1.to_bytes().len(), 448_984);
+    let pk1_rt = bastion_pq::mq_sig::MqPublicKey::from_bytes_variant(
+        bastion_pq::mq_sig::MqVariant::Tiny240,
+        &pk1.to_bytes(),
+    )
+    .unwrap();
+    assert_eq!(pk1_rt.compact_commitment(), pk1.compact_commitment());
+
+    let msg = b"BastionMQ-512-Tiny 553 B 100% lattice-free signature";
+    let sig = bastion_pq::mq_sig::sign_hedged(&sk1, msg, &rand);
+    assert_eq!(sig.len(), 553);
+    assert!(sig.len() < 576);
+    assert!(sig.len() * 2 < 1_280);
+    assert!(bastion_pq::mq_sig::verify(&pk1_rt, msg, &sig));
+    assert!(!bastion_pq::mq_sig::verify(&pk2, msg, &sig));
+    assert!(!bastion_pq::mq_sig::verify(&pk1_rt, b"tampered", &sig));
+    for pos in [0usize, 31, 63, 64, 250, 552] {
+        let mut forged = sig.clone();
+        forged[pos] ^= 0x02;
+        assert!(!bastion_pq::mq_sig::verify(&pk1_rt, msg, &forged));
+    }
+    assert!(!bastion_pq::mq_sig::verify(&pk1_rt, msg, &sig[..552]));
+}

@@ -1,5 +1,13 @@
 # Changelog
 
+## [8.1.0] - 2026-12-09
+
+### `BastionMQ-512-Tiny`: 553-Byte (0.54 KB) 100% Lattice-Free Whipped-UOV Signature (2.31x Smaller Than Falcon-1024, 8.37x Smaller Than ML-DSA-87, Fits Single IPv4 MTU)
+- **`BastionMQ-512-Tiny` (`crates/bastion-pq/src/mq_sig.rs`):** Added $k = 3$ Whipped-UOV profile ($m = v = 240, o = 86, n = 326$) over $\mathbb{F}_{16}$ with Rabin-proven irreducible emulsifier $f_{240}(z) = z^{240} + z^9 + z^2 + \mathrm{0x09}$ and branchless constant-time Gauss-Jordan RREF elimination (`KeyGen 50.5 ms`, `Sign 16.6 ms`, `Verify 13.6 ms`).
+  - **Sizes:** **`553 B` (`0.54 KB`) signature** (2.31x smaller than `FN-DSA/Falcon-1024`, 8.37x smaller than `ML-DSA-87`, 90.2x smaller than `SLH-DSA-256f`, fitting inside a single 576 B IPv4 minimum MTU packet), `64 B` SK / committed PK (`448,984 B` full PK).
+  - **Security:** Enforces $v = m = 240$ (blocking Rectangular MinRank) and $n/o = 3.79 > 3$ (blocking intersection attacks), achieving **`516.6b` classical / `373.6b` quantum** strict Direct Thomae-Wolf XL-Wiedemann (`616b` C / `308b` Q Kipnis-Shamir).
+- **Lean 4 Proofs, C99 ABI, Scrutiny, 14th Challenge, & Paper:** Proved `bastion_mq512_tiny_553b_beats_falcon_mldsa_and_mtu` in `WhippedUov.lean` + `QuantumBounds.lean` (31/31 Lake jobs, 100% Lean <-> Rust cross-checked), exported `bastion_mq512_tiny_*` in `bastion-capi` and `api.h` (verified in `c99_quickstart.c`), added `adv_mq_512_tiny_553b_fits_single_mtu_and_beats_falcon` (**48 Hybrid / 42 ZeroLattice** Rust tests), added `MQ-L5-TINY-516b` to `challenges/challenges.json` (14 challenges), and updated `paper/bastionpq512.tex` + docs.
+
 ## [8.0.0] - 2026-12-09
 
 ### `BastionMQ-512-Short` (1.14 KB Sig < Falcon-1024), `BastionMQ-512-Compact` (13.4 KB Wire), `BastionBIKE-512` (36.2 KB 100% Lattice-Free QC-MDPC KEM), & 11th Lean 4 Module

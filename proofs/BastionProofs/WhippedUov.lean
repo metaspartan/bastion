@@ -114,4 +114,20 @@ theorem bastion_mq512_compact_wire_beats_slh_and_v7 :
     992 ≥ 512 := by
   decide
 
+theorem bastion_mq512_tiny_553b_beats_falcon_mldsa_and_mtu :
+    326 - 86 = 240 ∧
+    3 * 86 = 258 ∧
+    258 ≥ 240 + 18 ∧
+    (3 * 4) / 2 = 6 ∧
+    6 < 240 ∧
+    326 > 3 * 86 ∧
+    64 + 240 * ((86 * 87) / 2) / 2 = 448984 ∧
+    64 + (3 * 326) / 2 = 553 ∧
+    553 < 576 ∧
+    553 * 23 < 1280 * 10 ∧
+    553 * 83 < 4627 * 10 ∧
+    4 * (326 - 2 * 86) = 616 ∧
+    616 ≥ 512 := by
+  decide
+
 end BastionProofs.WhippedUov

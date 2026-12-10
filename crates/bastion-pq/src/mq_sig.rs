@@ -33,6 +33,15 @@ pub const MQ_WIRE_P3_TERMS: usize = (MQ_WIRE_O * (MQ_WIRE_O + 1)) / 2;
 pub const MQ_WIRE_PK_BYTES: usize = 64 + MQ_WIRE_P3_TERMS * (MQ_WIRE_M / 2);
 pub const MQ_WIRE_SIG_BYTES: usize = 64 + (MQ_WIRE_K * MQ_WIRE_N) / 2;
 
+pub const MQ_TINY_M: usize = 240;
+pub const MQ_TINY_V: usize = 240;
+pub const MQ_TINY_O: usize = 86;
+pub const MQ_TINY_N: usize = MQ_TINY_V + MQ_TINY_O;
+pub const MQ_TINY_K: usize = 3;
+pub const MQ_TINY_P3_TERMS: usize = (MQ_TINY_O * (MQ_TINY_O + 1)) / 2;
+pub const MQ_TINY_PK_BYTES: usize = 64 + MQ_TINY_P3_TERMS * (MQ_TINY_M / 2);
+pub const MQ_TINY_SIG_BYTES: usize = 64 + (MQ_TINY_K * MQ_TINY_N) / 2;
+
 const MAX_M_WORDS: usize = 5;
 type BsVec = [[u64; 4]; MAX_M_WORDS];
 const BS_ZERO: BsVec = [[0u64; 4]; MAX_M_WORDS];
@@ -42,6 +51,7 @@ pub enum MqVariant {
     Balanced272,
     Short244,
     Compact256,
+    Tiny240,
 }
 
 #[derive(Clone, Copy)]
@@ -156,12 +166,33 @@ const SPEC_COMPACT_256: MqSpec = MqSpec {
     dom_vinegar: b"BASTION-MQ-COMP-VIN-v8",
 };
 
+const SPEC_TINY_240: MqSpec = MqSpec {
+    m: MQ_TINY_M,
+    v: MQ_TINY_V,
+    o: MQ_TINY_O,
+    k: MQ_TINY_K,
+    tap_a: 9,
+    tap_b: 2,
+    coef_b: 0x01,
+    coef_0: 0x09,
+    dom_p12: b"BASTION-MQ-TINY-P12-v81",
+    dom_oil: b"BASTION-MQ-TINY-OIL-v81",
+    dom_pk_commit: b"BASTION-MQ-TINY-PKC-v81",
+    dom_pkseed: b"BASTION-MQ-TINY-PKS-v81",
+    dom_oseed: b"BASTION-MQ-TINY-OS-v81",
+    dom_prf: b"BASTION-MQ-TINY-PRF-v81",
+    dom_target: b"BASTION-MQ-TINY-TGT-v81",
+    dom_salt: b"BASTION-MQ-TINY-SLT-v81",
+    dom_vinegar: b"BASTION-MQ-TINY-VIN-v81",
+};
+
 #[inline]
 fn spec_for(variant: MqVariant) -> &'static MqSpec {
     match variant {
         MqVariant::Balanced272 => &SPEC_BALANCED_272,
         MqVariant::Short244 => &SPEC_SHORT_244,
         MqVariant::Compact256 => &SPEC_COMPACT_256,
+        MqVariant::Tiny240 => &SPEC_TINY_240,
     }
 }
 
@@ -426,6 +457,10 @@ pub fn keygen_short_from_seed(seed: [u8; 64]) -> (MqPublicKey, MqSecretKey) {
 
 pub fn keygen_compact_from_seed(seed: [u8; 64]) -> (MqPublicKey, MqSecretKey) {
     keygen_variant_from_seed(MqVariant::Compact256, seed)
+}
+
+pub fn keygen_tiny_from_seed(seed: [u8; 64]) -> (MqPublicKey, MqSecretKey) {
+    keygen_variant_from_seed(MqVariant::Tiny240, seed)
 }
 
 pub fn keygen_variant_from_seed(variant: MqVariant, seed: [u8; 64]) -> (MqPublicKey, MqSecretKey) {

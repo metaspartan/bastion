@@ -40,6 +40,10 @@ extern "C" {
 #define BASTION_MQ512_COMPACT_SECRETKEYBYTES 64
 #define BASTION_MQ512_COMPACT_SIGBYTES 3192
 
+#define BASTION_MQ512_TINY_PUBLICKEYBYTES 448984
+#define BASTION_MQ512_TINY_SECRETKEYBYTES 64
+#define BASTION_MQ512_TINY_SIGBYTES 553
+
 #define BASTION_BIKE512_PUBLICKEYBYTES 18502
 #define BASTION_BIKE512_SECRETKEYBYTES 64
 #define BASTION_BIKE512_CIPHERTEXTBYTES 18566
@@ -91,6 +95,10 @@ int bastion_mq512_short_verify(const unsigned char *sig, unsigned long long sigl
 int bastion_mq512_compact_keypair_derand(unsigned char *pk, unsigned char *sk, const unsigned char *seed);
 int bastion_mq512_compact_sign_derand(unsigned char *sig, unsigned long long *siglen, const unsigned char *m, unsigned long long mlen, const unsigned char *sk, const unsigned char *opt_rand);
 int bastion_mq512_compact_verify(const unsigned char *sig, unsigned long long siglen, const unsigned char *m, unsigned long long mlen, const unsigned char *pk);
+
+int bastion_mq512_tiny_keypair_derand(unsigned char *pk, unsigned char *sk, const unsigned char *seed);
+int bastion_mq512_tiny_sign_derand(unsigned char *sig, unsigned long long *siglen, const unsigned char *m, unsigned long long mlen, const unsigned char *sk, const unsigned char *opt_rand);
+int bastion_mq512_tiny_verify(const unsigned char *sig, unsigned long long siglen, const unsigned char *m, unsigned long long mlen, const unsigned char *pk);
 
 int bastion_bike512_keypair_derand(unsigned char *pk, unsigned char *sk, const unsigned char *seed);
 int bastion_bike512_enc_derand(unsigned char *ct, unsigned char *ss, const unsigned char *pk, const unsigned char *seed);

@@ -16,7 +16,8 @@ To encourage independent third-party cryptanalysis by human researchers and auto
 | `MQ-L1-TOY-32b` | Whipped UOV over $\mathbb{F}_{16}$ ($v = m$) | $m=12, v=12, o=4, n=16, k=4$ | ~32 bits (Kipnis-Shamir / MinRank toy) |
 | `MQ-L2-REDUCED-80b` | Whipped UOV over $\mathbb{F}_{16}$ ($v = m$) | $m=32, v=32, o=6, n=38, k=6$ | ~80 bits (reduced Whipped-UOV target) |
 | `MQ-L3-FULL-556b` | Full `BastionMQ-512` Balanced Instance ($v = m$) | $m=272, v=272, o=18, n=290, k=16$ | 556b C / 401b Q (Direct XL-Wiedemann) |
-| `MQ-L4-SHORT-519b` | Full `BastionMQ-512-Short` (`1,172 B` sig < Falcon-1024) | $m=244, v=244, o=33, n=277, k=8$ | 519b C / 378b Q (Direct XL-Wiedemann) |
+| `MQ-L4-SHORT-519b` | Full `BastionMQ-512-Short` (`1,172 B` sig < Falcon-1024) | $m=244, v=244, o=33, n=277, k=8$ | 512.9b C / 372.7b Q (Direct XL-Wiedemann) |
+| `MQ-L5-TINY-516b` | Full `BastionMQ-512-Tiny` (`553 B` sig: 2.31x < Falcon-1024) | $m=240, v=240, o=86, n=326, k=3$ | 516.6b C / 373.6b Q (Direct XL-Wiedemann) |
 | `BIKE-L1-TOY-32b` | QC-MDPC over $\mathbb{F}_2[X]/(X^r - 1)$ | $r=421, d=17, t=34$ | ~32 bits (QC-MDPC ISD toy) |
 | `BIKE-L2-FULL-516b` | Full `BastionBIKE-512` v8 (`37.1 KB` wire) | $r=148013, d=279, t=558$ | 516.6b C / 258.3b Q (DOOM + BJMM-ISD) |
 

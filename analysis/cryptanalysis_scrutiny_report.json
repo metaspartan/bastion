@@ -1,6 +1,6 @@
 {
   "suite": "BastionPQ-512",
-  "version": "8.0.0",
+  "version": "8.1.0",
   "scrutiny_1_algebraic_xl_and_minrank_on_zkp": {
     "target": "BastionZKP-SD-512 / Q256 (5-block F_256 SD: n=1060, k=487, m=573, w=435)",
     "quadratic_system_variables": 922,
@@ -101,7 +101,7 @@
       "smaller_than_falcon1024_1280b": true,
       "clears_512b_classical_and_256b_quantum": true
     },
-    "compact_256": {
+    "compact_260": {
       "target": "BastionMQ-512-Compact v8 (m=260, v=260, o=12, k=23, n=272)",
       "irreducible_emulsifier": "z^260 + z^7 + 0x02*z + 0x07 over F_16",
       "rectangular_minrank_defense_v_le_m": true,
@@ -121,9 +121,30 @@
       "smaller_than_falcon1024_1280b": false,
       "clears_512b_classical_and_256b_quantum": true
     },
+    "tiny_240": {
+      "target": "BastionMQ-512-Tiny v8.1 (m=240, v=240, o=86, k=3, n=326)",
+      "irreducible_emulsifier": "z^240 + z^9 + z^2 + 0x09 over F_16",
+      "rectangular_minrank_defense_v_le_m": true,
+      "thomae_wolf_effective_m": 237,
+      "direct_hybrid_xl_wiedemann_classical_bits": 516.6,
+      "direct_hybrid_xl_wiedemann_quantum_bits": 373.58,
+      "kipnis_shamir_classical_bits": 616.0,
+      "kipnis_shamir_quantum_bits": 308.0,
+      "intersection_ratio_n_over_o": 3.79,
+      "target_hash_entropy_bits": 960,
+      "pk_bytes": 448984,
+      "compact_pk_commit_bytes": 64,
+      "sk_bytes": 64,
+      "sig_bytes": 553,
+      "total_wire_bytes": 449537,
+      "smaller_than_mldsa87_4627b": true,
+      "smaller_than_falcon1024_1280b": true,
+      "clears_512b_classical_and_256b_quantum": true
+    },
     "rectangular_minrank_defense_v_le_m": true,
     "smaller_than_mldsa87_4627b": true,
     "short_beats_falcon1024_1280b": true,
+    "tiny_553b_fits_ipv4_mtu_576b": true,
     "clears_512b_classical_and_256b_quantum": true
   },
   "scrutiny_6_qcmdpc_bastion_bike512": {

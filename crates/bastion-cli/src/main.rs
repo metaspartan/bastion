@@ -79,12 +79,10 @@ fn print_info() {
         zkp_sd_sig::ZKP_Q256_SIG_BYTES
     );
     println!(
-        "  MQ  (0% Lat): BastionMQ-512 [Balanced] (pk={} B, sig={} B) | Short (sig={} B < Falcon-1024!) | Compact (pk={} B, sig={} B, wire={} B)",
-        mq_sig::MQ_PK_BYTES,
-        mq_sig::MQ_SIG_BYTES,
+        "  MQ  (0% Lat): BastionMQ-512 Tiny (sig={} B: 2.31x < Falcon-1024, 8.37x < ML-DSA-87!) | Short (sig={} B) | Balanced (sig={} B) | Compact (wire={} B)",
+        mq_sig::MQ_TINY_SIG_BYTES,
         mq_sig::MQ_SHORT_SIG_BYTES,
-        mq_sig::MQ_WIRE_PK_BYTES,
-        mq_sig::MQ_WIRE_SIG_BYTES,
+        mq_sig::MQ_SIG_BYTES,
         mq_sig::MQ_WIRE_PK_BYTES + mq_sig::MQ_WIRE_SIG_BYTES
     );
     println!(
@@ -147,6 +145,12 @@ fn run_self_test() -> Result<(), String> {
     let mqc_s = mq_sig::sign_hedged(&mqc_sk, msg, &drbg.next_64());
     if mqc_s.len() != mq_sig::MQ_WIRE_SIG_BYTES || !mq_sig::verify(&mqc_pk, msg, &mqc_s) {
         return Err("BastionMQ-512-Compact verify failed".to_string());
+    }
+
+    let (mqt_pk, mqt_sk) = mq_sig::keygen_tiny_from_seed(drbg.next_64());
+    let mqt_s = mq_sig::sign_hedged(&mqt_sk, msg, &drbg.next_64());
+    if mqt_s.len() != mq_sig::MQ_TINY_SIG_BYTES || !mq_sig::verify(&mqt_pk, msg, &mqt_s) {
+        return Err("BastionMQ-512-Tiny verify failed".to_string());
     }
 
     let (bk_pk, bk_sk) = mdpc_kem::keygen_from_seed(drbg.next_64());
@@ -323,6 +327,16 @@ fn run_benchmark() {
     let t_mqc_ver = t0.elapsed();
 
     let t0 = Instant::now();
+    let (mqt_pk, mqt_sk) = mq_sig::keygen_tiny_from_seed(drbg.next_64());
+    let t_mqt_kg = t0.elapsed();
+    let t0 = Instant::now();
+    let mqt_s = mq_sig::sign_hedged(&mqt_sk, msg, &drbg.next_64());
+    let t_mqt_sign = t0.elapsed();
+    let t0 = Instant::now();
+    assert!(mq_sig::verify(&mqt_pk, msg, &mqt_s));
+    let t_mqt_ver = t0.elapsed();
+
+    let t0 = Instant::now();
     let (bk_pk, bk_sk) = mdpc_kem::keygen_from_seed(drbg.next_64());
     let t_bk_kg = t0.elapsed();
     let t0 = Instant::now();
@@ -397,6 +411,10 @@ fn run_benchmark() {
     println!(
         "  BastionMQ-512 v7 (UOV F16): keygen={:?}, sign={:?}, verify={:?} (pk={} B, sig={} B)",
         t_mq_kg, t_mq_sign, t_mq_ver, mq_sig::MQ_PK_BYTES, mq_s.len()
+    );
+    println!(
+        "  BastionMQ-512-Tiny v8.1:    keygen={:?}, sign={:?}, verify={:?} (pk={} B, sig={} B)",
+        t_mqt_kg, t_mqt_sign, t_mqt_ver, mq_sig::MQ_TINY_PK_BYTES, mqt_s.len()
     );
     println!(
         "  BastionMQ-512-Short v8:     keygen={:?}, sign={:?}, verify={:?} (pk={} B, sig={} B)",

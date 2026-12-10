@@ -1,6 +1,6 @@
 # BastionPQ-512
 
-**Experimental Zero-Structured-Ring Post-Quantum Cryptographic Research Suite (v8.0.0)**
+**Experimental Zero-Structured-Ring Post-Quantum Cryptographic Research Suite (v8.1.0)**
 
 [![CI](https://github.com/metaspartan/bastion/actions/workflows/ci.yml/badge.svg)](https://github.com/metaspartan/bastion/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -13,11 +13,12 @@
 
 ---
 
-## v8.0.0 Frontier Breakthroughs
+## v8.1.0 Frontier Breakthroughs
 
-0. **NEW `BastionMQ-512-Short` (`1,172 B` / `1.14 KB` Signature: Smaller Than `Falcon-1024` AND `3.95×` Smaller Than `ML-DSA-87`) & `BastionMQ-512-Compact` (`13,396 B` Total Wire):**
-   - Extends the 100% lattice-free bit-sliced Whipped-UOV engine with **branchless constant-time Gauss-Jordan RREF elimination** across three Pareto-optimal profiles (every profile enforcing $v = n - o = m$ against Furue-Ikematsu Rectangular MinRank and $n/o \ge 8.39 \gg 3$):
-     - **`BastionMQ-512-Short` (`m=v=244, o=33, k=8, n=277`):** **`1,172 B` signature** (smaller than structured-ring `FN-DSA/Falcon-1024`'s `1,280 B` and **3.95× smaller than `ML-DSA-87`**), `64 B` SK / committed PK (`68,506 B` full PK), **`19.0 ms` Sign / `12.8 ms` Verify**, **`512.9b` C / `372.7b` Q** Direct XL-Wiedemann (`844b` KS).
+0. **NEW `BastionMQ-512-Tiny` (`553 B` / `0.54 KB` Signature: `2.31×` Smaller Than `Falcon-1024`, `8.37×` Smaller Than `ML-DSA-87`, Fits Single 576 B IPv4 MTU!):**
+   - Extends the 100% lattice-free bit-sliced Whipped-UOV engine with **branchless constant-time Gauss-Jordan RREF elimination** across four Pareto-optimal profiles (every profile enforcing $v = n - o = m$ against Furue-Ikematsu Rectangular MinRank and $n/o \ge 3.79 > 3$):
+     - **`BastionMQ-512-Tiny` (`m=v=240, o=86, k=3, n=326`):** **`553 B` signature** (**2.31× smaller than `FN-DSA/Falcon-1024`**, **8.37× smaller than `ML-DSA-87`**, **90.2× smaller than `SLH-DSA-256f`**, fitting inside a single 576 B IPv4 minimum MTU packet), `64 B` SK / committed PK (`448,984 B` full PK), **`16.6 ms` Sign / `13.6 ms` Verify**, **`516.6b` C / `373.6b` Q** Direct XL-Wiedemann (`616b` KS).
+     - **`BastionMQ-512-Short` (`m=v=244, o=33, k=8, n=277`):** **`1,172 B` signature** (< `Falcon-1024`, **3.95× smaller than `ML-DSA-87`**), `68,506 B` full PK, **`15.1 ms` Sign / `10.2 ms` Verify**, **`512.9b` C / `372.7b` Q** (`844b` KS).
      - **`BastionMQ-512` Balanced (`m=v=272, o=18, k=16, n=290`):** **`2,384 B` signature** (`1.94×` smaller than `ML-DSA-87`), `23,320 B` full PK, **`556.0b` C / `401.1b` Q**.
      - **`BastionMQ-512-Compact` (`m=v=260, o=12, k=23, n=272`):** **`10,204 B` full PK + `3,192 B` sig = `13,396 B` total wire** (`3.73×` smaller wire than `SLH-DSA-256f`, sig `1.45×` smaller than `ML-DSA-87`), **`514.6b` C / `374.5b` Q**.
    - **NEW `BastionBIKE-512` (`18,502 B` PK / `18,566 B` CT / `37,068 B` Total Wire, 100% Lattice-Free QC-MDPC KEM):** Instantiates QC-MDPC over $\mathbb{F}_2[X]/(X^{148013}-1)$ (verified primitive root `2`, irreducible $\Phi_r(X)$) with constant-time Itoh-Tsujii inversion, 7-round bit-sliced constant-time Black-Gray-Flip (BGF) decoding, and FO implicit rejection (`t = -0.344` on `dudect`, **`516.6b` C / `258.3b` Q DOOM+BJMM**). **`45.3%` smaller total wire than `BastionCode-512`**, **`2.43×` smaller CT**, and **smaller than `FrodoKEM-1344` (`43.2 KB`)** at +64 bits higher quantum security.
@@ -52,7 +53,8 @@ All tables report **total wire bytes** (`PK + CT` or `PK + Sig`) alongside **con
 | **`BastionBIKE-512` v8** *(NEW!)* | Experimental | **100% Lattice-Free** *(QC-MDPC BGF)* | **516.6b / 258.3b** *(DOOM+BJMM)* | **18,502 B** / 64 B | **`18,566 B`** *(2.43× smaller CT vs HQC)* | **37,068 B** | **✅ (+19.6b)** |
 | **`BastionCode-512` v6** | Experimental | **100% Lattice-Free** | **517.9b / 258.9b** *(DOOM+BJMM)* | 22,597 B / 64 B | 45,130 B | **67,727 B** | **✅ (+20.2b)** |
 | **`BastionKEM-512` v6** | Experimental | Lattice-Hedged Hybrid *(Code + Plain-LWE-1920)* | **517.9b / 258.9b** *(Code)* + **272.9b** *(Dual `0.2075β`)* | 76,421 B / 64 B | 72,138 B | **148,559 B** | **✅ (+20.2b)** |
-| **`BastionMQ-512-Short` v8** *(NEW!)* | Experimental | **100% Lattice-Free** *(Whipped UOV $\mathbb{F}_{16}$)* | **512.9b / 372.7b** *(Direct TW)*; $v=m=244$ | **64 B commit** *(68,506 B full)* / **64 B** | **`1,172 B`** *(< Falcon-1024 & 3.95× < ML-DSA-87!)* | **69,678 B** | **✅ (+134.0b)** |
+| **`BastionMQ-512-Tiny` v8.1** *(NEW!)* | Experimental | **100% Lattice-Free** *(Whipped UOV $\mathbb{F}_{16}$)* | **516.6b / 373.6b** *(Direct TW)*; $v=m=240$ | **64 B commit** *(448,984 B full)* / **64 B** | **`553 B`** *(2.31× < Falcon & 8.37× < ML-DSA-87!)* | **449,537 B** | **✅ (+134.9b)** |
+| **`BastionMQ-512-Short` v8** | Experimental | **100% Lattice-Free** *(Whipped UOV $\mathbb{F}_{16}$)* | **512.9b / 372.7b** *(Direct TW)*; $v=m=244$ | **64 B commit** *(68,506 B full)* / **64 B** | **`1,172 B`** *(< Falcon-1024 & 3.95× < ML-DSA-87)* | **69,678 B** | **✅ (+134.0b)** |
 | **`BastionMQ-512` v7** *(Balanced)* | Experimental | **100% Lattice-Free** *(Whipped UOV $\mathbb{F}_{16}$)* | **556.0b / 401.1b** *(Direct TW)*; $v=m=272$ | **64 B commit** *(23,320 B full)* / **64 B** | **`2,384 B`** *(1.94× smaller than ML-DSA-87)* | **25,704 B** | **✅ (+162.4b)** |
 | **`BastionMQ-512-Compact` v8** *(NEW!)* | Experimental | **100% Lattice-Free** *(Whipped UOV $\mathbb{F}_{16}$)* | **514.6b / 374.5b** *(Direct TW)*; $v=m=260$ | **64 B commit** *(10,204 B full)* / **64 B** | **`3,192 B`** *(1.45× smaller than ML-DSA-87)* | **`13,396 B`** | **✅ (+135.8b)** |
 | **`BastionZKP-SD-512` v6** *(Cat 5+)* | Experimental | **100% Lattice-Free** *(VOLEitH+QS)* | **263.0b / 131.5b** *(QROM FS)*; **529b/264.5b** *(ISD)* | 637 B / 64 B | **35,369 B** | **36,006 B** | ❌ *(NIST L5+)* |

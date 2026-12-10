@@ -225,7 +225,8 @@ def main():
         generate_mq_challenge("MQ-L1-TOY-32b", 12, 12, 4, 4, "~32b (Kipnis-Shamir / MinRank toy)", b"MQ-L1"),
         generate_mq_challenge("MQ-L2-REDUCED-80b", 32, 32, 6, 6, "~80b (reduced Whipped-UOV target)", b"MQ-L2"),
         generate_mq_challenge("MQ-L3-FULL-556b", 272, 272, 18, 16, "556b C / 401b Q (Full BastionMQ-512 Balanced)", b"MQ-L3"),
-        generate_mq_challenge("MQ-L4-SHORT-519b", 244, 244, 33, 8, "519b C / 378b Q (Full BastionMQ-512-Short 1,172 B sig)", b"MQ-L4"),
+        generate_mq_challenge("MQ-L4-SHORT-519b", 244, 244, 33, 8, "512.9b C / 372.7b Q (Full BastionMQ-512-Short 1,172 B sig)", b"MQ-L4"),
+        generate_mq_challenge("MQ-L5-TINY-516b", 240, 240, 86, 3, "516.6b C / 373.6b Q (Full BastionMQ-512-Tiny 553 B sig)", b"MQ-L5"),
         generate_bike_challenge("BIKE-L1-TOY-32b", 421, 17, 34, "~32b (QC-MDPC ISD toy)", b"BIKE-L1"),
         generate_bike_challenge("BIKE-L2-FULL-516b", 148013, 279, 558, "516.6b C / 258.3b Q (Full BastionBIKE-512 v8)", b"BIKE-L2"),
     ]
@@ -236,7 +237,7 @@ def main():
         json.dump(
             {
                 "suite": "BastionPQ-512",
-                "version": "8.0.0",
+                "version": "8.1.0",
                 "challenge_count": len(challenges),
                 "verification_rule": "Submit the recovered secret vector s (or oil matrix O / QC-MDPC support h0,h1) such that SHA3-512(prefix || secret) matches solution_sha3_512_commitment.",
                 "challenges": challenges,
