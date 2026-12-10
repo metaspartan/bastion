@@ -54,6 +54,12 @@ impl Drop for DualMqSecretKey {
     }
 }
 
+impl core::fmt::Debug for DualMqSecretKey {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "DualMqSecretKey([REDACTED])")
+    }
+}
+
 fn bound_transcript(pk_commit: &[u8; 64], ctx: &[u8], msg: &[u8]) -> [u8; 64] {
     bastion_hash_512_chunks(
         b"BASTION-DUALMQ-TRANSCRIPT-v9",

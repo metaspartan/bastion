@@ -447,6 +447,12 @@ impl Drop for MqSecretKey {
     }
 }
 
+impl core::fmt::Debug for MqSecretKey {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "MqSecretKey({:?}, [REDACTED])", self.variant)
+    }
+}
+
 pub fn keygen_from_seed(seed: [u8; 64]) -> (MqPublicKey, MqSecretKey) {
     keygen_variant_from_seed(MqVariant::Balanced272, seed)
 }

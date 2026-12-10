@@ -51,6 +51,12 @@ impl Drop for ZeroLatticeKemSecretKey {
     }
 }
 
+impl core::fmt::Debug for ZeroLatticeKemSecretKey {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "ZeroLatticeKemSecretKey([REDACTED])")
+    }
+}
+
 #[derive(Clone)]
 pub struct ZeroLatticeKemCiphertext {
     pub bike_ct: BikeCiphertext,

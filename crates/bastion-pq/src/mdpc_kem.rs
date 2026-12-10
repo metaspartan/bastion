@@ -535,6 +535,12 @@ impl Drop for BikeSecretKey {
     }
 }
 
+impl core::fmt::Debug for BikeSecretKey {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "BikeSecretKey([REDACTED])")
+    }
+}
+
 #[derive(Clone)]
 pub struct BikeCiphertext {
     pub c0_bytes: Vec<u8>,

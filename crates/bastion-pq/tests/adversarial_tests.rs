@@ -174,7 +174,7 @@ fn adv_voleith_quicksilver_every_section_forgery_and_truncation() {
     assert_eq!(pk.to_bytes().len(), 637);
     let msg = b"VOLEitH+QuickSilver adversarial section tamper coverage";
     let sig = zkp_sd_sig::sign_hedged(&sk, msg, &drbg.next_64());
-    assert_eq!(sig.len(), 35_369);
+    assert_eq!(sig.len(), 73_637);
     assert!(zkp_sd_sig::verify(&pk, msg, &sig));
 
     let section_offsets = [
@@ -188,7 +188,7 @@ fn adv_voleith_quicksilver_every_section_forgery_and_truncation() {
         1155 + 17 * 955 + 100,
         18345,
         18345 + 832,
-        35369 - 896,
+        73637 - 896,
         35368,
     ];
     for pos in section_offsets {
@@ -371,12 +371,12 @@ fn adv_voleith_q256_full_257b_qrom_and_slh_grinding_tamper() {
     let r = drbg.next_64();
     let q_sig1 = zkp_sd_sig::sign_q256_hedged(&z_sk, msg, &r);
     let q_sig2 = zkp_sd_sig::sign_q256_hedged(&z_sk, msg, &r);
-    assert_eq!(q_sig1.len(), 76_598);
+    assert_eq!(q_sig1.len(), 73_637);
     assert_eq!(q_sig1, q_sig2);
     assert!(zkp_sd_sig::verify_q256(&z_pk, msg, &q_sig1));
     assert!(!zkp_sd_sig::verify(&z_pk, msg, &q_sig1));
 
-    for pos in [0usize, 128, 192, 200, 265, 1187, 42_000, 76_597] {
+    for pos in [0usize, 128, 192, 200, 265, 1187, 42_000, 73_636] {
         let mut bad = q_sig1.clone();
         bad[pos] ^= 0x01;
         assert!(!zkp_sd_sig::verify_q256(&z_pk, msg, &bad));
@@ -604,7 +604,7 @@ fn adv_dual_mq_512_independent_family_anti_stripping_and_context_binding() {
     let msg = b"BastionDualMQ-512 dual-family 100% lattice-free payload";
     let ctx = b"CTX-DUALMQ-v9";
     let sig = bastion_pq::dual_mq_sig::sign_hedged(&sk1, ctx, msg, &drbg.next_64());
-    assert_eq!(sig.len(), 77_151);
+    assert_eq!(sig.len(), 74_190);
     assert!(bastion_pq::dual_mq_sig::verify(&pk1, ctx, msg, &sig));
     assert!(!bastion_pq::dual_mq_sig::verify(&pk2, ctx, msg, &sig));
     assert!(!bastion_pq::dual_mq_sig::verify(&pk1, b"WRONG-CTX", msg, &sig));
@@ -642,4 +642,47 @@ fn adv_mq_512_batch_verify_all_valid_and_single_corrupt_detection() {
         .map(|(m, s)| (m.as_slice(), s.as_slice()))
         .collect();
     assert!(!bastion_pq::mq_sig::verify_batch(&pk, &bad_items));
+}
+
+#[test]
+fn adv_production_easy_sealed_box_redacted_debug_and_header_validation() {
+    let (bob_pk, bob_sk) = bastion_pq::easy::generate_encryption_keypair().unwrap();
+    let (alice_pk, alice_sk) = bastion_pq::easy::generate_signing_keypair().unwrap();
+
+    assert!(format!("{:?}", bob_sk).contains("REDACTED"));
+    assert!(format!("{:?}", alice_sk).contains("REDACTED"));
+    let sec = bastion_pq::easy::SecretBytes::new([0x5Au8; 64]);
+    assert!(format!("{:?}", sec).contains("REDACTED"));
+
+    let framed = bastion_pq::easy::sign_tiny_framed(&alice_sk, b"production message").unwrap();
+    assert_eq!(
+        bastion_pq::easy::verify_tiny_framed(&alice_pk, &framed).unwrap(),
+        b"production message"
+    );
+    let mut bad_hdr = framed.clone();
+    bad_hdr[0] ^= 0xFF;
+    assert_eq!(
+        bastion_pq::easy::verify_tiny_framed(&alice_pk, &bad_hdr),
+        Err(bastion_pq::easy::BastionError::InvalidHeader)
+    );
+
+    let sealed = bastion_pq::easy::seal_box(&bob_pk, &alice_sk, b"ctx-v91", b"top secret").unwrap();
+    let opened = bastion_pq::easy::open_box(&bob_sk, &alice_pk, b"ctx-v91", &sealed).unwrap();
+    assert_eq!(opened, b"top secret");
+
+    assert_eq!(
+        bastion_pq::easy::open_box(&bob_sk, &alice_pk, b"wrong-ctx", &sealed),
+        Err(bastion_pq::easy::BastionError::SignatureInvalid)
+    );
+    let mut bad_sig = sealed.clone();
+    let last = bad_sig.len() - 1;
+    bad_sig[last] ^= 0x01;
+    assert_eq!(
+        bastion_pq::easy::open_box(&bob_sk, &alice_pk, b"ctx-v91", &bad_sig),
+        Err(bastion_pq::easy::BastionError::SignatureInvalid)
+    );
+    assert_eq!(
+        bastion_pq::easy::open_box(&bob_sk, &alice_pk, b"ctx-v91", &sealed[..16]),
+        Err(bastion_pq::easy::BastionError::InvalidLength)
+    );
 }

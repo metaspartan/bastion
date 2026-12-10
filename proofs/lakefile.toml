@@ -1,5 +1,5 @@
 name = "BastionProofs"
-version = "9.0.0"
+version = "9.1.0"
 defaultTargets = ["BastionProofs", "bastion_lean_verify"]
 
 [[lean_lib]]

@@ -215,7 +215,7 @@ fn test_zkp_sd_512_sign_verify_and_forgery_rejection() {
     let msg = b"Hypercube polynomial-identity GGM-tree MPCitH GF(256) SD signature";
     let sig = zkp_sd_sig::sign_hedged(&sk, msg, &drbg.next_64());
     assert_eq!(sig.len(), zkp_sd_sig::ZKP_SIG_BYTES);
-    assert_eq!(sig.len(), 35_369);
+    assert_eq!(sig.len(), 73_637);
     assert!(zkp_sd_sig::verify(&pk, msg, &sig));
 
     assert!(!zkp_sd_sig::verify(&pk, b"altered message", &sig));
@@ -241,7 +241,7 @@ fn test_hybrid_sig_non_lattice_combiner_binding_and_stripping_resistance() {
     let msg = b"Critical centuries-long root certificate";
     let sig = hybrid_sig::sign_hedged(&sk, ctx, msg, &drbg.next_64());
     let sig_bytes = sig.to_bytes();
-    assert_eq!(sig_bytes.len(), 125_217);
+    assert_eq!(sig_bytes.len(), 163_485);
     let sig2 = hybrid_sig::BastionSignature::from_bytes(&sig_bytes).unwrap();
 
     assert!(hybrid_sig::verify(&pk2, ctx, msg, &sig2));

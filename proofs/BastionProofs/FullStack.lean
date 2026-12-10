@@ -122,13 +122,14 @@ theorem cert_u64_timestamp_no_signed_overflow :
   decide
 
 set_option exponentiation.threshold 512 in
-theorem bastion_v6_exact_wire_and_soundness_identities :
-    19 * 13 + 17 = 264 ∧
-    42 * 12 + 12 = 516 ∧
-    200 + 33 + 922 + 18 * 955 + 19 * (13 * 64 + 64) = 35369 ∧
-    200 + 65 + 922 + 41 * 987 + 42 * (12 * 64 + 64) = 76598 ∧
+theorem bastion_v91_exact_wire_and_soundness_identities :
+    39 * 13 + 12 = 519 ∧
+    39 * 13 = 507 ∧
+    507 ≤ 520 ∧
+    200 + 65 + 922 + 38 * 987 + 39 * (13 * 64 + 64) = 73637 ∧
     64 + 8 + 37 * 16 * 64 + 10 * (4 + (74 + 7) * 64) = 89840 ∧
-    8 + 89840 + 35369 = 125217 ∧
+    8 + 89840 + 73637 = 163485 ∧
+    553 + 73637 = 74190 ∧
     64 + (1920 * 16 * 14) / 8 = 53824 ∧
     (8 * 1920 * 14) / 8 + 128 = 27008 ∧
     22597 + 53824 = 76421 ∧

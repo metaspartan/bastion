@@ -212,11 +212,7 @@ def scrutiny_code_kem_attacks():
 
 
 def scrutiny_qrom_and_fiat_shamir():
-    cat5_trees, cat5_d, cat5_g = 19, 13, 17
-    cat5_cl = cat5_trees * cat5_d + cat5_g - 1
-    cat5_qrom = cat5_cl / 2.0
-
-    q256_trees, q256_d, q256_g = 42, 12, 12
+    q256_trees, q256_d, q256_g = 39, 13, 12
     q256_cl = q256_trees * q256_d + q256_g - 1
     q256_qrom = q256_cl / 2.0
 
@@ -231,16 +227,15 @@ def scrutiny_qrom_and_fiat_shamir():
     fors_qrom = fors_cl / 2.0
 
     return {
-        "zkp_cat5_classical_fs_bits": cat5_cl,
-        "zkp_cat5_qrom_grover_bits": cat5_qrom,
-        "zkp_q256_classical_fs_bits": q256_cl,
-        "zkp_q256_qrom_grover_bits": q256_qrom,
+        "zkp_default_classical_fs_bits": q256_cl,
+        "zkp_default_qrom_grover_bits": q256_qrom,
+        "zkp_default_sig_bytes": 73637,
         "slh_wots_c_target_sum": 4699,
         "slh_fors_c_classical_bits_at_2p64_sigs": round(fors_cl, 2),
         "slh_fors_c_qrom_bits_at_2p64_sigs": round(fors_qrom, 2),
-        "dual_sig_and_combiner_qrom_floor_bits": round(min(256.0, fors_qrom), 2),
+        "dual_sig_and_combiner_qrom_floor_bits": round(min(256.0, fors_qrom, q256_qrom), 2),
         "q256_standalone_clears_256b_qrom": q256_qrom >= 256.0,
-        "dual_sig_clears_256b_qrom": min(256.0, fors_qrom) >= 256.0,
+        "dual_sig_clears_256b_qrom": min(256.0, fors_qrom, q256_qrom) >= 256.0,
     }
 
 
@@ -442,7 +437,7 @@ def live_toy_break_validation():
 def main():
     report = {
         "suite": "BastionPQ-512",
-        "version": "8.1.0",
+        "version": "9.1.0",
         "scrutiny_1_algebraic_xl_and_minrank_on_zkp": scrutiny_algebraic_xl_on_zkp_sd(),
         "scrutiny_2_albrecht_lattice_suite_on_plain_lwe": scrutiny_albrecht_lattice_suite(),
         "scrutiny_3_qc_sd_doom_bjmm_bothmay_gjs": scrutiny_code_kem_attacks(),

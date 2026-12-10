@@ -1,6 +1,6 @@
 {
   "suite": "BastionPQ-512",
-  "version": "8.1.0",
+  "version": "9.1.0",
   "scrutiny_1_algebraic_xl_and_minrank_on_zkp": {
     "target": "BastionZKP-SD-512 / Q256 (5-block F_256 SD: n=1060, k=487, m=573, w=435)",
     "quadratic_system_variables": 922,
@@ -49,10 +49,9 @@
     "clears_256b_quantum_under_both_may_doom": true
   },
   "scrutiny_4_qrom_fiat_shamir_and_fors_c": {
-    "zkp_cat5_classical_fs_bits": 263,
-    "zkp_cat5_qrom_grover_bits": 131.5,
-    "zkp_q256_classical_fs_bits": 515,
-    "zkp_q256_qrom_grover_bits": 257.5,
+    "zkp_default_classical_fs_bits": 518,
+    "zkp_default_qrom_grover_bits": 259.0,
+    "zkp_default_sig_bytes": 73637,
     "slh_wots_c_target_sum": 4699,
     "slh_fors_c_classical_bits_at_2p64_sigs": 515.99,
     "slh_fors_c_qrom_bits_at_2p64_sigs": 257.99,

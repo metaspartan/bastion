@@ -79,10 +79,10 @@ fn print_info() {
         dual_mq_sig::DUAL_MQ_SIG_BYTES
     );
     println!(
-        "  ZKP (0% Lat): BastionZKP-SD-512 (pk={} B, sig={} B Cat5+ QROM / {} B Full 257.5b QROM)",
+        "  ZKP (0% Lat): BastionZKP-SD-512 [Full 259b QROM] (pk={} B, sig={} B, wire={} B)",
         zkp_sd_sig::ZKP_PK_BYTES,
         zkp_sd_sig::ZKP_SIG_BYTES,
-        zkp_sd_sig::ZKP_Q256_SIG_BYTES
+        zkp_sd_sig::ZKP_PK_BYTES + zkp_sd_sig::ZKP_SIG_BYTES
     );
     println!(
         "  MQ  (0% Lat): BastionMQ-512 Tiny (sig={} B: 2.31x < Falcon-1024, 8.37x < ML-DSA-87!) | Short (sig={} B) | Balanced (sig={} B) | Compact (wire={} B)",

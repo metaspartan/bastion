@@ -12,33 +12,29 @@ pub const ZKP_W: usize = ZKP_BLOCKS * ZKP_BLOCK_W;
 
 pub const ZKP_GGM_DEPTH: usize = 13;
 pub const ZKP_PARTIES: usize = 1 << ZKP_GGM_DEPTH;
-pub const ZKP_TREES: usize = 19;
-pub const ZKP_GRIND_BITS: usize = 17;
+pub const ZKP_TREES: usize = 39;
+pub const ZKP_GRIND_BITS: usize = 12;
 pub const ZKP_DELTA_BITS: usize = ZKP_TREES * ZKP_GGM_DEPTH;
 pub const F264_BYTES: usize = 33;
 
-pub const ZKP_Q256_GGM_DEPTH: usize = 12;
+pub const ZKP_Q256_GGM_DEPTH: usize = 13;
 pub const ZKP_Q256_PARTIES: usize = 1 << ZKP_Q256_GGM_DEPTH;
-pub const ZKP_Q256_TREES: usize = 42;
+pub const ZKP_Q256_TREES: usize = 39;
 pub const ZKP_Q256_GRIND_BITS: usize = 12;
 pub const ZKP_Q256_DELTA_BITS: usize = ZKP_Q256_TREES * ZKP_Q256_GGM_DEPTH;
 pub const F520_BYTES: usize = 65;
 
 pub const ZKP_PK_BYTES: usize = 64 + ZKP_M;
 pub const ZKP_WITNESS_BYTES: usize = ZKP_K + ZKP_W;
-pub const ZKP_VOLE_BYTES: usize = ZKP_WITNESS_BYTES + F264_BYTES;
+pub const ZKP_VOLE_BYTES: usize = ZKP_WITNESS_BYTES + F520_BYTES;
 pub const ZKP_SIG_BYTES: usize = 200
-    + F264_BYTES
+    + F520_BYTES
     + ZKP_WITNESS_BYTES
     + (ZKP_TREES - 1) * ZKP_VOLE_BYTES
     + ZKP_TREES * (ZKP_GGM_DEPTH * 64 + 64);
 
 pub const ZKP_Q256_VOLE_BYTES: usize = ZKP_WITNESS_BYTES + F520_BYTES;
-pub const ZKP_Q256_SIG_BYTES: usize = 200
-    + F520_BYTES
-    + ZKP_WITNESS_BYTES
-    + (ZKP_Q256_TREES - 1) * ZKP_Q256_VOLE_BYTES
-    + ZKP_Q256_TREES * (ZKP_Q256_GGM_DEPTH * 64 + 64);
+pub const ZKP_Q256_SIG_BYTES: usize = ZKP_SIG_BYTES;
 
 pub type F264 = [u8; F264_BYTES];
 pub type F520 = [u8; F520_BYTES];
@@ -1036,7 +1032,7 @@ fn verify_generic<F: ExtField>(
 }
 
 pub fn sign_hedged(sk: &ZkpSdSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<u8> {
-    sign_generic::<F264>(
+    sign_generic::<F520>(
         sk,
         msg,
         opt_rand,
@@ -1048,7 +1044,7 @@ pub fn sign_hedged(sk: &ZkpSdSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<
 }
 
 pub fn verify(pk: &ZkpSdPublicKey, msg: &[u8], sig: &[u8]) -> bool {
-    verify_generic::<F264>(
+    verify_generic::<F520>(
         pk,
         msg,
         sig,

@@ -6,6 +6,7 @@ pub mod code_kem;
 pub mod ct;
 pub mod dual_code_kem;
 pub mod dual_mq_sig;
+pub mod easy;
 pub mod hash;
 #[cfg(feature = "plain-lwe")]
 pub mod hybrid_kem;
@@ -23,7 +24,7 @@ pub mod threshold;
 pub mod zkp_sd_sig;
 
 pub const SUITE_NAME: &str = "BastionPQ-512";
-pub const SUITE_VERSION: &str = "9.0.0";
+pub const SUITE_VERSION: &str = "9.1.0";
 pub const HAS_UNSTRUCTURED_LATTICE_LEG: bool = cfg!(feature = "plain-lwe");
 pub const ACTIVE_PROFILE: &str = if cfg!(feature = "plain-lwe") {
     "HybridDefenseInDepth"

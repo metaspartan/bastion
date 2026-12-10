@@ -212,13 +212,11 @@ theorem round14_is_multiple_of_4 (x : UInt16) :
   rw [h1]
   omega
 
-theorem quicksilver_grinded_soundness_v6 :
-    19 * 13 + 17 = 264 ∧
-    42 * 12 + 12 = 516 ∧
-    (264 - 1) / 2 = 131 ∧
-    (516 - 1) / 2 = 257 ∧
-    257 ≥ 256 ∧
-    257 > 239 := by
+theorem quicksilver_grinded_soundness_v91 :
+    39 * 13 + 12 = 519 ∧
+    (519 - 1) / 2 = 259 ∧
+    259 ≥ 256 ∧
+    259 > 239 := by
   decide
 
 end BastionProofs.ExecutableSpec

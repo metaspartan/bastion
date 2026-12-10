@@ -1,5 +1,12 @@
 # Changelog
 
+## [9.1.0] - 2026-12-10
+
+### 100% Solar-Dyson-Safe `BastionZKP-SD-512` (`259.0b` QROM, `73,637 B`), Production-Hardened `easy` API, & Expanded Non-PQ/PQ Comparison Matrix
+- **Upgraded Default `BastionZKP-SD-512` (`crates/bastion-pq/src/zkp_sd_sig.rs`):** Promoted default `BastionZKP-SD-512` to `39` depth-13 GGM trees + `12`-bit grinding over $\mathbb{F}_{2^{520}}$ (`39 * 13 + 12 = 519` bits -> **`518.0b` classical / `259.0b` QROM** Fiat-Shamir + `529.0b` C / `264.5b` Q Regular-BJMM ISD) at **`73,637 B`** (`3.0 KB` smaller and `+1.5` bits stronger than previous `Q256`), so **100% of every BastionPQ-512 primitive clears the 10,000-year Solar Dyson Sphere bound ($2^{238.72}$)** and both legs of `BastionSig-512` (`163,485 B`) independently clear `>= 256b` QROM.
+- **Production-Hardened Ergonomic API (`crates/bastion-pq/src/easy.rs`):** Added typed `BastionError` (`Display + Error`), volatile-zeroized constant-time `SecretBytes<N>`, redacted `Debug` implementations (`[REDACTED]`) across secret key structs (`BikeSecretKey`, `MqSecretKey`, `ZeroLatticeKemSecretKey`, `DualMqSecretKey`), automatic OS CSPRNG keypair/signing/encapsulation helpers, versioned magic headers (`"BPQ9"`, `"BMQ9"`), and one-call Encrypt-then-Sign `seal_box` / `open_box`.
+- **Expanded Non-PQ & PQ Matrix & Clean README:** Expanded `comparison_security_tests.py` to 31 algorithms (adding `RSA-4096`, `Ed25519 / secp256k1`, `X25519`, `AES-256-GCM`, `ML-KEM-768`, `BIKE-L5`, `Classic McEliece 6960119`, `MAYO-5`, `FAEST-256s`, and `BastionAEAD-512`), removed the top changelog from `README.md`, and added the complete Non-PQ + PQ Drop-In Replacement Guide and `easy::seal_box` Rust example.
+
 ## [9.0.0] - 2026-12-10
 
 ### Dual-Paradigm 100% Lattice-Free Hedging (`BastionZeroLatticeKEM-512` & `BastionDualMQ-512`), Single-Pass MQ Batch Verification (`6.22 ms/sig`), 12th Lean 4 Number-Theory Module (Pratt/Artin Certificates + GRH Context), & README Drop-In Replacement Guide
