@@ -8,10 +8,16 @@ extern "C" {
 #endif
 
 #define BASTION_KEM_ALGNAME "BastionKEM-512"
-#define BASTION_KEM_PUBLICKEYBYTES 76421
+#define BASTION_KEM_PUBLICKEYBYTES 74629
 #define BASTION_KEM_SECRETKEYBYTES 64
-#define BASTION_KEM_CIPHERTEXTBYTES 72138
+#define BASTION_KEM_CIPHERTEXTBYTES 71242
 #define BASTION_KEM_BYTES 64
+
+#define BASTION_TRIKEM_ALGNAME "BastionTriKEM-512"
+#define BASTION_TRIKEM_PUBLICKEYBYTES 93131
+#define BASTION_TRIKEM_SECRETKEYBYTES 64
+#define BASTION_TRIKEM_CIPHERTEXTBYTES 89808
+#define BASTION_TRIKEM_BYTES 64
 
 #define BASTION_CODE512_PUBLICKEYBYTES 22597
 #define BASTION_CODE512_SECRETKEYBYTES 64
@@ -21,12 +27,12 @@ extern "C" {
 #define BASTION_SIGN_ALGNAME "BastionSig-512"
 #define BASTION_SIGN_PUBLICKEYBYTES 64
 #define BASTION_SIGN_SECRETKEYBYTES 64
-#define BASTION_SIGN_MAX_BYTES 170000
+#define BASTION_SIGN_MAX_BYTES 160000
 
-#define BASTION_ZKPSD512_PUBLICKEYBYTES 637
+#define BASTION_ZKPSD512_PUBLICKEYBYTES 612
 #define BASTION_ZKPSD512_SECRETKEYBYTES 64
-#define BASTION_ZKPSD512_SIGBYTES 73637
-#define BASTION_ZKPSD512_Q256_SIGBYTES 73637
+#define BASTION_ZKPSD512_SIGBYTES 69212
+#define BASTION_ZKPSD512_Q256_SIGBYTES 69212
 
 #define BASTION_MQ512_PUBLICKEYBYTES 23320
 #define BASTION_MQ512_SECRETKEYBYTES 64
@@ -103,6 +109,13 @@ int bastion_mq512_tiny_verify(const unsigned char *sig, unsigned long long sigle
 int bastion_bike512_keypair_derand(unsigned char *pk, unsigned char *sk, const unsigned char *seed);
 int bastion_bike512_enc_derand(unsigned char *ct, unsigned char *ss, const unsigned char *pk, const unsigned char *seed);
 int bastion_bike512_dec(unsigned char *ss, const unsigned char *ct, const unsigned char *sk);
+
+int bastion_trikem512_keypair_derand(unsigned char *pk, unsigned char *sk, const unsigned char *seed);
+int bastion_trikem512_enc_derand(unsigned char *ct, unsigned char *ss, const unsigned char *pk, const unsigned char *seed);
+int bastion_trikem512_dec(unsigned char *ss, const unsigned char *ct, const unsigned char *sk);
+
+int bastion_aead_siv_encrypt(unsigned char *ct, unsigned long long *ctlen, const unsigned char *key, const unsigned char *nonce, const unsigned char *aad, unsigned long long aadlen, const unsigned char *pt, unsigned long long ptlen);
+int bastion_aead_siv_decrypt(unsigned char *pt, unsigned long long *ptlen, const unsigned char *key, const unsigned char *nonce, const unsigned char *aad, unsigned long long aadlen, const unsigned char *ct, unsigned long long ctlen);
 
 #ifdef __cplusplus
 }

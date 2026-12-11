@@ -2,11 +2,11 @@ use crate::ct::{ct_eq, ct_eq_mask_usize, ct_select, zeroize_bytes};
 use crate::hash::{bastion_hash_512_chunks, bastion_tweak_512, bastion_xof_chunks};
 
 pub const SLH_N: usize = 64;
-pub const SLH_W: usize = 128;
-pub const SLH_LOGW: usize = 7;
-pub const SLH_LEN1: usize = 74;
+pub const SLH_W: usize = 256;
+pub const SLH_LOGW: usize = 8;
+pub const SLH_LEN1: usize = 64;
 pub const SLH_LEN: usize = SLH_LEN1;
-pub const SLH_WOTS_TARGET_SUM: usize = 4699;
+pub const SLH_WOTS_TARGET_SUM: usize = 8160;
 pub const SLH_H: usize = 70;
 pub const SLH_D: usize = 10;
 pub const SLH_HP: usize = SLH_H / SLH_D;
@@ -97,21 +97,16 @@ fn wots_chain(
     tmp
 }
 
-pub fn base_w128_digits(msg: &[u8; SLH_N]) -> [usize; SLH_LEN] {
+pub fn base_w256_digits(msg: &[u8; SLH_N]) -> [usize; SLH_LEN] {
     let mut digits = [0usize; SLH_LEN];
-    let mut bit_pos = 0usize;
     for i in 0..SLH_LEN1 {
-        let mut val = 0usize;
-        for b in 0..SLH_LOGW {
-            if bit_pos < 512 {
-                let bit = ((msg[bit_pos / 8] >> (bit_pos % 8)) & 1) as usize;
-                val |= bit << b;
-                bit_pos += 1;
-            }
-        }
-        digits[i] = val;
+        digits[i] = msg[i] as usize;
     }
     digits
+}
+
+pub fn base_w128_digits(msg: &[u8; SLH_N]) -> [usize; SLH_LEN] {
+    base_w256_digits(msg)
 }
 
 pub fn wots_c_digit_sum(digits: &[usize; SLH_LEN]) -> usize {

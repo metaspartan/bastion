@@ -18,12 +18,12 @@ def bk_delta(beta: int) -> float:
 
 
 def scrutiny_algebraic_xl_on_zkp_sd():
-    n_total = 1060
-    k_info = 487
-    m_syn = 573
-    blocks = 5
-    bn = 212
-    bw = 87
+    n_total = 1016
+    k_info = 468
+    m_syn = 548
+    blocks = 4
+    bn = 254
+    bw = 106
     w_total = blocks * bw
     n_vars = k_info + w_total
     n_eqs = n_total
@@ -63,7 +63,7 @@ def scrutiny_algebraic_xl_on_zkp_sd():
     bjmm_reg_conservative = peters_reg * 0.94
 
     return {
-        "target": "BastionZKP-SD-512 / Q256 (5-block F_256 SD: n=1060, k=487, m=573, w=435)",
+        "target": "BastionZKP-SD-512 / Q256 (4-block F_256 SD: n=1016, k=468, m=548, w=424)",
         "quadratic_system_variables": n_vars,
         "quadratic_system_equations": n_eqs,
         "semi_regular_degree_of_regularity": d_reg_semi,
@@ -74,12 +74,12 @@ def scrutiny_algebraic_xl_on_zkp_sd():
         "conservative_regular_bjmm_classical_bits": round(bjmm_reg_conservative, 2),
         "conservative_regular_bjmm_quantum_bits": round(bjmm_reg_conservative / 2.0, 2),
         "algebraic_beats_regular_isd": xl_wiedemann_bits < bjmm_reg_conservative or faugere_perret_bilinear_bits < bjmm_reg_conservative,
-        "dominant_attack": "Regular-BJMM ISD (529.0b C / 264.5b Q)",
+        "dominant_attack": "Regular-BJMM ISD (526.9b C / 263.4b Q)",
     }
 
 
 def scrutiny_albrecht_lattice_suite():
-    n = 1920
+    n = 1856
     q = 65536
     eta = 2
     sigma = math.sqrt(eta / 2.0)
@@ -154,7 +154,7 @@ def scrutiny_albrecht_lattice_suite():
     bkw_min_bits = n * math.log2(q) / (math.log2(n) * 1.4)
 
     return {
-        "target": "BastionPlainLWE-1920 v6 (n=1920, q=65536, eta=2, 14b/14b)",
+        "target": "BastionPlainLWE-1856 v9.7 (n=1856, q=65536, eta=2, 14b/14b)",
         "primal_usvp_beta": primal_beta,
         "primal_usvp_0292_bits": round(0.292 * primal_beta, 2),
         "primal_usvp_0265_bits": round(0.265 * primal_beta, 2),
@@ -212,7 +212,7 @@ def scrutiny_code_kem_attacks():
 
 
 def scrutiny_qrom_and_fiat_shamir():
-    q256_trees, q256_d, q256_g = 39, 13, 12
+    q256_trees, q256_d, q256_g = 36, 14, 16
     q256_cl = q256_trees * q256_d + q256_g - 1
     q256_qrom = q256_cl / 2.0
 
@@ -229,8 +229,8 @@ def scrutiny_qrom_and_fiat_shamir():
     return {
         "zkp_default_classical_fs_bits": q256_cl,
         "zkp_default_qrom_grover_bits": q256_qrom,
-        "zkp_default_sig_bytes": 73637,
-        "slh_wots_c_target_sum": 4699,
+        "zkp_default_sig_bytes": 69212,
+        "slh_wots_c_target_sum": 8160,
         "slh_fors_c_classical_bits_at_2p64_sigs": round(fors_cl, 2),
         "slh_fors_c_qrom_bits_at_2p64_sigs": round(fors_qrom, 2),
         "dual_sig_and_combiner_qrom_floor_bits": round(min(256.0, fors_qrom, q256_qrom), 2),
@@ -464,7 +464,7 @@ def scrutiny_structural_collapse_and_side_channel_matrix():
 def main():
     report = {
         "suite": "BastionPQ-512",
-        "version": "9.6.0",
+        "version": "9.7.0",
         "scrutiny_1_algebraic_xl_and_minrank_on_zkp": scrutiny_algebraic_xl_on_zkp_sd(),
         "scrutiny_2_albrecht_lattice_suite_on_plain_lwe": scrutiny_albrecht_lattice_suite(),
         "scrutiny_3_qc_sd_doom_bjmm_bothmay_gjs": scrutiny_code_kem_attacks(),

@@ -1,7 +1,7 @@
 use crate::ct::{ct_eq, ct_select, fresh_mask_seed, zeroize_bytes, zeroize_u16};
 use crate::hash::{bastion_hash_512_chunks, bastion_xof_chunks};
 
-pub const PLWE_N: usize = 1920;
+pub const PLWE_N: usize = 1856;
 pub const PLWE_MBAR: usize = 8;
 pub const PLWE_NBAR: usize = 16;
 pub const PLWE_ETA: usize = 2;

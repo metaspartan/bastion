@@ -1,5 +1,7 @@
 use bastion_pq::ct::zeroize_bytes;
-use bastion_pq::{aead, code_kem, hybrid_kem, hybrid_sig, kdf, mdpc_kem, mq_sig, rng, zkp_sd_sig};
+use bastion_pq::{
+    aead, code_kem, hybrid_kem, hybrid_sig, kdf, mdpc_kem, mq_sig, rng, tri_kem, zkp_sd_sig,
+};
 use core::slice;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
@@ -1108,6 +1110,169 @@ pub unsafe extern "C" fn bastion_mq512_tiny_verify(
             0
         } else {
             -1
+        }
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bastion_trikem512_keypair_derand(
+    pk: *mut u8,
+    sk: *mut u8,
+    seed: *const u8,
+) -> i32 {
+    ffi_guard(|| {
+        if pk.is_null() || sk.is_null() || seed.is_null() {
+            return -1;
+        }
+        let mut s = [0u8; 64];
+        s.copy_from_slice(slice::from_raw_parts(seed, 64));
+        let (pub_k, _sec_k) = tri_kem::keygen_from_seed(s);
+        let pk_bytes = pub_k.to_bytes();
+        slice::from_raw_parts_mut(pk, pk_bytes.len()).copy_from_slice(&pk_bytes);
+        slice::from_raw_parts_mut(sk, 64).copy_from_slice(&s);
+        zeroize_bytes(&mut s);
+        0
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bastion_trikem512_enc_derand(
+    ct: *mut u8,
+    ss: *mut u8,
+    pk: *const u8,
+    seed: *const u8,
+) -> i32 {
+    ffi_guard(|| {
+        if ct.is_null() || ss.is_null() || pk.is_null() || seed.is_null() {
+            return -1;
+        }
+        let pub_k = match tri_kem::TriKemPublicKey::from_bytes(slice::from_raw_parts(
+            pk,
+            tri_kem::TRI_KEM_PK_BYTES,
+        )) {
+            Ok(k) => k,
+            Err(_) => return -1,
+        };
+        let mut m = [0u8; 64];
+        m.copy_from_slice(slice::from_raw_parts(seed, 64));
+        let (c, mut shared) = tri_kem::encaps_from_seed(&pub_k, m);
+        zeroize_bytes(&mut m);
+        let ct_bytes = c.to_bytes();
+        slice::from_raw_parts_mut(ct, ct_bytes.len()).copy_from_slice(&ct_bytes);
+        slice::from_raw_parts_mut(ss, 64).copy_from_slice(&shared);
+        zeroize_bytes(&mut shared);
+        0
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bastion_trikem512_dec(
+    ss: *mut u8,
+    ct: *const u8,
+    sk: *const u8,
+) -> i32 {
+    ffi_guard(|| {
+        if ss.is_null() || ct.is_null() || sk.is_null() {
+            return -1;
+        }
+        let mut s = [0u8; 64];
+        s.copy_from_slice(slice::from_raw_parts(sk, 64));
+        let (_, sec_k) = tri_kem::keygen_from_seed(s);
+        zeroize_bytes(&mut s);
+        let c = match tri_kem::TriKemCiphertext::from_bytes(slice::from_raw_parts(
+            ct,
+            tri_kem::TRI_KEM_CT_BYTES,
+        )) {
+            Ok(v) => v,
+            Err(_) => return -1,
+        };
+        let mut shared = tri_kem::decaps(&sec_k, &c);
+        slice::from_raw_parts_mut(ss, 64).copy_from_slice(&shared);
+        zeroize_bytes(&mut shared);
+        0
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bastion_aead_siv_encrypt(
+    ct: *mut u8,
+    ctlen: *mut u64,
+    key: *const u8,
+    nonce: *const u8,
+    aad: *const u8,
+    aadlen: u64,
+    pt: *const u8,
+    ptlen: u64,
+) -> i32 {
+    ffi_guard(|| {
+        if ct.is_null() || ctlen.is_null() || key.is_null() || nonce.is_null() {
+            return -1;
+        }
+        let aad_slice = match opt_slice(aad, aadlen) {
+            Ok(v) => v,
+            Err(e) => return e,
+        };
+        let pt_slice = match opt_slice(pt, ptlen) {
+            Ok(v) => v,
+            Err(e) => return e,
+        };
+        let mut k = [0u8; 64];
+        let mut n = [0u8; 32];
+        k.copy_from_slice(slice::from_raw_parts(key, 64));
+        n.copy_from_slice(slice::from_raw_parts(nonce, 32));
+        let out = aead::encrypt_siv(&k, &n, aad_slice, pt_slice);
+        zeroize_bytes(&mut k);
+        zeroize_bytes(&mut n);
+        slice::from_raw_parts_mut(ct, out.len()).copy_from_slice(&out);
+        *ctlen = out.len() as u64;
+        0
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bastion_aead_siv_decrypt(
+    pt: *mut u8,
+    ptlen: *mut u64,
+    key: *const u8,
+    nonce: *const u8,
+    aad: *const u8,
+    aadlen: u64,
+    ct: *const u8,
+    ctlen: u64,
+) -> i32 {
+    ffi_guard(|| {
+        if ptlen.is_null() || key.is_null() || nonce.is_null() || ct.is_null() {
+            return -1;
+        }
+        let aad_slice = match opt_slice(aad, aadlen) {
+            Ok(v) => v,
+            Err(e) => return e,
+        };
+        let ct_slice = match opt_slice(ct, ctlen) {
+            Ok(v) => v,
+            Err(e) => return e,
+        };
+        let mut k = [0u8; 64];
+        let mut n = [0u8; 32];
+        k.copy_from_slice(slice::from_raw_parts(key, 64));
+        n.copy_from_slice(slice::from_raw_parts(nonce, 32));
+        let res = aead::decrypt_siv(&k, &n, aad_slice, ct_slice);
+        zeroize_bytes(&mut k);
+        zeroize_bytes(&mut n);
+        match res {
+            Ok(mut plain) => {
+                if !plain.is_empty() {
+                    if pt.is_null() {
+                        zeroize_bytes(&mut plain);
+                        return -1;
+                    }
+                    slice::from_raw_parts_mut(pt, plain.len()).copy_from_slice(&plain);
+                }
+                *ptlen = plain.len() as u64;
+                zeroize_bytes(&mut plain);
+                0
+            }
+            Err(_) => -1,
         }
     })
 }

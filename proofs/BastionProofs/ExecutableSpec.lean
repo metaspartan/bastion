@@ -139,19 +139,14 @@ def unpack14Spec (bytes : Array UInt8) : Array UInt16 := Id.run do
       out := out.push val
   return out
 
-def baseW128DigitsSpec (msg : Array UInt8) : Array Nat := Id.run do
+def baseW256DigitsSpec (msg : Array UInt8) : Array Nat := Id.run do
   let mut digits : Array Nat := #[]
-  let mut bitPos := 0
-  for _ in [:74] do
-    let mut val := 0
-    for b in [:7] do
-      if bitPos < 512 then
-        let byteVal := (msg.getD (bitPos / 8) 0).toNat
-        let bit := (byteVal >>> (bitPos % 8)) &&& 1
-        val := val ||| (bit <<< b)
-        bitPos := bitPos + 1
-    digits := digits.push val
+  for i in [:64] do
+    digits := digits.push (msg.getD i 0).toNat
   return digits
+
+def baseW128DigitsSpec (msg : Array UInt8) : Array Nat :=
+  baseW256DigitsSpec msg
 
 def wotsCSumSpec (digits : Array Nat) : Nat :=
   digits.foldl (· + ·) 0

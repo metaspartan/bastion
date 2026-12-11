@@ -1,6 +1,6 @@
 # BastionPQ-512
 
-**Zero-Structured-Ring Post-Quantum Cryptographic Suite (`v9.6.0`)**
+**Zero-Structured-Ring Post-Quantum Cryptographic Suite (`v9.7.0`)**
 
 [![CI](https://github.com/metaspartan/bastion/actions/workflows/ci.yml/badge.svg)](https://github.com/metaspartan/bastion/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -43,16 +43,16 @@ All BastionPQ-512 figures report **total wire bytes (`PK + Out`)** alongside **c
 | **`BastionBIKE-512`** *(KEM)* | **100% Lattice-Free** *(QC-MDPC)* | Experimental | **516.6b / 258.3b** *(DOOM)* | 18,502 B / 64 B | **18,566 B** | **37,068 B** | **✅ (+19.6b)** |
 | **`BastionCode-512`** *(KEM)* | **100% Lattice-Free** *(HQC)* | Experimental | **517.9b / 258.9b** *(DOOM)* | 22,597 B / 64 B | 45,130 B | **67,727 B** | **✅ (+20.2b)** |
 | **`BastionZeroLatticeKEM-512`** | **100% Lattice-Free Dual** *(BIKE+HQC)* | Experimental | **516.6b / 258.3b** | 41,099 B / 64 B | 63,696 B | **104,795 B** | **✅ (+19.6b)** |
-| **`BastionKEM-512`** *(Hybrid)* | Zero-Ring Hybrid *(HQC+PlainLWE)* | Experimental | **517.9b / 258.9b+** *(Dual)* | 76,421 B / 64 B | 72,138 B | **148,559 B** | **✅ (+20.2b)** |
-| **`BastionTriKEM-512`** *(Fortress)* | 3-Pillar Zero-SPOF *(PlainLWE+HQC+BIKE)* | Experimental | **516.6b / 258.3b+** *(Tri)* | 94,923 B / 64 B | 90,704 B | **185,627 B** | **✅ (+19.6b)** |
+| **`BastionKEM-512`** *(Hybrid)* | Zero-Ring Hybrid *(HQC+PlainLWE)* | Experimental | **517.9b / 258.9b+** *(Dual)* | 74,629 B / 64 B | 71,242 B | **145,871 B** | **✅ (+20.2b)** |
+| **`BastionTriKEM-512`** *(Fortress)* | 3-Pillar Zero-SPOF *(PlainLWE+HQC+BIKE)* | Experimental | **516.6b / 258.3b+** *(Tri)* | 93,131 B / 64 B | 89,808 B | **182,939 B** | **✅ (+19.6b)** |
 | **`BastionMQ-512-Tiny`** *(Sig)* | **100% Lattice-Free** *(UOV $v=m=240$)* | Experimental | **516.6b / 373.6b** | 64 B commit *(448,984 B full)* / 64 B | **`553 B`** *(2.31× < Falcon!)* | 449,537 B | **✅ (+134.9b)** |
 | **`BastionMQ-512-Short`** *(Sig)* | **100% Lattice-Free** *(UOV $v=m=244$)* | Experimental | **512.9b / 372.7b** | 64 B commit *(68,506 B full)* / 64 B | **`1,172 B`** *(< Falcon)* | 69,678 B | **✅ (+134.0b)** |
 | **`BastionMQ-512`** *(Balanced)* | **100% Lattice-Free** *(UOV $v=m=272$)* | Experimental | **556.0b / 401.1b** | 64 B commit *(23,320 B full)* / 64 B | **`2,384 B`** *(1.94× < ML-DSA)* | 25,704 B | **✅ (+162.4b)** |
 | **`BastionMQ-512-Compact`** *(Sig)* | **100% Lattice-Free** *(UOV $v=m=260$)* | Experimental | **514.6b / 374.5b** | 64 B commit *(10,204 B full)* / 64 B | **`3,192 B`** *(1.45× < ML-DSA)* | **`13,396 B`** | **✅ (+135.8b)** |
-| **`BastionZKP-SD-512`** *(Sig)* | **100% Lattice-Free** *(VOLEitH $\mathbb{F}_{2^{520}}$)* | Experimental | **518.0b / 259.0b** *(QROM)* | 637 B / 64 B | **73,637 B** | **74,274 B** | **✅ (+20.3b)** |
-| **`BastionDualMQ-512`** *(Dual)* | **100% Lattice-Free Dual** *(MQ+VOLE)* | Experimental | **516.6b / 259.0b** | 64 B commit *(449,621 B full)* / 64 B | **74,190 B** | 523,811 B | **✅ (+20.3b)** |
-| **`BastionSLH-512`** *(Hash)* | **100% Lattice-Free** *(WOTS+C/FORS+C)* | Experimental | **512.0b / 256.0b** | 128 B / 64 B | **89,840 B** | **89,968 B** | **✅ (+17.3b)** |
-| **`BastionSig-512`** *(Dual)* | **100% Lattice-Free Dual** *(SLH+VOLE)* | Experimental | **512.0b / 256.0b** *(Both legs!)* | 64 B commit *(765 B full)* / 64 B | **163,485 B** | 164,250 B | **✅ (+17.3b)** |
+| **`BastionZKP-SD-512`** *(Sig)* | **100% Lattice-Free** *(VOLEitH $\mathbb{F}_{2^{520}}$)* | Experimental | **519.0b / 259.5b** *(QROM)* | 612 B / 64 B | **69,212 B** | **69,824 B** | **✅ (+20.8b)** |
+| **`BastionDualMQ-512`** *(Dual)* | **100% Lattice-Free Dual** *(MQ+VOLE)* | Experimental | **516.6b / 259.5b** | 64 B commit *(449,596 B full)* / 64 B | **69,765 B** | 519,361 B | **✅ (+20.8b)** |
+| **`BastionSLH-512`** *(Hash)* | **100% Lattice-Free** *(WOTS+C-256/FORS+C)* | Experimental | **512.0b / 256.0b** | 128 B / 64 B | **83,440 B** | **83,568 B** | **✅ (+17.3b)** |
+| **`BastionSig-512`** *(Dual)* | **100% Lattice-Free Dual** *(SLH+VOLE)* | Experimental | **512.0b / 256.0b** *(Both legs!)* | 64 B commit *(740 B full)* / 64 B | **152,660 B** | 153,400 B | **✅ (+17.3b)** |
 
 ---
 

@@ -68,8 +68,8 @@ theorem gf16_unrolled_matches_iterative_all_256 :
   decide
 
 theorem bastion_trikem_exact_wire_sizes :
-    53824 + 22597 + 18502 = 94923 ∧
-    27008 + 45130 + 18566 = 90704 := by
+    52032 + 22597 + 18502 = 93131 ∧
+    26112 + 45130 + 18566 = 89808 := by
   decide
 
 end BastionProofs.SideChannelMasking

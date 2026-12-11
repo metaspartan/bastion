@@ -1,5 +1,14 @@
 # Changelog
 
+## [9.7.0] - 2026-12-11
+
+### Pareto Size Reductions (-10.8 KB Dual Sig, -4.4 KB ZKP-SD, -2.7 KB Hybrid/Tri KEM) & Complete NIST PQC Submission Compliance Suite
+- **Smaller `BastionZKP-SD-512` (`-4,425 B` Sig, `-25 B` PK, Stronger `259.5b` QROM):** Upgraded `zkp_sd_sig.rs` to 4-block GV-unique $\mathbb{F}_{256}$ syndrome decoding (`n=1016, k=468, m=548, w=424`, `36` depth-14 GGM trees + `16`-bit grinding over $\mathbb{F}_{2^{520}}$), dropping PK from `637 B` to **`612 B`** and signature size below 70 KB from `73,637 B` to **`69,212 B`** while boosting QROM Fiat-Shamir soundness to **`259.5b`** (`519.0b` classical, Regular-BJMM `526.9b C / 263.4b Q`, GV uniqueness `-15.7` bits). Also shrinks `BastionDualMQ-512` to **`69,765 B`** (under 70 KB!).
+- **Smaller `BastionSLH-512` (`-6,400 B` Sig):** Upgraded WOTS+C in `slh_sig.rs` to byte-aligned `w = 256` (`logw = 8`, `64` chains, target sum `8160`), cutting `BastionSLH-512` from `89,840 B` to **`83,440 B`** and `BastionSig-512` from `163,485 B` to **`152,660 B`** (**`-10,825 B` = `-10.57 KB`** smaller!).
+- **Smaller `BastionPlainLWE-1856` (`-2,688 B` Wire, Better DFR $2^{-211.7}$):** Tightened `PLWE_N` from `1920` to **`1856`** while keeping ALL 5 paranoid Albrecht `0.2075β` attacks above `256b` (`uSVP = 263.7b`, `DS20 = 256.3b`, `BDD = 263.7b`, `Dual = 262.3b`, `Hybrid-Dual-MITM = 262.3b`), reducing `BastionPlainLWE` PK/CT to `52,032 B / 26,112 B`, `BastionKEM-512` wire to **`145,871 B`**, and `BastionTriKEM-512` wire to **`182,939 B`**.
+- **NIST SP 800-22 / SAC / ACVP / DFR Compliance Suite (`crates/bastion-pq/tests/nist_compliance_tests.rs`):** Added automated NIST SP 800-22 randomness battery (Monobit, Block Frequency, Runs, Byte Chi-Squared across DRBG, XOF, and AEAD-SIV), full 512-bit Strict Avalanche Criterion (SAC) tests, ACVP determinism + cross-key isolation, empirical zero-failure DFR stress, and boundary truncation/suffix rejection tests.
+- **Complete NIST PQC / SUPERCOP / OQS Submission Artifacts (`submissions/nist/`, `bastion-capi`):** Exported `bastion_trikem512_*` and `bastion_aead_siv_*` in C99 ABI (`api.h` + `bastion-capi`), refreshed official NIST `PQCkemKAT_bastion512.req/.rsp` and `PQCsignKAT_bastion512.req/.rsp`, added `submissions/nist/verify_nist_kats.py`, updated `SUBMISSION_PACKAGE.md`, `SUPERCOP`, `OQS META.yml`, and all 13 Lean 4 proof modules.
+
 ## [9.6.0] - 2026-12-11
 
 ### Structural-Collapse Immunity & Side-Channel Elimination: 3-Pillar `BastionTriKEM-512`, `seal_fortress`, First-Order DPA Masking, Cache-Oblivious Samplers, & 13th Lean 4 Module

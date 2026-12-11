@@ -5,25 +5,25 @@ use crate::ct::{
 use crate::hash::{bastion_hash_512_chunks, bastion_tweak_512, bastion_xof_chunks};
 use std::sync::OnceLock;
 
-pub const ZKP_BLOCKS: usize = 5;
-pub const ZKP_BLOCK_N: usize = 212;
-pub const ZKP_BLOCK_W: usize = 87;
+pub const ZKP_BLOCKS: usize = 4;
+pub const ZKP_BLOCK_N: usize = 254;
+pub const ZKP_BLOCK_W: usize = 106;
 pub const ZKP_N: usize = ZKP_BLOCKS * ZKP_BLOCK_N;
-pub const ZKP_K: usize = 487;
+pub const ZKP_K: usize = 468;
 pub const ZKP_M: usize = ZKP_N - ZKP_K;
 pub const ZKP_W: usize = ZKP_BLOCKS * ZKP_BLOCK_W;
 
-pub const ZKP_GGM_DEPTH: usize = 13;
+pub const ZKP_GGM_DEPTH: usize = 14;
 pub const ZKP_PARTIES: usize = 1 << ZKP_GGM_DEPTH;
-pub const ZKP_TREES: usize = 39;
-pub const ZKP_GRIND_BITS: usize = 12;
+pub const ZKP_TREES: usize = 36;
+pub const ZKP_GRIND_BITS: usize = 16;
 pub const ZKP_DELTA_BITS: usize = ZKP_TREES * ZKP_GGM_DEPTH;
 pub const F264_BYTES: usize = 33;
 
-pub const ZKP_Q256_GGM_DEPTH: usize = 13;
+pub const ZKP_Q256_GGM_DEPTH: usize = 14;
 pub const ZKP_Q256_PARTIES: usize = 1 << ZKP_Q256_GGM_DEPTH;
-pub const ZKP_Q256_TREES: usize = 39;
-pub const ZKP_Q256_GRIND_BITS: usize = 12;
+pub const ZKP_Q256_TREES: usize = 36;
+pub const ZKP_Q256_GRIND_BITS: usize = 16;
 pub const ZKP_Q256_DELTA_BITS: usize = ZKP_Q256_TREES * ZKP_Q256_GGM_DEPTH;
 pub const F520_BYTES: usize = 65;
 
