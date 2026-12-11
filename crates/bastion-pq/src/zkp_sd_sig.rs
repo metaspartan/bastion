@@ -1,4 +1,7 @@
-use crate::ct::{ct_barrier_u8, ct_eq, ct_nonzero_mask_u8, gf256_mul_ct, zeroize_bytes, zeroize_usize};
+use crate::ct::{
+    ct_barrier_u8, ct_eq, ct_eq_mask_usize, ct_mod_u32, ct_nonzero_mask_u8, gf256_mul_ct,
+    zeroize_bytes, zeroize_usize,
+};
 use crate::hash::{bastion_hash_512_chunks, bastion_tweak_512, bastion_xof_chunks};
 use std::sync::OnceLock;
 
@@ -260,10 +263,22 @@ fn sample_secret_vector(seed_s: &[u8; 64]) -> [u8; ZKP_N] {
     for b in 0..ZKP_BLOCKS {
         let mut perm: [usize; ZKP_BLOCK_N] = core::array::from_fn(|i| i);
         for i in (1..ZKP_BLOCK_N).rev() {
-            let r = u16::from_le_bytes([raw[off], raw[off + 1]]) as usize;
+            let r = u16::from_le_bytes([raw[off], raw[off + 1]]) as u32;
             off += 2;
-            let j = r % (i + 1);
-            perm.swap(i, j);
+            let m = (i + 1) as u32;
+            let mu = ((1u128 << 64) / (m as u128)) as u64;
+            let j = ct_mod_u32(r, m, mu) as usize;
+            let pi = perm[i];
+            let mut pj = 0usize;
+            for k in 0..=i {
+                let eq = ct_eq_mask_usize(k, j) as usize;
+                pj |= perm[k] & eq;
+            }
+            for k in 0..=i {
+                let eq = ct_eq_mask_usize(k, j) as usize;
+                perm[k] = (pi & eq) | (perm[k] & !eq);
+            }
+            perm[i] = pj;
         }
         let base = b * ZKP_BLOCK_N;
         for idx in 0..ZKP_BLOCK_W {
@@ -273,7 +288,11 @@ fn sample_secret_vector(seed_s: &[u8; 64]) -> [u8; ZKP_N] {
                 val = raw[off];
                 off += 1;
             }
-            s[base + perm[idx]] = val;
+            let target_pos = perm[idx];
+            for k in 0..ZKP_BLOCK_N {
+                let eq = (ct_eq_mask_usize(k, target_pos) & 0xFF) as u8;
+                s[base + k] = (val & eq) | (s[base + k] & !eq);
+            }
         }
         zeroize_usize(&mut perm);
     }

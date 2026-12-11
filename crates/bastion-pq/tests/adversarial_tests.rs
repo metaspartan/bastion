@@ -925,3 +925,61 @@ fn adv_pwkdf_dos_parameter_cap_rejected() {
     assert!(kdf::derive_password_key(b"pw", &salt, 16, kdf::PWKDF_MAX_PASSES + 1).is_err());
     assert!(kdf::derive_password_key(b"pw", &salt, 15, 1).is_err());
 }
+
+#[test]
+fn adv_oblivious_bike_barrel_rotator_group_homomorphism_exact() {
+    let mut src = vec![0u64; bastion_pq::mdpc_kem::BIKE_WORDS];
+    src[0] = 0xDEAD_BEEF_CAFE_BABE;
+    src[100] = 0x0123_4567_89AB_CDEF;
+    src[bastion_pq::mdpc_kem::BIKE_WORDS - 1] = 0x15;
+
+    let r0 = bastion_pq::mdpc_kem::rotate_left_oblivious_for_audit(&src, 0);
+    assert_eq!(r0, src);
+
+    let s1 = 47_123usize;
+    let s2 = bastion_pq::mdpc_kem::BIKE_R - s1;
+    let r1 = bastion_pq::mdpc_kem::rotate_left_oblivious_for_audit(&src, s1);
+    let r_back = bastion_pq::mdpc_kem::rotate_left_oblivious_for_audit(&r1, s2);
+    assert_eq!(r_back, src);
+
+    let sa = 13_579usize;
+    let sb = 98_765usize;
+    let rab_seq = bastion_pq::mdpc_kem::rotate_left_oblivious_for_audit(
+        &bastion_pq::mdpc_kem::rotate_left_oblivious_for_audit(&src, sa),
+        sb,
+    );
+    let rab_sum = bastion_pq::mdpc_kem::rotate_left_oblivious_for_audit(
+        &src,
+        (sa + sb) % bastion_pq::mdpc_kem::BIKE_R,
+    );
+    assert_eq!(rab_seq, rab_sum);
+}
+
+#[test]
+fn adv_asi_longevity_multi_paradigm_vault_and_power_on_self_test() {
+    assert!(bastion_pq::easy::run_power_on_self_test().is_ok());
+
+    let (bob_pk, bob_sk) = bastion_pq::easy::generate_vault_encryption_keypair().unwrap();
+    let (_eve_pk, eve_sk) = bastion_pq::easy::generate_vault_encryption_keypair().unwrap();
+    let (alice_pk, alice_sk) = bastion_pq::easy::generate_vault_signing_keypair().unwrap();
+
+    let pt = b"10000-year multi-paradigm zero-lattice vault payload";
+    let vault = bastion_pq::easy::seal_vault(&bob_pk, &alice_sk, b"vault-v94", pt).unwrap();
+    let opened = bastion_pq::easy::open_vault(&bob_sk, &alice_pk, b"vault-v94", &vault).unwrap();
+    assert_eq!(opened, pt);
+
+    assert_eq!(
+        bastion_pq::easy::open_vault(&eve_sk, &alice_pk, b"vault-v94", &vault),
+        Err(bastion_pq::easy::BastionError::SignatureInvalid)
+    );
+    assert_eq!(
+        bastion_pq::easy::open_vault(&bob_sk, &alice_pk, b"wrong-aad", &vault),
+        Err(bastion_pq::easy::BastionError::SignatureInvalid)
+    );
+    let mut bad_hdr = vault.clone();
+    bad_hdr[0] ^= 0xFF;
+    assert_eq!(
+        bastion_pq::easy::open_vault(&bob_sk, &alice_pk, b"vault-v94", &bad_hdr),
+        Err(bastion_pq::easy::BastionError::InvalidHeader)
+    );
+}

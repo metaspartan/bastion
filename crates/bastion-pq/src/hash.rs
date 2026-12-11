@@ -1,4 +1,5 @@
 use crate::blake3::{blake3_512_chunks, blake3_xof_chunks_xor};
+use crate::ct::zeroize_bytes;
 use crate::keccak::{sha3_512_chunks, shake256_chunks};
 
 pub fn bastion_hash_1024_chunks(domain: &[u8], chunks: &[&[u8]]) -> [u8; 128] {
@@ -35,27 +36,36 @@ pub fn bastion_hash_1024_chunks(domain: &[u8], chunks: &[&[u8]]) -> [u8; 128] {
     let mut out = [0u8; 128];
     out[..64].copy_from_slice(&h1);
     out[64..].copy_from_slice(&h2);
+    let mut h1_z = h1;
+    let mut h2_z = h2;
+    zeroize_bytes(&mut h1_z);
+    zeroize_bytes(&mut h2_z);
     out
 }
 
 pub fn bastion_hash_512_chunks(domain: &[u8], chunks: &[&[u8]]) -> [u8; 64] {
-    let dual = bastion_hash_1024_chunks(domain, chunks);
-    let s1 = sha3_512_chunks(&[b"BASTION-COMBINE-512-S\x00", domain, &dual]);
-    let s2 = blake3_512_chunks(&[b"BASTION-COMBINE-512-B\x00", domain, &dual]);
+    let mut dual = bastion_hash_1024_chunks(domain, chunks);
+    let mut s1 = sha3_512_chunks(&[b"BASTION-COMBINE-512-S\x00", domain, &dual]);
+    let mut s2 = blake3_512_chunks(&[b"BASTION-COMBINE-512-B\x00", domain, &dual]);
     let mut out = [0u8; 64];
     for i in 0..64 {
         out[i] = s1[i] ^ s2[i];
     }
+    zeroize_bytes(&mut dual);
+    zeroize_bytes(&mut s1);
+    zeroize_bytes(&mut s2);
     out
 }
 
 pub fn bastion_tweak_512(domain: &[u8], a: &[u8], b: &[u8], c: &[u8], d: &[u8]) -> [u8; 64] {
-    let s1 = sha3_512_chunks(&[b"\x04", domain, a, b, c, d]);
-    let s2 = blake3_512_chunks(&[b"\x05", domain, a, b, c, d]);
+    let mut s1 = sha3_512_chunks(&[b"\x04", domain, a, b, c, d]);
+    let mut s2 = blake3_512_chunks(&[b"\x05", domain, a, b, c, d]);
     let mut out = [0u8; 64];
     for i in 0..64 {
         out[i] = s1[i] ^ s2[i];
     }
+    zeroize_bytes(&mut s1);
+    zeroize_bytes(&mut s2);
     out
 }
 

@@ -1,3 +1,5 @@
+use crate::ct::{zeroize_bytes, zeroize_u64};
+
 const RC: [u64; 24] = [
     0x0000_0000_0000_0001,
     0x0000_0000_0000_8082,
@@ -199,6 +201,8 @@ fn absorb_and_squeeze(rate: usize, domain_pad: u8, chunks: &[&[u8]], out: &mut [
             keccak_f1600(&mut state);
         }
     }
+    zeroize_u64(&mut state);
+    zeroize_bytes(&mut block);
 }
 
 pub fn sha3_512_chunks(chunks: &[&[u8]]) -> [u8; 64] {

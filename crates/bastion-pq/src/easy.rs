@@ -1,5 +1,11 @@
 use crate::aead;
-use crate::ct::{ct_eq, zeroize_bytes};
+use crate::code_kem;
+use crate::ct::{ct_eq, ct_sort_usize, gf256_inv_ct, gf256_mul_ct, zeroize_bytes};
+use crate::dual_code_kem::{
+    self, ZeroLatticeKemCiphertext, ZeroLatticeKemPublicKey, ZeroLatticeKemSecretKey,
+};
+use crate::hash::bastion_hash_512;
+use crate::hybrid_sig::{self, BastionSigPublicKey, BastionSigSecretKey, BastionSignature};
 use crate::mdpc_kem::{self, BikeCiphertext, BikePublicKey, BikeSecretKey};
 use crate::mq_sig::{self, MqPublicKey, MqSecretKey, MqVariant};
 use crate::rng;
@@ -7,6 +13,7 @@ use core::fmt;
 
 pub const SEALED_BOX_MAGIC: [u8; 4] = *b"BPQ9";
 pub const SIGNED_MSG_MAGIC: [u8; 4] = *b"BMQ9";
+pub const VAULT_BOX_MAGIC: [u8; 4] = *b"BPV9";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum BastionError {
@@ -16,6 +23,7 @@ pub enum BastionError {
     DecryptionFailed,
     SignatureInvalid,
     KeyParseError,
+    SelfTestFailed,
 }
 
 impl fmt::Display for BastionError {
@@ -27,6 +35,7 @@ impl fmt::Display for BastionError {
             BastionError::DecryptionFailed => write!(f, "AEAD authentication tag verification failed"),
             BastionError::SignatureInvalid => write!(f, "Post-quantum signature verification failed"),
             BastionError::KeyParseError => write!(f, "Malformed BastionPQ public or secret key"),
+            BastionError::SelfTestFailed => write!(f, "Power-on cryptographic self-test failed"),
         }
     }
 }
@@ -208,4 +217,133 @@ pub fn open_box(
     zeroize_bytes(&mut ss);
     zeroize_bytes(&mut nonce);
     pt
+}
+
+pub fn generate_vault_encryption_keypair(
+) -> Result<(ZeroLatticeKemPublicKey, ZeroLatticeKemSecretKey), BastionError> {
+    let seed = SecretBytes::<64>::random()?;
+    Ok(dual_code_kem::keygen_from_seed(*seed.as_bytes()))
+}
+
+pub fn generate_vault_signing_keypair(
+) -> Result<(BastionSigPublicKey, BastionSigSecretKey), BastionError> {
+    let seed = SecretBytes::<64>::random()?;
+    Ok(hybrid_sig::keygen_from_seed(*seed.as_bytes()))
+}
+
+fn build_vault_aad(recipient_pk_commit: &[u8; 64], aad: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(8 + 64 + 8 + aad.len());
+    out.extend_from_slice(b"BPV9-AAD");
+    out.extend_from_slice(recipient_pk_commit);
+    out.extend_from_slice(&(aad.len() as u64).to_le_bytes());
+    out.extend_from_slice(aad);
+    out
+}
+
+pub fn seal_vault(
+    recipient_pk: &ZeroLatticeKemPublicKey,
+    sender_sk: &BastionSigSecretKey,
+    aad: &[u8],
+    plaintext: &[u8],
+) -> Result<Vec<u8>, BastionError> {
+    let m_seed = SecretBytes::<64>::random()?;
+    let nonce_sec = SecretBytes::<32>::random()?;
+    let sig_rand = SecretBytes::<64>::random()?;
+
+    let recip_commit = recipient_pk.compact_commitment();
+    let bound_aad = build_vault_aad(&recip_commit, aad);
+
+    let (kem_ct, mut ss) = dual_code_kem::encaps_from_seed(recipient_pk, *m_seed.as_bytes());
+    let kem_ct_bytes = kem_ct.to_bytes();
+    let aead_ct = aead::encrypt(&ss, nonce_sec.as_bytes(), &bound_aad, plaintext);
+    zeroize_bytes(&mut ss);
+
+    let body_len = 4 + kem_ct_bytes.len() + 32 + aead_ct.len();
+    let mut out = Vec::with_capacity(body_len + hybrid_sig::HYBRID_SIG_BYTES);
+    out.extend_from_slice(&VAULT_BOX_MAGIC);
+    out.extend_from_slice(&kem_ct_bytes);
+    out.extend_from_slice(nonce_sec.as_bytes());
+    out.extend_from_slice(&aead_ct);
+
+    let sig = hybrid_sig::sign_hedged(sender_sk, &bound_aad, &out, sig_rand.as_bytes());
+    out.extend_from_slice(&sig.to_bytes());
+    Ok(out)
+}
+
+pub fn open_vault(
+    recipient_sk: &ZeroLatticeKemSecretKey,
+    sender_pk: &BastionSigPublicKey,
+    aad: &[u8],
+    sealed: &[u8],
+) -> Result<Vec<u8>, BastionError> {
+    let hdr_len = 4 + dual_code_kem::ZL_KEM_CT_BYTES + 32;
+    let min_len = hdr_len + aead::AEAD_TAG_BYTES + hybrid_sig::HYBRID_SIG_BYTES;
+    if sealed.len() < min_len {
+        return Err(BastionError::InvalidLength);
+    }
+    if sealed[..4] != VAULT_BOX_MAGIC {
+        return Err(BastionError::InvalidHeader);
+    }
+    let sig_start = sealed.len() - hybrid_sig::HYBRID_SIG_BYTES;
+    let body = &sealed[..sig_start];
+    let sig_bytes = &sealed[sig_start..];
+
+    let sig = BastionSignature::from_bytes(sig_bytes).map_err(|_| BastionError::SignatureInvalid)?;
+    let recip_commit = recipient_sk.pk.compact_commitment();
+    let bound_aad = build_vault_aad(&recip_commit, aad);
+    if !hybrid_sig::verify(sender_pk, &bound_aad, body, &sig) {
+        return Err(BastionError::SignatureInvalid);
+    }
+
+    let kem_ct = ZeroLatticeKemCiphertext::from_bytes(&body[4..4 + dual_code_kem::ZL_KEM_CT_BYTES])
+        .map_err(|_| BastionError::InvalidLength)?;
+    let mut nonce = [0u8; 32];
+    nonce.copy_from_slice(&body[4 + dual_code_kem::ZL_KEM_CT_BYTES..hdr_len]);
+    let aead_ct = &body[hdr_len..];
+
+    let mut ss = dual_code_kem::decaps(recipient_sk, &kem_ct);
+    let pt = aead::decrypt(&ss, &nonce, &bound_aad, aead_ct)
+        .map_err(|_| BastionError::DecryptionFailed);
+    zeroize_bytes(&mut ss);
+    zeroize_bytes(&mut nonce);
+    pt
+}
+
+pub fn run_power_on_self_test() -> Result<(), BastionError> {
+    let h1 = bastion_hash_512(b"BASTION-POST-v94", b"self-test-vector");
+    let h2 = bastion_hash_512(b"BASTION-POST-v94", b"self-test-vector");
+    let h3 = bastion_hash_512(b"BASTION-POST-v94", b"self-test-other");
+    if !ct_eq(&h1, &h2) || ct_eq(&h1, &h3) {
+        return Err(BastionError::SelfTestFailed);
+    }
+    for x in 1u8..=255 {
+        if gf256_mul_ct(x, gf256_inv_ct(x)) != 1 {
+            return Err(BastionError::SelfTestFailed);
+        }
+    }
+    let key = [0x42u8; 64];
+    let nonce = [0x24u8; 32];
+    let mut ct = aead::encrypt(&key, &nonce, b"post", b"bastion-post");
+    let pt = aead::decrypt(&key, &nonce, b"post", &ct).map_err(|_| BastionError::SelfTestFailed)?;
+    if pt != b"bastion-post" {
+        return Err(BastionError::SelfTestFailed);
+    }
+    ct[0] ^= 0x01;
+    if aead::decrypt(&key, &nonce, b"post", &ct).is_ok() {
+        return Err(BastionError::SelfTestFailed);
+    }
+    let msg = [0xA5u8; code_kem::RS_K];
+    let mut cw = code_kem::rs_encode_block(&msg);
+    for i in 0..code_kem::RS_T {
+        cw[i * 4] ^= (i as u8).wrapping_add(1);
+    }
+    if code_kem::rs_decode_block_ct(&cw) != msg {
+        return Err(BastionError::SelfTestFailed);
+    }
+    let mut arr = [9usize, 2, 7, 1, 5, 3, 8, 4];
+    ct_sort_usize(&mut arr);
+    if arr != [1, 2, 3, 4, 5, 7, 8, 9] {
+        return Err(BastionError::SelfTestFailed);
+    }
+    Ok(())
 }

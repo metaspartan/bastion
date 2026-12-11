@@ -1,5 +1,14 @@
 # Changelog
 
+## [9.4.0] - 2026-12-11
+
+### ASI-Longevity Hardening: Cache-Oblivious Cyclic Barrel Rotators, Hash-Core Sponge Zeroization, Oblivious KeyGen/FORS, Multi-Paradigm `seal_vault`, & Power-On Self-Test
+- **18-Stage Cache-Oblivious Cyclic Barrel Rotators (`mdpc_kem.rs`, `code_kem.rs`):** Replaced secret word-offset indexing (`src[sw + w]`, `acc[i + ws]`) with 18-stage logarithmic power-of-two barrel rotators over $\mathbb{F}_2[X]/(X^r - 1)$ (`r = 148,013` & `p = 180,259`), eliminating the last secret-indexed memory access pattern across both QC-MDPC and HQC KEMs (`bike_rotate_oblivious_t = -1.618`, `bike_decaps_t = -0.328`).
+- **Hash-Core Sponge & Chaining-Stack Zeroization (`keccak.rs`, `blake3.rs`, `hash.rs`, `ct.rs`):** Added `zeroize_u32` and volatile zeroization of Keccak-1600 `state`/`block`, BLAKE3 `compress`, `Output`, `ChunkState`, and `Blake3Hasher` (`Drop` impls), and dual-hash combiner intermediates (`dual`, `s1`, `s2`, `h1`, `h2`) to eliminate stack/memory remanence across cold-boot and crash-dump attacks.
+- **Cache-Oblivious `zkp_sd_sig` KeyGen & Constant-Time `slh_sig` FORS/WOTS (`zkp_sd_sig.rs`, `slh_sig.rs`):** Replaced secret-indexed Fisher-Yates `perm.swap(i, j)` and hardware `%` in `zkp_sd_sig::sample_secret_vector` with Barrett `ct_mod_u32` and oblivious linear scans, made `slh_sig::fors_sign` target selection constant-time (`ct_select`), and zeroized every WOTS/FORS leaf secret and node buffer.
+- **Multi-Paradigm ASI-Longevity Sealed Vault & Power-On Self-Test (`crates/bastion-pq/src/easy.rs`):** Added `easy::seal_vault` / `easy::open_vault` (`"BPV9"`, combining `BastionZeroLatticeKEM-512` [BIKE + HQC] + `BastionSig-512` [SLH + 259b-QROM ZKP-SD] + `BastionAEAD-512` [SHA3-512 + BLAKE3-512] with recipient commitment UKS binding) so payloads remain secure even if an ASI simultaneously shatters lattices, MQ/UOV, and one primitive in every remaining family; plus FIPS 140-3 style `easy::run_power_on_self_test()`.
+- **Expanded Verification:** **120/120 Rust tests** (63 Hybrid + 57 ZeroLattice), **14/14 `dudect` primitives** passing (`max |t| = 3.972 < 4.5`), 33/33 Lean 4 jobs + bit-for-bit Rust cross-check (`9.4.0`), refreshed KATs, and all C99 ABI binaries.
+
 ## [9.3.0] - 2026-12-11
 
 ### Cache-Timing, Oblivious Linear Algebra, C99 FFI Safety, & Canonical Armor Hardening

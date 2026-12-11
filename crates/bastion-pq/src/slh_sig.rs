@@ -1,4 +1,4 @@
-use crate::ct::{ct_eq, zeroize_bytes};
+use crate::ct::{ct_eq, ct_eq_mask_usize, ct_select, zeroize_bytes};
 use crate::hash::{bastion_hash_512_chunks, bastion_tweak_512, bastion_xof_chunks};
 
 pub const SLH_N: usize = 64;
@@ -164,9 +164,10 @@ fn wots_pk_gen(sk_seed: &[u8; SLH_N], pk_seed: &[u8; SLH_N], base_adrs: &Adrs) -
     for i in 0..SLH_LEN {
         prf_adrs.set_chain_or_height(i as u32);
         prf_adrs.set_hash_or_index(0);
-        let sk_i = prf_node(pk_seed, sk_seed, &prf_adrs);
+        let mut sk_i = prf_node(pk_seed, sk_seed, &prf_adrs);
         chain_adrs.set_chain_or_height(i as u32);
         let pk_i = wots_chain(sk_i, 0, SLH_W - 1, pk_seed, &mut chain_adrs);
+        zeroize_bytes(&mut sk_i);
         tmp.extend_from_slice(&pk_i);
     }
 
@@ -195,9 +196,10 @@ fn wots_sign(
     for i in 0..SLH_LEN {
         prf_adrs.set_chain_or_height(i as u32);
         prf_adrs.set_hash_or_index(0);
-        let sk_i = prf_node(pk_seed, sk_seed, &prf_adrs);
+        let mut sk_i = prf_node(pk_seed, sk_seed, &prf_adrs);
         chain_adrs.set_chain_or_height(i as u32);
         let node = wots_chain(sk_i, 0, digits[i], pk_seed, &mut chain_adrs);
+        zeroize_bytes(&mut sk_i);
         sig.extend_from_slice(&node);
     }
     (ctr, sig)
@@ -411,17 +413,19 @@ fn fors_sign(
 
                     let target = indices[i];
                     let mut sk_val = [0u8; SLH_N];
+                    let mut sk_prev = [0u8; SLH_N];
                     for j in 0..SLH_FORS_T {
                         let global_idx = (base_leaf + j) as u32;
                         prf_adrs.set_hash_or_index(global_idx);
-                        let leaf_sk = prf_node(pk_seed, sk_seed, &prf_adrs);
-                        if j == target {
-                            sk_val = leaf_sk;
-                        }
+                        let mut leaf_sk = prf_node(pk_seed, sk_seed, &prf_adrs);
+                        sk_prev.copy_from_slice(&sk_val);
+                        ct_select(ct_eq_mask_usize(j, target) != 0, &leaf_sk, &sk_prev, &mut sk_val);
                         tree_adrs.set_chain_or_height(0);
                         tree_adrs.set_hash_or_index(global_idx);
                         nodes[SLH_FORS_T + j] = tweak_hash(pk_seed, &tree_adrs, &leaf_sk);
+                        zeroize_bytes(&mut leaf_sk);
                     }
+                    zeroize_bytes(&mut sk_prev);
 
                     for h in 1..=SLH_FORS_A {
                         let level_size = 1usize << (SLH_FORS_A - h);
@@ -441,6 +445,7 @@ fn fors_sign(
 
                     let s_off = local * stride;
                     sig_chunk[s_off..s_off + SLH_N].copy_from_slice(&sk_val);
+                    zeroize_bytes(&mut sk_val);
                     let mut idx = SLH_FORS_T + target;
                     for step in 0..SLH_FORS_A {
                         sig_chunk[s_off + (1 + step) * SLH_N..s_off + (2 + step) * SLH_N]
@@ -448,6 +453,9 @@ fn fors_sign(
                         idx >>= 1;
                     }
                     root_chunk[local * SLH_N..(local + 1) * SLH_N].copy_from_slice(&nodes[1]);
+                }
+                for n in &mut nodes {
+                    zeroize_bytes(n);
                 }
             });
         }

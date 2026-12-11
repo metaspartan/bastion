@@ -1,3 +1,5 @@
+use crate::ct::{zeroize_bytes, zeroize_u32};
+
 const IV: [u32; 8] = [
     0x6A09_E667, 0xBB67_AE85, 0x3C6E_F372, 0xA54F_F53A,
     0x510E_527F, 0x9B05_688C, 0x1F83_D9AB, 0x5BE0_CD19,
@@ -90,6 +92,7 @@ fn compress(
         state[i] ^= state[i + 8];
         state[i + 8] ^= chaining_value[i];
     }
+    zeroize_u32(&mut block);
     state
 }
 
@@ -112,6 +115,13 @@ struct Output {
     counter: u64,
     block_len: u32,
     flags: u32,
+}
+
+impl Drop for Output {
+    fn drop(&mut self) {
+        zeroize_u32(&mut self.input_cv);
+        zeroize_u32(&mut self.block_words);
+    }
 }
 
 impl Output {
@@ -171,6 +181,13 @@ struct ChunkState {
     block_len: u8,
     blocks_compressed: u8,
     flags: u32,
+}
+
+impl Drop for ChunkState {
+    fn drop(&mut self) {
+        zeroize_u32(&mut self.cv);
+        zeroize_bytes(&mut self.block);
+    }
 }
 
 impl ChunkState {
@@ -261,6 +278,15 @@ pub struct Blake3Hasher {
     cv_stack: [[u32; 8]; 54],
     cv_stack_len: u8,
     flags: u32,
+}
+
+impl Drop for Blake3Hasher {
+    fn drop(&mut self) {
+        zeroize_u32(&mut self.key_words);
+        for cv in &mut self.cv_stack {
+            zeroize_u32(cv);
+        }
+    }
 }
 
 impl Blake3Hasher {

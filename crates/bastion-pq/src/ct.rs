@@ -196,6 +196,15 @@ pub fn zeroize_u16(buf: &mut [u16]) {
     compiler_fence(Ordering::SeqCst);
 }
 
+pub fn zeroize_u32(buf: &mut [u32]) {
+    for x in buf.iter_mut() {
+        unsafe {
+            write_volatile(x, 0);
+        }
+    }
+    compiler_fence(Ordering::SeqCst);
+}
+
 pub fn zeroize_i32(buf: &mut [i32]) {
     for x in buf.iter_mut() {
         unsafe {

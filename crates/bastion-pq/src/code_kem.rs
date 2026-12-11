@@ -360,37 +360,96 @@ fn xor_words_inplace(dst: &mut [u64], src: &[u64]) {
     }
 }
 
-fn poly_mul_sparse(dense: &[u64], sparse: &[usize]) -> Vec<u64> {
-    let ext_words = 2 * PARAM_WORDS;
-    let mut acc = vec![0u64; ext_words];
-    for &shift in sparse {
-        let ws = shift >> 6;
-        let bs = shift & 63;
-        let inv_bs = (64 - bs) & 63;
-        let nz_mask = 0u64.wrapping_sub(((bs | bs.wrapping_neg()) >> 63) as u64);
-        for i in 0..PARAM_WORDS {
-            let v = dense[i];
-            acc[i + ws] ^= v << bs;
-            acc[i + ws + 1] ^= (v >> inv_bs) & nz_mask;
+fn rotate_left_public_p(src: &[u64], shift: usize, dst: &mut [u64]) {
+    let sw = shift >> 6;
+    let sb = shift & 63;
+    let first_len = PARAM_P - shift;
+    let first_words = (first_len + 63) / 64;
+    if sb == 0 {
+        for w in 0..first_words {
+            dst[w] = src[sw + w];
         }
-    }
-    let mut res = vec![0u64; PARAM_WORDS];
-    res.copy_from_slice(&acc[..PARAM_WORDS]);
-    let hi_ws = PARAM_P >> 6;
-    let hi_bs = PARAM_P & 63;
-    for i in 0..PARAM_WORDS {
-        let src_idx = i + hi_ws;
-        if src_idx < ext_words {
-            let lo_part = acc[src_idx] >> hi_bs;
-            let hi_part = if hi_bs != 0 && src_idx + 1 < ext_words {
-                acc[src_idx + 1] << (64 - hi_bs)
+    } else {
+        let inv_sb = 64 - sb;
+        for w in 0..first_words {
+            let idx = sw + w;
+            let lo = src[idx] >> sb;
+            let hi = if idx + 1 < PARAM_WORDS {
+                src[idx + 1] << inv_sb
             } else {
                 0
             };
-            res[i] ^= lo_part | hi_part;
+            dst[w] = lo | hi;
         }
     }
-    zeroize_u64(&mut acc);
+    let rem = first_len & 63;
+    if rem != 0 {
+        dst[first_words - 1] &= (1u64 << rem) - 1;
+    }
+    for w in first_words..PARAM_WORDS {
+        dst[w] = 0;
+    }
+    let dw0 = first_len >> 6;
+    let db0 = first_len & 63;
+    let tail_words = (shift + 63) / 64;
+    if db0 == 0 {
+        for i in 0..tail_words {
+            let mut v = src[i];
+            if (i + 1) * 64 > shift {
+                v &= (1u64 << (shift - i * 64)) - 1;
+            }
+            let dw = dw0 + i;
+            if dw < PARAM_WORDS {
+                dst[dw] ^= v;
+            }
+        }
+    } else {
+        let inv_db0 = 64 - db0;
+        for i in 0..tail_words {
+            let mut v = src[i];
+            if (i + 1) * 64 > shift {
+                v &= (1u64 << (shift - i * 64)) - 1;
+            }
+            let dw = dw0 + i;
+            if dw < PARAM_WORDS {
+                dst[dw] ^= v << db0;
+            }
+            if dw + 1 < PARAM_WORDS {
+                dst[dw + 1] ^= v >> inv_db0;
+            }
+        }
+    }
+    mask_top_word(dst);
+}
+
+fn rotate_left_oblivious_p(src: &[u64], shift: usize, dst: &mut [u64], tmp: &mut [u64]) {
+    dst.copy_from_slice(src);
+    for k in 0..18usize {
+        let step = 1usize << k;
+        rotate_left_public_p(dst, step, tmp);
+        let mask = ct_barrier_u64(0u64.wrapping_sub(((shift >> k) & 1) as u64));
+        let inv_mask = !mask;
+        for w in 0..PARAM_WORDS {
+            dst[w] = (tmp[w] & mask) | (dst[w] & inv_mask);
+        }
+    }
+    mask_top_word(dst);
+}
+
+fn poly_mul_sparse(dense: &[u64], sparse: &[usize]) -> Vec<u64> {
+    let mut res = vec![0u64; PARAM_WORDS];
+    let mut rot = vec![0u64; PARAM_WORDS];
+    let mut tmp = vec![0u64; PARAM_WORDS];
+    for &p in sparse {
+        let is_zero = ct_eq_mask_usize(p, 0) as usize;
+        let left_shift = PARAM_P.wrapping_sub(p) & !is_zero;
+        rotate_left_oblivious_p(dense, left_shift, &mut rot, &mut tmp);
+        for w in 0..PARAM_WORDS {
+            res[w] ^= rot[w];
+        }
+    }
+    zeroize_u64(&mut rot);
+    zeroize_u64(&mut tmp);
     mask_top_word(&mut res);
     res
 }

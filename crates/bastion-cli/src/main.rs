@@ -1010,6 +1010,21 @@ fn run_timing_audit() -> Result<(), String> {
         },
     );
 
+    let rot_src: Vec<u64> = (0..mdpc_kem::BIKE_WORDS)
+        .map(|i| (i as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15).wrapping_add(1))
+        .collect();
+    let t_bike_rot = measure_dudect(
+        200,
+        2,
+        |cls, _| if cls { 0usize } else { 131_071usize },
+        |&shift| {
+            black_box(mdpc_kem::rotate_left_oblivious_for_audit(
+                black_box(&rot_src),
+                black_box(shift),
+            ));
+        },
+    );
+
     println!("{{");
     println!("  \"suite_version\": \"{}\",", SUITE_VERSION);
     println!("  \"methodology\": \"dudect Welch t-test (5%-95% trimmed, |t| < 4.5 threshold)\",");
@@ -1023,6 +1038,7 @@ fn run_timing_audit() -> Result<(), String> {
     println!("  \"rs_decode_0err_vs_32err_t\": {:.3},", t_rs_decode);
     println!("  \"mq_solve_linear_ct_t\": {:.3},", t_mq_solve);
     println!("  \"ct_sort_network_558_t\": {:.3},", t_ct_sort);
+    println!("  \"bike_rotate_oblivious_t\": {:.3},", t_bike_rot);
     println!("  \"code_kem_decaps_valid_vs_invalid_t\": {:.3},", t_code_decaps);
     println!("  \"plain_lwe_decaps_valid_vs_invalid_t\": {:.3},", t_lwe_decaps);
     println!("  \"bike_decaps_valid_vs_invalid_t\": {:.3},", t_bike_decaps);
@@ -1037,6 +1053,7 @@ fn run_timing_audit() -> Result<(), String> {
         t_rs_decode.abs(),
         t_mq_solve.abs(),
         t_ct_sort.abs(),
+        t_bike_rot.abs(),
         t_code_decaps.abs(),
         t_lwe_decaps.abs(),
         t_bike_decaps.abs(),

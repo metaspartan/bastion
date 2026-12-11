@@ -248,72 +248,111 @@ pub fn poly_inv_mod(a: &[u64]) -> Vec<u64> {
 fn poly_mul_sparse_mod(dense: &[u64], sparse_pos: &[usize]) -> Vec<u64> {
     let mut out = vec![0u64; BIKE_WORDS];
     let mut rot = vec![0u64; BIKE_WORDS];
+    let mut scratch = vec![0u64; BIKE_WORDS];
     for &p in sparse_pos {
-        let left_shift = if p == 0 { 0 } else { BIKE_R - p };
-        rotate_left_poly(dense, left_shift, &mut rot);
+        let is_zero = ct_eq_mask_usize(p, 0) as usize;
+        let left_shift = BIKE_R.wrapping_sub(p) & !is_zero;
+        rotate_left_poly_oblivious(dense, left_shift, &mut rot, &mut scratch);
         for w in 0..BIKE_WORDS {
             out[w] ^= rot[w];
         }
     }
+    zeroize_u64(&mut rot);
+    zeroize_u64(&mut scratch);
     mask_tail(&mut out);
     out
 }
 
-fn rotate_left_poly(src: &[u64], shift: usize, dst: &mut [u64]) {
-    let shift = shift % BIKE_R;
-    if shift == 0 {
-        dst.copy_from_slice(src);
-        return;
-    }
-    let src_start = shift;
-    let sw = src_start >> 6;
-    let sb = src_start & 63;
-    let inv_sb = (64 - sb) & 63;
-    let sb_nz = 0u64.wrapping_sub(((sb | sb.wrapping_neg()) >> 63) as u64);
+fn rotate_left_public(src: &[u64], shift: usize, dst: &mut [u64]) {
+    let sw = shift >> 6;
+    let sb = shift & 63;
     let first_len = BIKE_R - shift;
     let first_words = (first_len + 63) / 64;
-    for w in 0..first_words {
-        let idx = sw + w;
-        let lo = src[idx] >> sb;
-        let next_word = if idx + 1 < BIKE_WORDS { src[idx + 1] } else { 0 };
-        let hi = (next_word << inv_sb) & sb_nz;
-        dst[w] = lo | hi;
+    if sb == 0 {
+        for w in 0..first_words {
+            dst[w] = src[sw + w];
+        }
+    } else {
+        let inv_sb = 64 - sb;
+        for w in 0..first_words {
+            let idx = sw + w;
+            let lo = src[idx] >> sb;
+            let hi = if idx + 1 < BIKE_WORDS {
+                src[idx + 1] << inv_sb
+            } else {
+                0
+            };
+            dst[w] = lo | hi;
+        }
     }
     let rem = first_len & 63;
-    let rem_nz = 0u64.wrapping_sub(((rem | rem.wrapping_neg()) >> 63) as u64);
-    let rem_mask = ((1u64 << (rem & 63)).wrapping_sub(1) & rem_nz) | !rem_nz;
-    dst[first_words - 1] &= rem_mask;
+    if rem != 0 {
+        dst[first_words - 1] &= (1u64 << rem) - 1;
+    }
     for w in first_words..BIKE_WORDS {
         dst[w] = 0;
     }
-    let dst_bit = first_len;
-    let dw0 = dst_bit >> 6;
-    let db0 = dst_bit & 63;
-    let inv_db0 = (64 - db0) & 63;
-    let db0_nz = 0u64.wrapping_sub(((db0 | db0.wrapping_neg()) >> 63) as u64);
+    let dw0 = first_len >> 6;
+    let db0 = first_len & 63;
     let tail_words = (shift + 63) / 64;
-    for i in 0..tail_words {
-        let mut v = src[i];
-        if (i + 1) * 64 > shift {
-            let keep = shift - i * 64;
-            v &= (1u64 << keep) - 1;
+    if db0 == 0 {
+        for i in 0..tail_words {
+            let mut v = src[i];
+            if (i + 1) * 64 > shift {
+                v &= (1u64 << (shift - i * 64)) - 1;
+            }
+            let dw = dw0 + i;
+            if dw < BIKE_WORDS {
+                dst[dw] ^= v;
+            }
         }
-        let dw = dw0 + i;
-        if dw < BIKE_WORDS {
-            dst[dw] ^= v << db0;
-        }
-        if dw + 1 < BIKE_WORDS {
-            dst[dw + 1] ^= (v >> inv_db0) & db0_nz;
+    } else {
+        let inv_db0 = 64 - db0;
+        for i in 0..tail_words {
+            let mut v = src[i];
+            if (i + 1) * 64 > shift {
+                v &= (1u64 << (shift - i * 64)) - 1;
+            }
+            let dw = dw0 + i;
+            if dw < BIKE_WORDS {
+                dst[dw] ^= v << db0;
+            }
+            if dw + 1 < BIKE_WORDS {
+                dst[dw + 1] ^= v >> inv_db0;
+            }
         }
     }
     mask_tail(dst);
 }
 
+fn rotate_left_poly_oblivious(src: &[u64], shift: usize, dst: &mut [u64], tmp: &mut [u64]) {
+    dst.copy_from_slice(src);
+    for k in 0..18usize {
+        let step = 1usize << k;
+        rotate_left_public(dst, step, tmp);
+        let mask = ct_barrier_u64(0u64.wrapping_sub(((shift >> k) & 1) as u64));
+        let inv_mask = !mask;
+        for w in 0..BIKE_WORDS {
+            dst[w] = (tmp[w] & mask) | (dst[w] & inv_mask);
+        }
+    }
+    mask_tail(dst);
+}
+
+pub fn rotate_left_oblivious_for_audit(src: &[u64], shift: usize) -> Vec<u64> {
+    let mut dst = vec![0u64; BIKE_WORDS];
+    let mut tmp = vec![0u64; BIKE_WORDS];
+    rotate_left_poly_oblivious(src, shift, &mut dst, &mut tmp);
+    zeroize_u64(&mut tmp);
+    dst
+}
+
 fn compute_upc_bitsliced(syndrome: &[u64], h_pos: &[usize]) -> Vec<u16> {
     let mut planes = vec![vec![0u64; BIKE_WORDS]; 9];
     let mut rot = vec![0u64; BIKE_WORDS];
+    let mut scratch = vec![0u64; BIKE_WORDS];
     for &p in h_pos {
-        rotate_left_poly(syndrome, p, &mut rot);
+        rotate_left_poly_oblivious(syndrome, p, &mut rot, &mut scratch);
         for w in 0..BIKE_WORDS {
             let mut carry = rot[w];
             for pl in 0..9 {
@@ -324,6 +363,7 @@ fn compute_upc_bitsliced(syndrome: &[u64], h_pos: &[usize]) -> Vec<u16> {
         }
     }
     zeroize_u64(&mut rot);
+    zeroize_u64(&mut scratch);
     let mut upc = vec![0u16; BIKE_R];
     for i in 0..BIKE_R {
         let w = i >> 6;
