@@ -31,14 +31,17 @@ pub fn mac_verify(key: &[u8; 64], msg: &[u8], tag: &[u8; 64]) -> bool {
     ct_eq(&expected, tag)
 }
 
+pub const PWKDF_MAX_BLOCKS: usize = 4_194_304;
+pub const PWKDF_MAX_PASSES: usize = 1024;
+
 pub fn derive_password_key(
     password: &[u8],
     salt: &[u8; 32],
     mem_blocks: usize,
     passes: usize,
 ) -> Result<[u8; 64], &'static str> {
-    if mem_blocks < 16 || passes < 1 {
-        return Err("Memory-hard KDF requires at least 16 blocks and 1 pass");
+    if mem_blocks < 16 || mem_blocks > PWKDF_MAX_BLOCKS || passes < 1 || passes > PWKDF_MAX_PASSES {
+        return Err("Invalid memory-hard KDF parameters");
     }
     let params = [
         (mem_blocks as u64).to_le_bytes(),
@@ -55,6 +58,7 @@ pub fn derive_password_key(
         mem[i] = bastion_tweak_512(b"BASTION-PWKDF-FILL-v3", &seed, &ib, salt, &[]);
     }
 
+    let mut mixed = [0u8; 64];
     for p in 0..passes {
         let pb = (p as u64).to_le_bytes();
         for i in 0..mem_blocks {
@@ -63,13 +67,13 @@ pub fn derive_password_key(
             let idx_hash = bastion_tweak_512(b"BASTION-PWKDF-IDX-v3", salt, &pb, &ib, &[]);
             let ref_idx = (u64::from_le_bytes(idx_hash[..8].try_into().unwrap()) as usize)
                 % mem_blocks;
-            let mut mixed = [0u8; 64];
             for k in 0..64 {
                 mixed[k] = mem[prev][k] ^ mem[ref_idx][k] ^ mem[i][k];
             }
             mem[i] = bastion_tweak_512(b"BASTION-PWKDF-MIX-v3", &mixed, &pb, &ib, salt);
         }
     }
+    zeroize_bytes(&mut mixed);
 
     let mut acc = [0u8; 64];
     for block in &mem {

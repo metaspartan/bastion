@@ -1,5 +1,15 @@
 # Changelog
 
+## [9.3.0] - 2026-12-11
+
+### Cache-Timing, Oblivious Linear Algebra, C99 FFI Safety, & Canonical Armor Hardening
+- **Eliminated Cache-Timing Tables, Hardware `DIV`, & Quicksort in KEM Samplers (`ct.rs`, `code_kem.rs`, `mdpc_kem.rs`):** Replaced secret-indexed 180 KB / 296 KB lookup tables (`used[pos]`, `seen[idx]`) and variable-time hardware `%` division with constant-time Barrett reduction (`ct_mod_u32`) and constant-time duplicate scanning, and replaced comparison-based `pos.sort_unstable()` on secret BIKE support indices with a 100% data-oblivious Batcher odd-even sorting network (`ct_sort_usize`, `dudect t = -0.183`).
+- **100% Data-Oblivious GF(16) Linear Solver (`crates/bastion-pq/src/mq_sig.rs`):** Eliminated early `if row == m { break; }`, `if advance == 1`, and secret row/column indexing (`aug[row_off]`, `sol[pivot_cols[r]]`) from `solve_linear_gf16_ct`, making memory accesses and instruction counts invariant across pivot column positions (`dudect t = 0.425`).
+- **C99 FFI Hardening (`crates/bastion-capi/src/lib.rs`, `examples/c99_quickstart.c`):** Fixed null-pointer dereferences when `len > 0` across `bastion_aead_*`, `bastion_kdf_*`, and `bastion_mac_*`; added `isize::MAX` slice-length bounds; wrapped every `extern "C"` entrypoint in `catch_unwind` (preventing panic-across-FFI UB); and added complete volatile zeroization of every stack seed, secret key, nonce, shared secret, and decrypted buffer before returning to C.
+- **Canonical RFC 4648 Base64 & Anti-Smuggling PEM (`crates/bastion-pq/src/armor.rs`):** Rejected mid-stream `=` padding, malformed `XX=A`, non-zero canonical trailing bits, trailing/leading garbage outside PEM boundaries, and nested/smuggled PEM headers, plus zeroized armor frames.
+- **DoS Cap & Complete Dual-Combiner Zeroization (`kdf.rs`, `dual_code_kem.rs`, `dual_mq_sig.rs`, `zkp_sd_sig.rs`):** Capped `derive_password_key` (`PWKDF_MAX_BLOCKS = 4_194_304`, `PWKDF_MAX_PASSES = 1024`) against untrusted OOM DoS and zeroized all intermediate seeds, random tapes, `perm`, `tree_com_bufs`, and `mixed` buffers.
+- **Expanded Verification:** **116/116 Rust tests** (61 Hybrid + 55 ZeroLattice), **13/13 `dudect` primitives** passing with **`max |t| = 2.455 < 4.5`**, 33/33 Lean 4 jobs + bit-for-bit Rust cross-check (`9.3.0`), refreshed KATs, and C99 ABI null/malleability tests.
+
 ## [9.2.0] - 2026-12-11
 
 ### Deep Side-Channel, IND-CCA2 Malleability, Fault-Injection, & Protocol Hardening

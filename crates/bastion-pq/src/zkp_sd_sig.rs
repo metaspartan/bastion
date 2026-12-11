@@ -1,4 +1,4 @@
-use crate::ct::{ct_barrier_u8, ct_eq, ct_nonzero_mask_u8, gf256_mul_ct, zeroize_bytes};
+use crate::ct::{ct_barrier_u8, ct_eq, ct_nonzero_mask_u8, gf256_mul_ct, zeroize_bytes, zeroize_usize};
 use crate::hash::{bastion_hash_512_chunks, bastion_tweak_512, bastion_xof_chunks};
 use std::sync::OnceLock;
 
@@ -275,6 +275,7 @@ fn sample_secret_vector(seed_s: &[u8; 64]) -> [u8; ZKP_N] {
             }
             s[base + perm[idx]] = val;
         }
+        zeroize_usize(&mut perm);
     }
     zeroize_bytes(&mut raw);
     s
@@ -733,6 +734,9 @@ fn sign_generic<F: ExtField>(
     }
     for u in &mut tree_us {
         zeroize_bytes(u);
+    }
+    for com_b in &mut tree_com_bufs {
+        zeroize_bytes(com_b);
     }
 
     let h1 = bastion_hash_512_chunks(dom.ch1, &[&pk_bytes, msg, &salt, &h_coms]);

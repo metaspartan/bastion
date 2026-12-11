@@ -1,4 +1,6 @@
-use crate::ct::{ct_eq, ct_nonzero_mask_u8, ct_zero_mask_u8, zeroize_bytes};
+use crate::ct::{
+    ct_barrier_u8, ct_eq, ct_eq_mask_u16, ct_nonzero_mask_u8, zeroize_bytes, zeroize_u16,
+};
 use crate::hash::{bastion_hash_512_chunks, bastion_xof_chunks};
 
 pub const MQ_M: usize = 272;
@@ -584,6 +586,15 @@ pub fn keygen_variant_from_seed(variant: MqVariant, seed: [u8; 64]) -> (MqPublic
     (pk, sk)
 }
 
+pub fn solve_linear_gf16_ct_for_audit(
+    m: usize,
+    cols: usize,
+    mat_a: &[u8],
+    rhs: &[u8],
+) -> Option<Vec<u8>> {
+    solve_linear_gf16_ct(m, cols, mat_a, rhs)
+}
+
 fn solve_linear_gf16_ct(m: usize, cols: usize, mat_a: &[u8], rhs: &[u8]) -> Option<Vec<u8>> {
     let stride = cols + 1;
     let mut aug = vec![0u8; m * stride];
@@ -592,53 +603,74 @@ fn solve_linear_gf16_ct(m: usize, cols: usize, mat_a: &[u8], rhs: &[u8]) -> Opti
         aug[r * stride + cols] = rhs[r] & 0x0F;
     }
 
-    let mut pivot_cols = vec![0usize; m];
-    let mut row = 0usize;
+    let mut used_row = vec![0u8; m];
+    let mut row_pivot_col = vec![u16::MAX; m];
+    let mut is_piv = vec![0u8; m];
+    let mut piv = vec![0u8; stride];
+
     for col in 0..cols {
-        if row == m {
-            break;
-        }
-        let row_off = row * stride;
-        for r2 in (row + 1)..m {
-            let need = ct_zero_mask_u8(aug[row_off + col]) & ct_nonzero_mask_u8(aug[r2 * stride + col]);
-            let r2_off = r2 * stride;
-            for c in col..=cols {
-                aug[row_off + c] ^= aug[r2_off + c] & need;
-            }
-        }
-        let piv_val = aug[row_off + col];
-        let piv_nz = ct_nonzero_mask_u8(piv_val);
-        let inv = gf16_inv_ct(piv_val);
-        let scale = (inv & piv_nz) | (1u8 & !piv_nz);
-        for c in col..=cols {
-            aug[row_off + c] = gf16_mul_ct(aug[row_off + c], scale);
-        }
+        piv.fill(0);
+        let mut found_piv: u8 = 0;
         for r in 0..m {
-            if r != row {
-                let r_off = r * stride;
-                let factor = aug[r_off + col] & piv_nz;
-                for c in col..=cols {
-                    aug[r_off + c] ^= gf16_mul_ct(factor, aug[row_off + c]);
-                }
+            let r_off = r * stride;
+            let nz = ct_nonzero_mask_u8(aug[r_off + col]);
+            let cand = (!used_row[r]) & nz & (!found_piv);
+            found_piv |= cand;
+            used_row[r] |= cand;
+            is_piv[r] = cand;
+            let c16 = (cand as u16) | ((cand as u16) << 8);
+            row_pivot_col[r] = ((col as u16) & c16) | (row_pivot_col[r] & !c16);
+            for c in col..=cols {
+                piv[c] ^= aug[r_off + c] & cand;
             }
         }
-        let advance = (piv_nz & 1) as usize;
-        if advance == 1 {
-            pivot_cols[row] = col;
-            row += 1;
+
+        let inv = gf16_inv_ct(piv[col]);
+        let scale = (inv & found_piv) | (1u8 & !found_piv);
+        for c in col..=cols {
+            piv[c] = gf16_mul_ct(piv[c], scale);
+        }
+
+        for r in 0..m {
+            let r_off = r * stride;
+            let pr = is_piv[r];
+            let inv_pr = !pr;
+            let factor = aug[r_off + col] & found_piv & inv_pr;
+            for c in col..=cols {
+                let elim = aug[r_off + c] ^ gf16_mul_ct(factor, piv[c]);
+                aug[r_off + c] = (piv[c] & pr) | (elim & inv_pr);
+            }
         }
     }
 
-    if row < m {
+    let mut all_used: u8 = 0xFF;
+    for r in 0..m {
+        all_used &= used_row[r];
+    }
+    if ct_barrier_u8(all_used) != 0xFF {
         zeroize_bytes(&mut aug);
+        zeroize_bytes(&mut used_row);
+        zeroize_bytes(&mut is_piv);
+        zeroize_bytes(&mut piv);
+        zeroize_u16(&mut row_pivot_col);
         return None;
     }
 
     let mut sol = vec![0u8; cols];
-    for r in 0..m {
-        sol[pivot_cols[r]] = aug[r * stride + cols] & 0x0F;
+    for c in 0..cols {
+        let mut val = 0u8;
+        for r in 0..m {
+            let eq = ct_eq_mask_u16(row_pivot_col[r], c as u16);
+            val ^= (aug[r * stride + cols] & 0x0F) & eq;
+        }
+        sol[c] = val;
     }
+
     zeroize_bytes(&mut aug);
+    zeroize_bytes(&mut used_row);
+    zeroize_bytes(&mut is_piv);
+    zeroize_bytes(&mut piv);
+    zeroize_u16(&mut row_pivot_col);
     Some(sol)
 }
 

@@ -99,11 +99,13 @@ fn combine_dual_code_ss(
     combined
 }
 
-pub fn keygen_from_seed(seed: [u8; 64]) -> (ZeroLatticeKemPublicKey, ZeroLatticeKemSecretKey) {
-    let bike_seed = bastion_hash_512_chunks(b"BASTION-ZLKEM-BIKE-SEED-v9", &[&seed]);
-    let code_seed = bastion_hash_512_chunks(b"BASTION-ZLKEM-CODE-SEED-v9", &[&seed]);
+pub fn keygen_from_seed(mut seed: [u8; 64]) -> (ZeroLatticeKemPublicKey, ZeroLatticeKemSecretKey) {
+    let mut bike_seed = bastion_hash_512_chunks(b"BASTION-ZLKEM-BIKE-SEED-v9", &[&seed]);
+    let mut code_seed = bastion_hash_512_chunks(b"BASTION-ZLKEM-CODE-SEED-v9", &[&seed]);
     let (bike_pk, bike_sk) = mdpc_kem::keygen_from_seed(bike_seed);
     let (code_pk, code_sk) = code_kem::keygen_from_seed(code_seed);
+    zeroize_bytes(&mut bike_seed);
+    zeroize_bytes(&mut code_seed);
     let pk = ZeroLatticeKemPublicKey { bike_pk, code_pk };
     let sk = ZeroLatticeKemSecretKey {
         seed,
@@ -111,21 +113,25 @@ pub fn keygen_from_seed(seed: [u8; 64]) -> (ZeroLatticeKemPublicKey, ZeroLattice
         code_sk,
         pk: pk.clone(),
     };
+    zeroize_bytes(&mut seed);
     (pk, sk)
 }
 
 pub fn encaps_from_seed(
     pk: &ZeroLatticeKemPublicKey,
-    seed: [u8; 64],
+    mut seed: [u8; 64],
 ) -> (ZeroLatticeKemCiphertext, [u8; ZL_KEM_SS_BYTES]) {
-    let bike_m = bastion_hash_512_chunks(b"BASTION-ZLKEM-BIKE-ENC-v9", &[&seed]);
-    let code_m = bastion_hash_512_chunks(b"BASTION-ZLKEM-CODE-ENC-v9", &[&seed]);
+    let mut bike_m = bastion_hash_512_chunks(b"BASTION-ZLKEM-BIKE-ENC-v9", &[&seed]);
+    let mut code_m = bastion_hash_512_chunks(b"BASTION-ZLKEM-CODE-ENC-v9", &[&seed]);
     let (bike_ct, mut ss_bike) = mdpc_kem::encaps_from_seed(&pk.bike_pk, bike_m);
     let (code_ct, mut ss_code) = code_kem::encaps_from_seed(&pk.code_pk, code_m);
     let ct = ZeroLatticeKemCiphertext { bike_ct, code_ct };
     let ct_bytes = ct.to_bytes();
     let pk_commit = pk.compact_commitment();
     let ss = combine_dual_code_ss(&ss_bike, &ss_code, &ct_bytes, &pk_commit);
+    zeroize_bytes(&mut bike_m);
+    zeroize_bytes(&mut code_m);
+    zeroize_bytes(&mut seed);
     zeroize_bytes(&mut ss_bike);
     zeroize_bytes(&mut ss_code);
     (ct, ss)

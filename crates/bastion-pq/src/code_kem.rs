@@ -1,7 +1,7 @@
 use crate::ct::{
-    ct_abs_i32, ct_barrier_u8, ct_eq, ct_gt_mask_i32, ct_le_mask_u32, ct_nonzero_mask_u8,
-    ct_select, ct_zero_mask_u8, gf256_inv_ct, gf256_mul_ct, zeroize_bytes, zeroize_i32,
-    zeroize_u64, zeroize_usize,
+    ct_abs_i32, ct_barrier_u64, ct_barrier_u8, ct_eq, ct_eq_mask_usize, ct_gt_mask_i32,
+    ct_le_mask_u32, ct_mod_u32, ct_nonzero_mask_u8, ct_select, ct_zero_mask_u8, gf256_inv_ct,
+    gf256_mul_ct, zeroize_bytes, zeroize_i32, zeroize_u64, zeroize_usize,
 };
 use crate::hash::{bastion_hash_512_chunks, bastion_xof_chunks};
 
@@ -22,6 +22,7 @@ pub const CODE_CT_BYTES: usize = 2 * PARAM_BYTES + 64;
 
 const GF_POLY: u16 = 0x11D;
 const TAIL_PAD_MASK: u8 = !((1u8 << (PARAM_P & 7)) - 1);
+const PARAM_P_MU: u64 = ((1u128 << 64) / (PARAM_P as u128)) as u64;
 
 struct GfTables {
     exp: [u8; 512],
@@ -317,11 +318,10 @@ fn expand_dense(domain: &[u8], seed: &[u8; 64]) -> Vec<u64> {
 fn sample_fixed_weight(domain: &[u8], seed: &[u8; 64], weight: usize) -> Vec<usize> {
     let mut buf = vec![0u8; weight * 8 + 1024];
     bastion_xof_chunks(domain, &[seed], &mut buf);
-    let mut used = vec![0u8; PARAM_P];
     let mut positions = Vec::with_capacity(weight);
     let mut offset = 0usize;
     let mut counter = 0u64;
-    let limit = (u32::MAX as usize / PARAM_P) * PARAM_P;
+    let limit = (u32::MAX / (PARAM_P as u32)) * (PARAM_P as u32);
     while positions.len() < weight {
         if offset + 4 > buf.len() {
             counter += 1;
@@ -329,18 +329,20 @@ fn sample_fixed_weight(domain: &[u8], seed: &[u8; 64], weight: usize) -> Vec<usi
             bastion_xof_chunks(domain, &[seed, &ctr_bytes], &mut buf);
             offset = 0;
         }
-        let v = u32::from_le_bytes(buf[offset..offset + 4].try_into().unwrap()) as usize;
+        let v = u32::from_le_bytes(buf[offset..offset + 4].try_into().unwrap());
         offset += 4;
         if v < limit {
-            let pos = v % PARAM_P;
-            if used[pos] == 0 {
-                used[pos] = 1;
+            let pos = ct_mod_u32(v, PARAM_P as u32, PARAM_P_MU) as usize;
+            let mut dup = 0u64;
+            for &existing in &positions {
+                dup |= ct_eq_mask_usize(existing, pos);
+            }
+            if ct_barrier_u64(dup) == 0 {
                 positions.push(pos);
             }
         }
     }
     zeroize_bytes(&mut buf);
-    zeroize_bytes(&mut used);
     positions
 }
 

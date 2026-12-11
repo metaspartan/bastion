@@ -971,6 +971,45 @@ fn run_timing_audit() -> Result<(), String> {
         },
     );
 
+    let mut mq_mat_early = vec![0u8; 32 * 40];
+    let mut mq_mat_late = vec![0u8; 32 * 40];
+    for r in 0..32usize {
+        mq_mat_early[r * 40 + r] = ((r % 15) + 1) as u8;
+        mq_mat_late[r * 40 + (r + 8)] = ((r % 15) + 1) as u8;
+        if r + 1 < 32 {
+            mq_mat_early[r * 40 + r + 1] = 3;
+            mq_mat_late[r * 40 + (r + 7)] = 5;
+        }
+    }
+    let mq_rhs = [0x09u8; 32];
+    let t_mq_solve = measure_dudect(
+        200,
+        4,
+        |cls, _| cls,
+        |&cls| {
+            let mat = if cls { &mq_mat_early } else { &mq_mat_late };
+            black_box(mq_sig::solve_linear_gf16_ct_for_audit(
+                32,
+                40,
+                black_box(mat),
+                black_box(&mq_rhs),
+            ));
+        },
+    );
+
+    let sort_asc: Vec<usize> = (0..558usize).collect();
+    let sort_desc: Vec<usize> = (0..558usize).rev().collect();
+    let t_ct_sort = measure_dudect(
+        200,
+        2,
+        |cls, _| if cls { sort_asc.clone() } else { sort_desc.clone() },
+        |v| {
+            let mut tmp = v.clone();
+            ct::ct_sort_usize(black_box(&mut tmp));
+            black_box(tmp);
+        },
+    );
+
     println!("{{");
     println!("  \"suite_version\": \"{}\",", SUITE_VERSION);
     println!("  \"methodology\": \"dudect Welch t-test (5%-95% trimmed, |t| < 4.5 threshold)\",");
@@ -982,6 +1021,8 @@ fn run_timing_audit() -> Result<(), String> {
     println!("  \"f520_mul_t\": {:.3},", t_f520_mul);
     println!("  \"ct_eq_64b_t\": {:.3},", t_ct_eq);
     println!("  \"rs_decode_0err_vs_32err_t\": {:.3},", t_rs_decode);
+    println!("  \"mq_solve_linear_ct_t\": {:.3},", t_mq_solve);
+    println!("  \"ct_sort_network_558_t\": {:.3},", t_ct_sort);
     println!("  \"code_kem_decaps_valid_vs_invalid_t\": {:.3},", t_code_decaps);
     println!("  \"plain_lwe_decaps_valid_vs_invalid_t\": {:.3},", t_lwe_decaps);
     println!("  \"bike_decaps_valid_vs_invalid_t\": {:.3},", t_bike_decaps);
@@ -994,6 +1035,8 @@ fn run_timing_audit() -> Result<(), String> {
         t_f520_mul.abs(),
         t_ct_eq.abs(),
         t_rs_decode.abs(),
+        t_mq_solve.abs(),
+        t_ct_sort.abs(),
         t_code_decaps.abs(),
         t_lwe_decaps.abs(),
         t_bike_decaps.abs(),

@@ -1,4 +1,4 @@
-use crate::ct::zeroize_bytes;
+use crate::ct::{ct_barrier_u8, zeroize_bytes};
 use crate::hash::bastion_hash_512_chunks;
 use crate::mq_sig::{self, MqPublicKey, MqSecretKey, MqVariant};
 use crate::zkp_sd_sig::{self, ZkpSdPublicKey, ZkpSdSecretKey};
@@ -67,11 +67,13 @@ fn bound_transcript(pk_commit: &[u8; 64], ctx: &[u8], msg: &[u8]) -> [u8; 64] {
     )
 }
 
-pub fn keygen_from_seed(seed: [u8; 64]) -> (DualMqPublicKey, DualMqSecretKey) {
-    let mq_seed = bastion_hash_512_chunks(b"BASTION-DUALMQ-MQSEED-v9", &[&seed]);
-    let zkp_seed = bastion_hash_512_chunks(b"BASTION-DUALMQ-ZKPSEED-v9", &[&seed]);
+pub fn keygen_from_seed(mut seed: [u8; 64]) -> (DualMqPublicKey, DualMqSecretKey) {
+    let mut mq_seed = bastion_hash_512_chunks(b"BASTION-DUALMQ-MQSEED-v9", &[&seed]);
+    let mut zkp_seed = bastion_hash_512_chunks(b"BASTION-DUALMQ-ZKPSEED-v9", &[&seed]);
     let (mq_pk, mq_sk) = mq_sig::keygen_tiny_from_seed(mq_seed);
     let (zkp_pk, zkp_sk) = zkp_sd_sig::keygen_from_seed(zkp_seed);
+    zeroize_bytes(&mut mq_seed);
+    zeroize_bytes(&mut zkp_seed);
     let pk = DualMqPublicKey { mq_pk, zkp_pk };
     let sk = DualMqSecretKey {
         seed,
@@ -79,16 +81,19 @@ pub fn keygen_from_seed(seed: [u8; 64]) -> (DualMqPublicKey, DualMqSecretKey) {
         zkp_sk,
         pk: pk.clone(),
     };
+    zeroize_bytes(&mut seed);
     (pk, sk)
 }
 
 pub fn sign_hedged(sk: &DualMqSecretKey, ctx: &[u8], msg: &[u8], opt_rand: &[u8; 64]) -> Vec<u8> {
     let pk_commit = sk.pk.compact_commitment();
     let digest = bound_transcript(&pk_commit, ctx, msg);
-    let r_mq = bastion_hash_512_chunks(b"BASTION-DUALMQ-RMQ-v9", &[opt_rand, &digest]);
-    let r_zkp = bastion_hash_512_chunks(b"BASTION-DUALMQ-RZKP-v9", &[opt_rand, &digest]);
+    let mut r_mq = bastion_hash_512_chunks(b"BASTION-DUALMQ-RMQ-v9", &[opt_rand, &digest]);
+    let mut r_zkp = bastion_hash_512_chunks(b"BASTION-DUALMQ-RZKP-v9", &[opt_rand, &digest]);
     let mq_s = mq_sig::sign_hedged(&sk.mq_sk, &digest, &r_mq);
     let zkp_s = zkp_sd_sig::sign_q256_hedged(&sk.zkp_sk, &digest, &r_zkp);
+    zeroize_bytes(&mut r_mq);
+    zeroize_bytes(&mut r_zkp);
     let mut out = Vec::with_capacity(DUAL_MQ_SIG_BYTES);
     out.extend_from_slice(&mq_s);
     out.extend_from_slice(&zkp_s);
@@ -101,7 +106,8 @@ pub fn verify(pk: &DualMqPublicKey, ctx: &[u8], msg: &[u8], sig: &[u8]) -> bool 
     }
     let pk_commit = pk.compact_commitment();
     let digest = bound_transcript(&pk_commit, ctx, msg);
-    let mq_ok = mq_sig::verify(&pk.mq_pk, &digest, &sig[..mq_sig::MQ_TINY_SIG_BYTES]);
-    let zkp_ok = zkp_sd_sig::verify_q256(&pk.zkp_pk, &digest, &sig[mq_sig::MQ_TINY_SIG_BYTES..]);
-    mq_ok & zkp_ok
+    let mq_ok = mq_sig::verify(&pk.mq_pk, &digest, &sig[..mq_sig::MQ_TINY_SIG_BYTES]) as u8;
+    let zkp_ok =
+        zkp_sd_sig::verify_q256(&pk.zkp_pk, &digest, &sig[mq_sig::MQ_TINY_SIG_BYTES..]) as u8;
+    ct_barrier_u8(mq_ok & zkp_ok) == 1
 }

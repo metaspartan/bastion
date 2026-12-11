@@ -840,3 +840,88 @@ fn adv_cert_overflow_and_inverted_validity_window_rejected() {
     let wire = inverted.to_bytes();
     assert!(cert::BastionCertificate::from_bytes(&wire).is_err());
 }
+
+#[test]
+fn adv_canonical_base64_and_pem_smuggling_rejected() {
+    assert!(bastion_pq::armor::base64_decode("AB==").is_err());
+    assert!(bastion_pq::armor::base64_decode("AAB=").is_err());
+    assert!(bastion_pq::armor::base64_decode("AA=A").is_err());
+    assert!(bastion_pq::armor::base64_decode("AA==AAAA").is_err());
+    assert_eq!(bastion_pq::armor::base64_decode("AA==").unwrap(), vec![0u8]);
+
+    let valid_pem = bastion_pq::armor::encode_pem("BASTION KEY", b"authentic payload");
+    assert_eq!(
+        bastion_pq::armor::decode_pem("BASTION KEY", &valid_pem).unwrap(),
+        b"authentic payload"
+    );
+    let smuggled_trailing = format!("{}EXTRA GARBAGE", valid_pem);
+    assert!(bastion_pq::armor::decode_pem("BASTION KEY", &smuggled_trailing).is_err());
+    let smuggled_double = format!("{}{}", valid_pem, valid_pem);
+    assert!(bastion_pq::armor::decode_pem("BASTION KEY", &smuggled_double).is_err());
+}
+
+#[test]
+fn adv_ct_barrett_mod_and_batcher_sort_network_exactness() {
+    for &m in &[148_013u32, 180_259u32, 296_026u32, 212u32, 1u32] {
+        let mu = ((1u128 << 64) / (m as u128)) as u64;
+        for &v in &[0u32, 1, m.saturating_sub(1), m, m.saturating_add(1), u32::MAX - 1, u32::MAX] {
+            assert_eq!(bastion_pq::ct::ct_mod_u32(v, m, mu), v % m);
+        }
+        let mut s = 0x1234_5678_9ABC_DEF0u64;
+        for _ in 0..5000 {
+            s = s.wrapping_mul(6364136223846793005).wrapping_add(1);
+            let v = (s >> 32) as u32;
+            assert_eq!(bastion_pq::ct::ct_mod_u32(v, m, mu), v % m);
+        }
+    }
+
+    let mut drbg = rng::BastionDrbg::from_seed([0x7Au8; 64]);
+    for &len in &[0usize, 1, 2, 7, 16, 279, 558] {
+        let mut raw = vec![0u8; len * 4];
+        drbg.fill_bytes(&mut raw);
+        let mut v: Vec<usize> = raw
+            .chunks_exact(4)
+            .map(|c| u32::from_le_bytes(c.try_into().unwrap()) as usize)
+            .collect();
+        let mut expected = v.clone();
+        expected.sort_unstable();
+        bastion_pq::ct::ct_sort_usize(&mut v);
+        assert_eq!(v, expected);
+    }
+}
+
+#[test]
+fn adv_oblivious_mq_linear_solver_late_pivots_and_singular_rejection() {
+    let m = 24usize;
+    let cols = 30usize;
+    let mut mat = vec![0u8; m * cols];
+    let mut rhs = vec![0u8; m];
+    for r in 0..m {
+        mat[r * cols + (r + 6)] = ((r % 15) + 1) as u8;
+        if r + 1 < m {
+            mat[r * cols + (r + 5)] = 0x07;
+        }
+        rhs[r] = ((r * 5 + 3) % 16) as u8;
+    }
+    let sol = bastion_pq::mq_sig::solve_linear_gf16_ct_for_audit(m, cols, &mat, &rhs).unwrap();
+    for r in 0..m {
+        let mut acc = 0u8;
+        for c in 0..cols {
+            acc ^= bastion_pq::mq_sig::gf16_mul_ct(mat[r * cols + c], sol[c]);
+        }
+        assert_eq!(acc, rhs[r]);
+    }
+
+    for c in 0..cols {
+        mat[(m - 1) * cols + c] = 0;
+    }
+    assert!(bastion_pq::mq_sig::solve_linear_gf16_ct_for_audit(m, cols, &mat, &rhs).is_none());
+}
+
+#[test]
+fn adv_pwkdf_dos_parameter_cap_rejected() {
+    let salt = [0x22u8; 32];
+    assert!(kdf::derive_password_key(b"pw", &salt, kdf::PWKDF_MAX_BLOCKS + 1, 1).is_err());
+    assert!(kdf::derive_password_key(b"pw", &salt, 16, kdf::PWKDF_MAX_PASSES + 1).is_err());
+    assert!(kdf::derive_password_key(b"pw", &salt, 15, 1).is_err());
+}

@@ -99,6 +99,14 @@ int main(void) {
     mqt_sig[64] ^= 0x01;
     if (bastion_mq512_tiny_verify(mqt_sig, mqt_siglen, msg, sizeof(msg) - 1, mqt_pk) == 0) return 37;
 
+    unsigned char dummy_out[128];
+    unsigned long long dummy_len = 0;
+    if (bastion_aead_encrypt(dummy_out, &dummy_len, bike_ss1, zkp_seed, NULL, 8, msg, 4) == 0) return 38;
+    if (bastion_kdf_extract(dummy_out, NULL, 16, msg, 4) == 0) return 39;
+    if (bastion_mac_compute(dummy_out, bike_ss1, NULL, 8) == 0) return 40;
+    bike_ct[BASTION_BIKE512_PUBLICKEYBYTES - 1] |= 0x80;
+    if (bastion_bike512_dec(bike_ss2, bike_ct, bike_sk) == 0) return 41;
+
     free(pk);
     free(ct);
     free(zkp_sig);

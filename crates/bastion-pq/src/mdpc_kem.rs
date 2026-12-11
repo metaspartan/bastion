@@ -1,6 +1,6 @@
 use crate::ct::{
-    ct_barrier_u64, ct_barrier_u8, ct_eq, ct_eq_mask_usize, ct_select, zeroize_bytes, zeroize_u16,
-    zeroize_u64, zeroize_usize,
+    ct_barrier_u64, ct_barrier_u8, ct_eq, ct_eq_mask_usize, ct_mod_u32, ct_select, ct_sort_usize,
+    zeroize_bytes, zeroize_u16, zeroize_u64, zeroize_usize,
 };
 use crate::hash::{bastion_hash_512_chunks, bastion_xof_chunks};
 
@@ -343,26 +343,33 @@ fn compute_upc_bitsliced(syndrome: &[u64], h_pos: &[usize]) -> Vec<u16> {
 fn sample_sparse_positions(domain: &[u8], seed: &[u8], weight: usize, range: usize) -> Vec<usize> {
     let mut raw = vec![0u8; weight * 8 + 256];
     bastion_xof_chunks(domain, &[seed], &mut raw);
-    let mut seen = vec![false; range];
     let mut pos = Vec::with_capacity(weight);
     let mut off = 0usize;
+    let range_u32 = range as u32;
+    let mu_floor = ((1u128 << 64) / (range as u128)) as u64;
+    let limit = (u32::MAX / range_u32) * range_u32;
     while pos.len() < weight {
         if off + 4 > raw.len() {
-            let extra = bastion_hash_512_chunks(b"BASTION-BIKE-REFILL-v8", &[seed, &(off as u64).to_le_bytes()]);
+            let extra = bastion_hash_512_chunks(
+                b"BASTION-BIKE-REFILL-v8",
+                &[seed, &(off as u64).to_le_bytes()],
+            );
             raw.extend_from_slice(&extra);
         }
-        let v = u32::from_le_bytes([raw[off], raw[off + 1], raw[off + 2], raw[off + 3]]) as usize;
+        let v = u32::from_le_bytes([raw[off], raw[off + 1], raw[off + 2], raw[off + 3]]);
         off += 4;
-        let limit = (u32::MAX as usize / range) * range;
         if v < limit {
-            let idx = v % range;
-            if !seen[idx] {
-                seen[idx] = true;
+            let idx = ct_mod_u32(v, range_u32, mu_floor) as usize;
+            let mut dup = 0u64;
+            for &existing in &pos {
+                dup |= ct_eq_mask_usize(existing, idx);
+            }
+            if ct_barrier_u64(dup) == 0 {
                 pos.push(idx);
             }
         }
     }
-    pos.sort_unstable();
+    ct_sort_usize(&mut pos);
     zeroize_bytes(&mut raw);
     pos
 }

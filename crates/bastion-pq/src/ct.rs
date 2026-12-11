@@ -40,6 +40,62 @@ pub fn ct_eq_mask_u8(a: u8, b: u8) -> u8 {
 }
 
 #[inline(always)]
+pub fn ct_eq_mask_u16(a: u16, b: u16) -> u8 {
+    let diff = ct_barrier_u16(a ^ b);
+    let nz = ((diff | diff.wrapping_neg()) >> 15) as u8;
+    ct_barrier_u8(0u8.wrapping_sub(1u8 ^ nz))
+}
+
+#[inline(always)]
+pub fn ct_mod_u32(v: u32, m: u32, mu_floor: u64) -> u32 {
+    let q = ((v as u128 * mu_floor as u128) >> 64) as u64;
+    let r = (v as u64).wrapping_sub(q.wrapping_mul(m as u64));
+    let borrow = (r.wrapping_sub(m as u64) >> 63) & 1;
+    let ge_mask = ct_barrier_u64(0u64.wrapping_sub(1u64 ^ borrow));
+    let out = r.wrapping_sub((m as u64) & ge_mask) as u32;
+    let m_is_one = ct_eq_mask_usize(m as usize, 1) as u32;
+    out & !m_is_one
+}
+
+pub fn ct_sort_usize(slice: &mut [usize]) {
+    let orig_len = slice.len();
+    if orig_len <= 1 {
+        return;
+    }
+    let n = orig_len.next_power_of_two();
+    let mut buf = vec![usize::MAX; n];
+    buf[..orig_len].copy_from_slice(slice);
+    let mut p = 1usize;
+    while p < n {
+        let mut k = p;
+        while k >= 1 {
+            let mut j = k % p;
+            while j + k < n {
+                let limit = k.min(n - j - k);
+                for i in 0..limit {
+                    let a_idx = i + j;
+                    let b_idx = a_idx + k;
+                    if (a_idx / (p * 2)) == (b_idx / (p * 2)) {
+                        let a = buf[a_idx];
+                        let b = buf[b_idx];
+                        let diff = (b as u128).wrapping_sub(a as u128);
+                        let a_gt_b = ((diff >> 127) & 1) as u64;
+                        let mask = ct_barrier_u64(0u64.wrapping_sub(a_gt_b)) as usize;
+                        buf[a_idx] = (b & mask) | (a & !mask);
+                        buf[b_idx] = (a & mask) | (b & !mask);
+                    }
+                }
+                j += k * 2;
+            }
+            k >>= 1;
+        }
+        p <<= 1;
+    }
+    slice.copy_from_slice(&buf[..orig_len]);
+    zeroize_usize(&mut buf);
+}
+
+#[inline(always)]
 pub fn ct_eq_mask_usize(a: usize, b: usize) -> u64 {
     let diff = ct_barrier_u64((a ^ b) as u64);
     let nz = (diff | diff.wrapping_neg()) >> 63;
