@@ -141,17 +141,17 @@ pub fn combine_secret_64(shares: &[KeyShare]) -> Result<[u8; 64], &'static str> 
     if t < 2 || t >= 255 || shares.len() < t {
         return Err("Insufficient or invalid threshold metadata");
     }
-    let active = &shares[..t];
-    for i in 0..t {
-        if active[i].index == 0 || active[i].threshold as usize != t {
+    for i in 0..shares.len() {
+        if shares[i].index == 0 || shares[i].threshold as usize != t {
             return Err("Inconsistent share metadata");
         }
-        for j in (i + 1)..t {
-            if active[i].index == active[j].index {
+        for j in (i + 1)..shares.len() {
+            if shares[i].index == shares[j].index {
                 return Err("Duplicate share index");
             }
         }
     }
+    let active = &shares[..t];
 
     let mut secret = [0u8; 64];
     for i in 0..t {
@@ -221,20 +221,24 @@ pub fn combine_secret_64_verifiable(
     }
     let ref_salt = &vshares[0].salt;
     let ref_sec_com = &vshares[0].secret_commitment;
-    let mut raw_shares = Vec::with_capacity(t);
-    for vs in &vshares[..t] {
+    let mut raw_shares = Vec::with_capacity(vshares.len());
+    for vs in vshares {
         if !ct_eq(&vs.salt, ref_salt) || !ct_eq(&vs.secret_commitment, ref_sec_com) {
             return Err("Verifiable share commitment manifest mismatch");
         }
-        let expected_share_com = commit_share(ref_salt, &vs.share);
-        if !ct_eq(&vs.share_commitment, &expected_share_com) {
+        let mut expected_share_com = commit_share(ref_salt, &vs.share);
+        let ok_share = ct_eq(&vs.share_commitment, &expected_share_com);
+        zeroize_bytes(&mut expected_share_com);
+        if !ok_share {
             return Err("Corrupted or tampered verifiable key share detected");
         }
         raw_shares.push(vs.share.clone());
     }
     let mut secret = combine_secret_64(&raw_shares)?;
-    let expected_sec_com = commit_secret(ref_salt, t as u8, &secret);
-    if !ct_eq(&expected_sec_com, ref_sec_com) {
+    let mut expected_sec_com = commit_secret(ref_salt, t as u8, &secret);
+    let ok_sec = ct_eq(&expected_sec_com, ref_sec_com);
+    zeroize_bytes(&mut expected_sec_com);
+    if !ok_sec {
         zeroize_bytes(&mut secret);
         return Err("Reconstructed secret failed verifiable commitment check");
     }

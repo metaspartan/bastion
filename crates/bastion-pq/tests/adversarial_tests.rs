@@ -1211,3 +1211,169 @@ fn adv_easy_seal_fortress_zero_spof_uks_and_tamper_rejection() {
         bastion_pq::easy::BastionError::SignatureInvalid
     );
 }
+
+#[test]
+fn adv_armor_pem_label_length_prefix_blocks_concat_collision() {
+    let pem_a = armor::encode_pem("FOO", b"BAR-secret-key-data");
+    let pem_b = armor::encode_pem("FOOB", b"AR-secret-key-data");
+    let body_a = pem_a
+        .lines()
+        .filter(|l| !l.starts_with("-----"))
+        .collect::<String>();
+    let body_b = pem_b
+        .lines()
+        .filter(|l| !l.starts_with("-----"))
+        .collect::<String>();
+    let frame_a = armor::base64_decode(&body_a).unwrap();
+    let frame_b = armor::base64_decode(&body_b).unwrap();
+    let chk_a = &frame_a[frame_a.len() - 16..];
+    let chk_b = &frame_b[frame_b.len() - 16..];
+    assert_ne!(chk_a, chk_b);
+    assert_eq!(armor::decode_pem("FOO", &pem_a).unwrap(), b"BAR-secret-key-data");
+    assert!(armor::decode_pem("FOOB", &pem_a).is_err());
+}
+
+#[test]
+fn adv_cert_nul_subject_spoofing_unknown_caps_and_non_ca_chain_rejected() {
+    let mut drbg = rng::BastionDrbg::from_seed([0xE9u8; 64]);
+    let (ca_pk, ca_sk) = hybrid_sig::keygen_from_seed(drbg.next_64());
+    let ca_compact = hybrid_sig::CompactSigPublicKey::from_full(&ca_pk);
+    let (leaf_pk, leaf_sk) = hybrid_sig::keygen_from_seed(drbg.next_64());
+    let leaf_compact = hybrid_sig::CompactSigPublicKey::from_full(&leaf_pk);
+    let (sub_pk, _) = hybrid_sig::keygen_from_seed(drbg.next_64());
+    let sub_compact = hybrid_sig::CompactSigPublicKey::from_full(&sub_pk);
+
+    let nul_cert = cert::BastionCertificate::issue_hedged(
+        &ca_sk,
+        1,
+        1_000,
+        2_000,
+        cert::CAP_SIGN,
+        "bank.example\0.evil.com",
+        leaf_compact,
+        [0x11u8; 64],
+        &drbg.next_64(),
+    );
+    assert!(!nul_cert.verify_at(&ca_compact, 1_500));
+    assert!(cert::BastionCertificate::from_bytes(&nul_cert.to_bytes()).is_err());
+
+    let bad_cap_cert = cert::BastionCertificate::issue_hedged(
+        &ca_sk,
+        2,
+        1_000,
+        2_000,
+        cert::CAP_SIGN | (1u32 << 31),
+        "unknown-cap.example",
+        leaf_compact,
+        [0x22u8; 64],
+        &drbg.next_64(),
+    );
+    assert!(!bad_cap_cert.verify_at(&ca_compact, 1_500));
+    assert!(cert::BastionCertificate::from_bytes(&bad_cap_cert.to_bytes()).is_err());
+
+    let non_ca_leaf = cert::BastionCertificate::issue_hedged(
+        &ca_sk,
+        3,
+        1_000,
+        2_000,
+        cert::CAP_SIGN,
+        "end-entity.example",
+        leaf_compact,
+        [0x33u8; 64],
+        &drbg.next_64(),
+    );
+    assert!(non_ca_leaf.verify_at(&ca_compact, 1_500));
+
+    let forged_sub = cert::BastionCertificate::issue_hedged(
+        &leaf_sk,
+        4,
+        1_000,
+        2_000,
+        cert::CAP_SIGN,
+        "spoofed-sub.example",
+        sub_compact,
+        [0x44u8; 64],
+        &drbg.next_64(),
+    );
+    assert!(!forged_sub.verify_issued_by(&non_ca_leaf, 1_500));
+
+    let real_ca_cert = cert::BastionCertificate::issue_hedged(
+        &ca_sk,
+        5,
+        1_000,
+        2_000,
+        cert::CAP_CA | cert::CAP_SIGN,
+        "root-ca.example",
+        ca_compact,
+        [0x55u8; 64],
+        &drbg.next_64(),
+    );
+    assert!(non_ca_leaf.verify_issued_by(&real_ca_cert, 1_500));
+}
+
+#[test]
+fn adv_aead_and_siv_key_commitment_cmt4_blocked() {
+    let k1 = [0x11u8; 64];
+    let k2 = [0x22u8; 64];
+    let nonce = [0x33u8; 32];
+    let aad = b"cmt4-aad";
+    let pt = b"invisible-salamanders-test-payload";
+
+    let ct_std = aead::encrypt(&k1, &nonce, aad, pt);
+    assert!(aead::decrypt(&k2, &nonce, aad, &ct_std).is_err());
+
+    let ct_siv = aead::encrypt_siv(&k1, &nonce, aad, pt);
+    assert!(aead::decrypt_siv(&k2, &nonce, aad, &ct_siv).is_err());
+    assert_eq!(aead::decrypt_siv(&k1, &nonce, aad, &ct_siv).unwrap(), pt);
+}
+
+#[test]
+fn adv_ratchet_authenticated_rekey_blocks_peer_reflection_attack() {
+    let mut drbg = rng::BastionDrbg::from_seed([0x7Cu8; 64]);
+    let shared = drbg.next_64();
+    let (mut alice, mut bob) = ratchet::BastionRatchetSession::init_pair(&shared);
+    let (mut alice_clone, _) = ratchet::BastionRatchetSession::init_pair(&shared);
+    let (_alice_pk, alice_sk) = code_kem::keygen_from_seed(drbg.next_64());
+    let (bob_pk, bob_sk) = code_kem::keygen_from_seed(drbg.next_64());
+
+    let pkt_for_bob = alice.rekey_initiate_authenticated(&bob_pk, drbg.next_64());
+    assert!(alice_clone
+        .rekey_respond_authenticated(&alice_sk, &pkt_for_bob)
+        .is_err());
+    assert_eq!(alice_clone.epoch(), 0);
+
+    bob.rekey_respond_authenticated(&bob_sk, &pkt_for_bob).unwrap();
+    assert_eq!(bob.epoch(), 1);
+}
+
+#[test]
+fn adv_threshold_extra_corrupt_or_duplicate_share_beyond_t_rejected() {
+    let secret = [0x6Eu8; 64];
+    let shares = threshold::split_secret_64_with_seed(&secret, 2, 4, [0x41u8; 64]).unwrap();
+    let dup_extra = vec![shares[0].clone(), shares[1].clone(), shares[0].clone()];
+    assert!(threshold::combine_secret_64(&dup_extra).is_err());
+
+    let mut bad_extra_meta = vec![shares[0].clone(), shares[1].clone(), shares[2].clone()];
+    bad_extra_meta[2].index = 0;
+    assert!(threshold::combine_secret_64(&bad_extra_meta).is_err());
+
+    let vshares =
+        threshold::split_secret_64_verifiable_with_seed(&secret, 2, 4, [0x42u8; 64]).unwrap();
+    let mut tampered_extra = vec![vshares[0].clone(), vshares[1].clone(), vshares[2].clone()];
+    tampered_extra[2].share.data[0] ^= 0xFF;
+    assert!(threshold::combine_secret_64_verifiable(&tampered_extra).is_err());
+    assert_eq!(
+        threshold::combine_secret_64_verifiable(&vshares).unwrap(),
+        secret
+    );
+}
+
+#[test]
+fn adv_drbg_empty_fill_and_os_empty_fill_safe() {
+    let mut empty = [];
+    assert!(rng::fill_os_random(&mut empty).is_ok());
+    let mut d = rng::BastionDrbg::from_seed([0x99u8; 64]);
+    d.fill_bytes(&mut empty);
+    let out = d.next_64();
+    assert_ne!(out, [0u8; 64]);
+}

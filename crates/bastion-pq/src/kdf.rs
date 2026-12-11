@@ -27,8 +27,10 @@ pub fn mac_compute(key: &[u8; 64], msg: &[u8]) -> [u8; 64] {
 }
 
 pub fn mac_verify(key: &[u8; 64], msg: &[u8], tag: &[u8; 64]) -> bool {
-    let expected = mac_compute(key, msg);
-    ct_eq(&expected, tag)
+    let mut expected = mac_compute(key, msg);
+    let ok = ct_eq(&expected, tag);
+    zeroize_bytes(&mut expected);
+    ok
 }
 
 pub const PWKDF_MAX_BLOCKS: usize = 4_194_304;

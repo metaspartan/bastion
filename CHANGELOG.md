@@ -1,5 +1,14 @@
 # Changelog
 
+## [9.8.0] - 2026-12-11
+
+### 6th Deep Forensic Audit: PEM Label-Length Prefixing, X.509 NUL/CA-Chain Security, Ratchet Reflection Binding, Threshold Full-Set Validation, C99 Overlap-Safe FFI, & CI Hardening
+- **Eliminated PEM Label/Payload Concatenation Ambiguity & Cleared Decode/Encode Buffers (`armor.rs`):** Length-prefixed `label` in the PEM armor checksum (`BASTION-ARMOR-CHK-v98`, blocking `("FOO","BAR")` vs `("FOOB","AR")` collisions) and volatile-zeroized `clean`, `b64`, `expected`, and failed `payload` buffers across `base64_decode`, `encode_pem`, and `decode_pem`.
+- **Hardened PKI Certificates Against X.509 NUL Spoofing & Non-CA Chain Abuse (`cert.rs`):** Rejected NUL bytes (`\0`) in subjects, capped `CERT_MAX_SUBJECT_BYTES = 4096`, rejected unknown capability bits outside `CAP_ALLOWED_MASK`, and added `BastionCertificate::verify_issued_by` enforcing `CAP_CA` and validity windows on issuer certificates.
+- **Eliminated Ratchet Peer-Reflection Attack & Threshold Extra-Share Bypass (`ratchet.rs`, `threshold.rs`):** Bound target recipient `CodePublicKey` bytes into `AuthenticatedRekeyPacket` MAC (`BASTION-RATCHET-REKEY-MAC-v98`) to prevent cross-peer reflection attacks, and validated every provided share (not just `&shares[..t]`) in both `combine_secret_64` and `combine_secret_64_verifiable`.
+- **Fixed C99 FFI Buffer-Overlap Safety & Hash/AEAD/KDF Stack Zeroization (`bastion-capi/src/lib.rs`, `aead.rs`, `kdf.rs`, `hash.rs`, `blake3.rs`, `rng.rs`):** Made `crypto_sign_derand` and `crypto_sign_open` safe for overlapping `sm == m` C buffers, fixed direct zeroization of `h1`/`h2` in `hash.rs`, zeroized `expected_tag`/`expected_siv`/`words`/`block_words` across `aead.rs`, `kdf.rs`, and `blake3.rs`, and extended `c99_quickstart.c` to verify `bastion_trikem512_*` and `bastion_aead_siv_*`.
+- **Upgraded GitHub CI (`.github/workflows/ci.yml`) & Added 6 Adversarial Tests:** Switched CI to `--release` testing for both profiles, enforced `bastion post`, `verify_nist_kats.py`, and `passed_dudect_4_5 == true` in CI, bringing total verified Rust tests to **156/156** (82 Hybrid + 74 ZeroLattice).
+
 ## [9.7.0] - 2026-12-11
 
 ### Pareto Size Reductions (-10.8 KB Dual Sig, -4.4 KB ZKP-SD, -2.7 KB Hybrid/Tri KEM) & Complete NIST PQC Submission Compliance Suite

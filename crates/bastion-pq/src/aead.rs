@@ -54,12 +54,14 @@ pub fn decrypt(
 
     let aad_len = (aad.len() as u64).to_le_bytes();
     let ct_len = (ct.len() as u64).to_le_bytes();
-    let expected_tag = bastion_hash_512_chunks(
+    let mut expected_tag = bastion_hash_512_chunks(
         b"BASTION-AEAD-TAG-v1",
         &[&mac_key, nonce, &aad_len, aad, &ct_len, ct],
     );
 
-    if !ct_eq(tag, &expected_tag) {
+    let ok = ct_eq(tag, &expected_tag);
+    zeroize_bytes(&mut expected_tag);
+    if !ok {
         zeroize_bytes(&mut enc_key);
         zeroize_bytes(&mut mac_key);
         return Err("BastionAEAD-512 authentication tag verification failed");
@@ -142,12 +144,13 @@ pub fn decrypt_siv(
 
     let aad_len = (aad.len() as u64).to_le_bytes();
     let pt_len = (plaintext.len() as u64).to_le_bytes();
-    let expected_siv = bastion_hash_512_chunks(
+    let mut expected_siv = bastion_hash_512_chunks(
         b"BASTION-AEAD-SIV-TAG-v95",
         &[&mac_key, nonce, &aad_len, aad, &pt_len, &plaintext],
     );
 
     let valid = ct_eq(siv, &expected_siv);
+    zeroize_bytes(&mut expected_siv);
     zeroize_bytes(&mut enc_key);
     zeroize_bytes(&mut mac_key);
     zeroize_bytes(&mut keystream);

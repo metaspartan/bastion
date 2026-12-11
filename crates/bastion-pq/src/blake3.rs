@@ -96,8 +96,10 @@ fn compress(
     state
 }
 
-fn first_8_words(out: [u32; 16]) -> [u32; 8] {
-    [out[0], out[1], out[2], out[3], out[4], out[5], out[6], out[7]]
+fn first_8_words(mut out: [u32; 16]) -> [u32; 8] {
+    let res = [out[0], out[1], out[2], out[3], out[4], out[5], out[6], out[7]];
+    zeroize_u32(&mut out);
+    res
 }
 
 fn words_from_le_bytes(bytes: &[u8; 64]) -> [u32; 16] {
@@ -138,7 +140,7 @@ impl Output {
     fn root_output_bytes(&self, out_slice: &mut [u8]) {
         let mut output_block_counter = 0u64;
         for out_block in out_slice.chunks_mut(64) {
-            let words = compress(
+            let mut words = compress(
                 &self.input_cv,
                 &self.block_words,
                 output_block_counter,
@@ -149,6 +151,7 @@ impl Output {
                 let bytes = word.to_le_bytes();
                 out_word.copy_from_slice(&bytes[..out_word.len()]);
             }
+            zeroize_u32(&mut words);
             output_block_counter += 1;
         }
     }
@@ -156,7 +159,7 @@ impl Output {
     fn root_output_bytes_xor(&self, out_slice: &mut [u8]) {
         let mut output_block_counter = 0u64;
         for out_block in out_slice.chunks_mut(64) {
-            let words = compress(
+            let mut words = compress(
                 &self.input_cv,
                 &self.block_words,
                 output_block_counter,
@@ -169,6 +172,7 @@ impl Output {
                     out_word[k] ^= bytes[k];
                 }
             }
+            zeroize_u32(&mut words);
             output_block_counter += 1;
         }
     }
@@ -217,7 +221,7 @@ impl ChunkState {
     fn update(&mut self, mut input: &[u8]) {
         while !input.is_empty() {
             if self.block_len as usize == BLOCK_LEN {
-                let block_words = words_from_le_bytes(&self.block);
+                let mut block_words = words_from_le_bytes(&self.block);
                 self.cv = first_8_words(compress(
                     &self.cv,
                     &block_words,
@@ -225,8 +229,9 @@ impl ChunkState {
                     BLOCK_LEN as u32,
                     self.flags | self.start_flag(),
                 ));
+                zeroize_u32(&mut block_words);
                 self.blocks_compressed += 1;
-                self.block = [0u8; BLOCK_LEN];
+                zeroize_bytes(&mut self.block);
                 self.block_len = 0;
             }
             let want = BLOCK_LEN - (self.block_len as usize);

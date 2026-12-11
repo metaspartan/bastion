@@ -49,42 +49,79 @@ fn b64_val(c: u8) -> Option<u8> {
 }
 
 pub fn base64_decode(input: &str) -> Result<Vec<u8>, &'static str> {
-    let clean: Vec<u8> = input
+    let mut clean: Vec<u8> = input
         .bytes()
         .filter(|b| !b.is_ascii_whitespace())
         .collect();
     if clean.len() % 4 != 0 {
+        zeroize_bytes(&mut clean);
         return Err("Invalid Base64 length");
     }
     let total_chunks = clean.len() / 4;
     let mut out = Vec::with_capacity(total_chunks * 3);
     for (idx, chunk) in clean.chunks_exact(4).enumerate() {
         let is_last = idx + 1 == total_chunks;
-        let v0 = b64_val(chunk[0]).ok_or("Invalid Base64 character")? as u32;
-        let v1 = b64_val(chunk[1]).ok_or("Invalid Base64 character")? as u32;
+        let v0 = match b64_val(chunk[0]) {
+            Some(v) => v as u32,
+            None => {
+                zeroize_bytes(&mut clean);
+                zeroize_bytes(&mut out);
+                return Err("Invalid Base64 character");
+            }
+        };
+        let v1 = match b64_val(chunk[1]) {
+            Some(v) => v as u32,
+            None => {
+                zeroize_bytes(&mut clean);
+                zeroize_bytes(&mut out);
+                return Err("Invalid Base64 character");
+            }
+        };
         let pad2 = chunk[2] == b'=';
         let pad3 = chunk[3] == b'=';
         if (pad2 || pad3) && !is_last {
+            zeroize_bytes(&mut clean);
+            zeroize_bytes(&mut out);
             return Err("Non-canonical Base64 padding before end");
         }
         if pad2 && !pad3 {
+            zeroize_bytes(&mut clean);
+            zeroize_bytes(&mut out);
             return Err("Malformed Base64 padding");
         }
         let v2 = if pad2 {
             if (v1 & 0x0F) != 0 {
+                zeroize_bytes(&mut clean);
+                zeroize_bytes(&mut out);
                 return Err("Non-canonical Base64 trailing bits");
             }
             0
         } else {
-            b64_val(chunk[2]).ok_or("Invalid Base64 character")? as u32
+            match b64_val(chunk[2]) {
+                Some(v) => v as u32,
+                None => {
+                    zeroize_bytes(&mut clean);
+                    zeroize_bytes(&mut out);
+                    return Err("Invalid Base64 character");
+                }
+            }
         };
         let v3 = if pad3 {
             if !pad2 && (v2 & 0x03) != 0 {
+                zeroize_bytes(&mut clean);
+                zeroize_bytes(&mut out);
                 return Err("Non-canonical Base64 trailing bits");
             }
             0
         } else {
-            b64_val(chunk[3]).ok_or("Invalid Base64 character")? as u32
+            match b64_val(chunk[3]) {
+                Some(v) => v as u32,
+                None => {
+                    zeroize_bytes(&mut clean);
+                    zeroize_bytes(&mut out);
+                    return Err("Invalid Base64 character");
+                }
+            }
         };
         let triple = (v0 << 18) | (v1 << 12) | (v2 << 6) | v3;
         out.push(((triple >> 16) & 0xFF) as u8);
@@ -95,17 +132,22 @@ pub fn base64_decode(input: &str) -> Result<Vec<u8>, &'static str> {
             out.push((triple & 0xFF) as u8);
         }
     }
+    zeroize_bytes(&mut clean);
     Ok(out)
 }
 
 pub fn encode_pem(label: &str, payload: &[u8]) -> String {
-    let checksum = bastion_hash_512_chunks(b"BASTION-ARMOR-CHK-v3", &[label.as_bytes(), payload]);
+    let label_len = (label.len() as u64).to_le_bytes();
+    let checksum = bastion_hash_512_chunks(
+        b"BASTION-ARMOR-CHK-v98",
+        &[&label_len, label.as_bytes(), payload],
+    );
     let mut frame = Vec::with_capacity(4 + payload.len() + 16);
     frame.extend_from_slice(ARMOR_MAGIC);
     frame.extend_from_slice(payload);
     frame.extend_from_slice(&checksum[..16]);
 
-    let b64 = base64_encode(&frame);
+    let mut b64 = base64_encode(&frame);
     zeroize_bytes(&mut frame);
     let mut pem = String::new();
     pem.push_str("-----BEGIN ");
@@ -118,6 +160,9 @@ pub fn encode_pem(label: &str, payload: &[u8]) -> String {
     pem.push_str("-----END ");
     pem.push_str(label);
     pem.push_str("-----\n");
+    unsafe {
+        zeroize_bytes(b64.as_bytes_mut());
+    }
     pem
 }
 
@@ -138,13 +183,18 @@ pub fn decode_pem(expected_label: &str, pem: &str) -> Result<Vec<u8>, &'static s
         return Err("Invalid BastionPQ armor header");
     }
     let payload_end = frame.len() - 16;
-    let payload = frame[4..payload_end].to_vec();
+    let mut payload = frame[4..payload_end].to_vec();
     let chk = &frame[payload_end..];
-    let expected =
-        bastion_hash_512_chunks(b"BASTION-ARMOR-CHK-v3", &[expected_label.as_bytes(), &payload]);
+    let label_len = (expected_label.len() as u64).to_le_bytes();
+    let mut expected = bastion_hash_512_chunks(
+        b"BASTION-ARMOR-CHK-v98",
+        &[&label_len, expected_label.as_bytes(), &payload],
+    );
     let ok = ct_eq(chk, &expected[..16]);
     zeroize_bytes(&mut frame);
+    zeroize_bytes(&mut expected);
     if !ok {
+        zeroize_bytes(&mut payload);
         return Err("BastionPQ armor checksum mismatch");
     }
     Ok(payload)

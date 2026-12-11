@@ -249,19 +249,22 @@ pub unsafe extern "C" fn crypto_sign_derand(
         if sm.is_null() || smlen.is_null() || sk.is_null() || opt_rand.is_null() {
             return -1;
         }
-        let msg = match opt_slice(m, mlen) {
-            Ok(v) => v,
+        let mut msg_owned = match opt_slice(m, mlen) {
+            Ok(v) => v.to_vec(),
             Err(e) => return e,
         };
         let sk_slice = slice::from_raw_parts(sk, hybrid_sig::COMPACT_SIG_SK_BYTES);
         let compact_sk = match hybrid_sig::CompactSigSecretKey::from_bytes(sk_slice) {
             Ok(k) => k,
-            Err(_) => return -1,
+            Err(_) => {
+                zeroize_bytes(&mut msg_owned);
+                return -1;
+            }
         };
         let (_, full_sk) = compact_sk.expand();
         let mut r = [0u8; 64];
         r.copy_from_slice(slice::from_raw_parts(opt_rand, 64));
-        let env = hybrid_sig::sign_compact_hedged(&full_sk, CTX_NIST_SIGN, msg, &r);
+        let env = hybrid_sig::sign_compact_hedged(&full_sk, CTX_NIST_SIGN, &msg_owned, &r);
         zeroize_bytes(&mut r);
         let full_pk_bytes = env.full_pk.to_bytes();
         let sig_bytes = env.sig.to_bytes();
@@ -269,10 +272,13 @@ pub unsafe extern "C" fn crypto_sign_derand(
         let total = match 4usize
             .checked_add(full_pk_bytes.len())
             .and_then(|v| v.checked_add(sig_bytes.len()))
-            .and_then(|v| v.checked_add(msg.len()))
+            .and_then(|v| v.checked_add(msg_owned.len()))
         {
             Some(v) => v,
-            None => return -1,
+            None => {
+                zeroize_bytes(&mut msg_owned);
+                return -1;
+            }
         };
         let out = slice::from_raw_parts_mut(sm, total);
         out[0..4].copy_from_slice(&sig_len.to_le_bytes());
@@ -280,7 +286,8 @@ pub unsafe extern "C" fn crypto_sign_derand(
         out[4..p1].copy_from_slice(&full_pk_bytes);
         let p2 = p1 + sig_bytes.len();
         out[p1..p2].copy_from_slice(&sig_bytes);
-        out[p2..total].copy_from_slice(msg);
+        out[p2..total].copy_from_slice(&msg_owned);
+        zeroize_bytes(&mut msg_owned);
         *smlen = total as u64;
         0
     })
@@ -344,15 +351,17 @@ pub unsafe extern "C" fn crypto_sign_open(
             Ok(k) => k,
             Err(_) => return -1,
         };
-        let msg = &sm_slice[msg_start..];
+        let mut msg_owned = sm_slice[msg_start..].to_vec();
         let env = hybrid_sig::SelfContainedSignature { full_pk, sig };
-        if !hybrid_sig::verify_compact(&compact_pk, CTX_NIST_SIGN, msg, &env) {
+        if !hybrid_sig::verify_compact(&compact_pk, CTX_NIST_SIGN, &msg_owned, &env) {
+            zeroize_bytes(&mut msg_owned);
             return -1;
         }
-        if !msg.is_empty() {
-            slice::from_raw_parts_mut(m, msg.len()).copy_from_slice(msg);
+        if !msg_owned.is_empty() {
+            slice::from_raw_parts_mut(m, msg_owned.len()).copy_from_slice(&msg_owned);
         }
-        *mlen = msg.len() as u64;
+        *mlen = msg_owned.len() as u64;
+        zeroize_bytes(&mut msg_owned);
         0
     })
 }

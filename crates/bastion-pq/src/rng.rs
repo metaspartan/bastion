@@ -33,6 +33,9 @@ pub fn fill_os_random(dest: &mut [u8]) -> Result<(), &'static str> {
 
 #[cfg(unix)]
 pub fn fill_os_random(dest: &mut [u8]) -> Result<(), &'static str> {
+    if dest.is_empty() {
+        return Ok(());
+    }
     use std::fs::File;
     use std::io::Read;
     let mut f = File::open("/dev/urandom").map_err(|_| "OS CSPRNG open failure")?;
@@ -80,7 +83,8 @@ impl BastionDrbg {
         input[..64].copy_from_slice(&self.seed);
         input[64..72].copy_from_slice(&self.counter.to_le_bytes());
         self.counter = self.counter.wrapping_add(1);
-        let mut block = vec![0u8; out.len() + 64];
+        let total_len = out.len().checked_add(64).expect("DRBG output length overflow");
+        let mut block = vec![0u8; total_len];
         bastion_xof(b"BASTION-DRBG-v1", &input, &mut block);
         out.copy_from_slice(&block[..out.len()]);
         self.seed.copy_from_slice(&block[out.len()..]);

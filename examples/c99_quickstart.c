@@ -107,6 +107,27 @@ int main(void) {
     bike_ct[BASTION_BIKE512_PUBLICKEYBYTES - 1] |= 0x80;
     if (bastion_bike512_dec(bike_ss2, bike_ct, bike_sk) == 0) return 41;
 
+    unsigned char *tri_pk = (unsigned char *)malloc(BASTION_TRIKEM_PUBLICKEYBYTES);
+    unsigned char tri_sk[BASTION_TRIKEM_SECRETKEYBYTES];
+    unsigned char *tri_ct = (unsigned char *)malloc(BASTION_TRIKEM_CIPHERTEXTBYTES);
+    unsigned char tri_ss1[BASTION_TRIKEM_BYTES];
+    unsigned char tri_ss2[BASTION_TRIKEM_BYTES];
+    if (bastion_trikem512_keypair_derand(tri_pk, tri_sk, zkp_seed) != 0) return 42;
+    if (bastion_trikem512_enc_derand(tri_ct, tri_ss1, tri_pk, zkp_rand) != 0) return 43;
+    if (bastion_trikem512_dec(tri_ss2, tri_ct, tri_sk) != 0) return 44;
+    if (memcmp(tri_ss1, tri_ss2, BASTION_TRIKEM_BYTES) != 0) return 45;
+
+    unsigned char siv_ct[128];
+    unsigned char siv_pt[128];
+    unsigned long long siv_ctlen = 0, siv_ptlen = 0;
+    if (bastion_aead_siv_encrypt(siv_ct, &siv_ctlen, tri_ss1, zkp_seed, msg, 4, msg, sizeof(msg) - 1) != 0) return 46;
+    if (bastion_aead_siv_decrypt(siv_pt, &siv_ptlen, tri_ss1, zkp_seed, msg, 4, siv_ct, siv_ctlen) != 0) return 47;
+    if (siv_ptlen != sizeof(msg) - 1 || memcmp(siv_pt, msg, sizeof(msg) - 1) != 0) return 48;
+    siv_ct[0] ^= 0x01;
+    if (bastion_aead_siv_decrypt(siv_pt, &siv_ptlen, tri_ss1, zkp_seed, msg, 4, siv_ct, siv_ctlen) == 0) return 49;
+
+    free(tri_pk);
+    free(tri_ct);
     free(pk);
     free(ct);
     free(zkp_sig);
@@ -116,6 +137,6 @@ int main(void) {
     free(mqt_pk);
     free(bike_pk);
     free(bike_ct);
-    printf("C99 Quickstart Example PASSED (HybridKEM + 36.2 KB BIKE-512 + HKDF/MAC + ZKP + Q256 + 2.33 KB MQ + 1.14 KB MQ-Short + 553 B MQ-Tiny)\n");
+    printf("C99 Quickstart Example PASSED (HybridKEM + TriKEM-512 + AEAD-SIV + 36.2 KB BIKE-512 + HKDF/MAC + ZKP + Q256 + 2.33 KB MQ + 1.14 KB MQ-Short + 553 B MQ-Tiny)\n");
     return 0;
 }

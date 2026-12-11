@@ -52,12 +52,13 @@ impl BastionRatchetSession {
     }
 
     fn derive_nonce(epoch: u64, counter: u64, dir_tag: &[u8]) -> [u8; 32] {
-        let h = bastion_hash_512_chunks(
+        let mut h = bastion_hash_512_chunks(
             b"BASTION-RATCHET-NONCE-v3",
             &[dir_tag, &epoch.to_le_bytes(), &counter.to_le_bytes()],
         );
         let mut nonce = [0u8; 32];
         nonce.copy_from_slice(&h[..32]);
+        zeroize_bytes(&mut h);
         nonce
     }
 
@@ -144,9 +145,10 @@ impl BastionRatchetSession {
         let cur_epoch = self.epoch;
         let (ct, mut fresh_ss) = code_kem::encaps_from_seed(peer_code_pk, seed);
         let ct_bytes = ct.to_bytes();
+        let peer_pk_bytes = peer_code_pk.to_bytes();
         let auth_tag = bastion_hash_512_chunks(
-            b"BASTION-RATCHET-REKEY-MAC-v95",
-            &[&self.root_key, &cur_epoch.to_le_bytes(), &ct_bytes],
+            b"BASTION-RATCHET-REKEY-MAC-v98",
+            &[&self.root_key, &cur_epoch.to_le_bytes(), &peer_pk_bytes, &ct_bytes],
         );
         self.apply_rekey(&fresh_ss, true);
         zeroize_bytes(&mut fresh_ss);
@@ -166,11 +168,14 @@ impl BastionRatchetSession {
             return Err("Ratchet rekey epoch mismatch");
         }
         let ct_bytes = pkt.ct.to_bytes();
-        let expected_tag = bastion_hash_512_chunks(
-            b"BASTION-RATCHET-REKEY-MAC-v95",
-            &[&self.root_key, &self.epoch.to_le_bytes(), &ct_bytes],
+        let my_pk_bytes = my_code_sk.pk.to_bytes();
+        let mut expected_tag = bastion_hash_512_chunks(
+            b"BASTION-RATCHET-REKEY-MAC-v98",
+            &[&self.root_key, &self.epoch.to_le_bytes(), &my_pk_bytes, &ct_bytes],
         );
-        if !ct_eq(&pkt.auth_tag, &expected_tag) {
+        let ok = ct_eq(&pkt.auth_tag, &expected_tag);
+        zeroize_bytes(&mut expected_tag);
+        if !ok {
             return Err("Forged or tampered ratchet rekey packet rejected");
         }
         let mut fresh_ss = code_kem::decaps(my_code_sk, &pkt.ct);

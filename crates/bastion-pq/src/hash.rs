@@ -6,7 +6,7 @@ pub fn bastion_hash_1024_chunks(domain: &[u8], chunks: &[&[u8]]) -> [u8; 128] {
     let dom_len = (domain.len() as u64).to_le_bytes();
     let mut sha_buf = [&[][..]; 12];
     let mut b3_buf = [&[][..]; 12];
-    let (h1, h2) = if chunks.len() <= 9 {
+    let (mut h1, mut h2) = if chunks.len() <= 9 {
         sha_buf[0] = b"\x00BASTION-DUAL-SHA3\x00";
         sha_buf[1] = &dom_len;
         sha_buf[2] = domain;
@@ -36,10 +36,8 @@ pub fn bastion_hash_1024_chunks(domain: &[u8], chunks: &[&[u8]]) -> [u8; 128] {
     let mut out = [0u8; 128];
     out[..64].copy_from_slice(&h1);
     out[64..].copy_from_slice(&h2);
-    let mut h1_z = h1;
-    let mut h2_z = h2;
-    zeroize_bytes(&mut h1_z);
-    zeroize_bytes(&mut h2_z);
+    zeroize_bytes(&mut h1);
+    zeroize_bytes(&mut h2);
     out
 }
 

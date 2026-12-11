@@ -7,6 +7,8 @@ pub const CERT_CTX: &[u8] = b"BASTION-X509-PQ-CERT-v3";
 pub const CAP_SIGN: u32 = 1 << 0;
 pub const CAP_KEY_EXCHANGE: u32 = 1 << 1;
 pub const CAP_CA: u32 = 1 << 2;
+pub const CAP_ALLOWED_MASK: u32 = CAP_SIGN | CAP_KEY_EXCHANGE | CAP_CA;
+pub const CERT_MAX_SUBJECT_BYTES: usize = 4096;
 
 #[derive(Clone)]
 pub struct BastionCertificate {
@@ -91,6 +93,10 @@ impl BastionCertificate {
             || self.not_before_unix > self.not_after_unix
             || current_unix_time < self.not_before_unix
             || current_unix_time > self.not_after_unix
+            || (self.capabilities & !CAP_ALLOWED_MASK) != 0
+            || self.subject.is_empty()
+            || self.subject.len() > CERT_MAX_SUBJECT_BYTES
+            || self.subject.as_bytes().contains(&0)
         {
             return false;
         }
@@ -105,6 +111,22 @@ impl BastionCertificate {
             &self.subject_kem_pk_hash,
         );
         hybrid_sig::verify_compact(issuer_compact_pk, CERT_CTX, &tbs, &self.issuer_sig)
+    }
+
+    pub fn verify_issued_by(
+        &self,
+        issuer_cert: &BastionCertificate,
+        current_unix_time: u64,
+    ) -> bool {
+        if (issuer_cert.capabilities & CAP_CA) == 0
+            || issuer_cert.version != 3
+            || issuer_cert.not_before_unix > issuer_cert.not_after_unix
+            || current_unix_time < issuer_cert.not_before_unix
+            || current_unix_time > issuer_cert.not_after_unix
+        {
+            return false;
+        }
+        self.verify_at(&issuer_cert.subject_sig_pk, current_unix_time)
     }
 
     pub fn to_bytes(&self) -> Vec<u8> {
@@ -151,13 +173,22 @@ impl BastionCertificate {
             return Err("Inverted certificate validity window");
         }
         let capabilities = u32::from_le_bytes(tbs[26..30].try_into().unwrap());
+        if (capabilities & !CAP_ALLOWED_MASK) != 0 {
+            return Err("Unknown certificate capability bits");
+        }
         let subj_len = u32::from_le_bytes(tbs[30..34].try_into().unwrap()) as usize;
+        if subj_len == 0 || subj_len > CERT_MAX_SUBJECT_BYTES {
+            return Err("Invalid certificate subject length");
+        }
         let expected_tbs = 34usize
             .checked_add(subj_len)
             .and_then(|v| v.checked_add(128))
             .ok_or("Certificate subject length overflow")?;
         if expected_tbs != tbs_len {
             return Err("Invalid certificate subject length");
+        }
+        if tbs[34..34 + subj_len].contains(&0) {
+            return Err("NUL byte forbidden in certificate subject");
         }
         let subject = core::str::from_utf8(&tbs[34..34 + subj_len])
             .map_err(|_| "Invalid UTF-8 subject")?

@@ -15,20 +15,22 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Run HybridDefenseInDepth Rust test suite
-        run: cargo test --workspace --tests --bins --lib
-      - name: Run ZeroLattice Rust test suite
-        run: cargo test -p bastion-pq --no-default-features --tests --lib
+      - name: Run HybridDefenseInDepth Rust test suite (release)
+        run: cargo test --release --workspace --tests --bins --lib
+      - name: Run ZeroLattice Rust test suite (release)
+        run: cargo test --release -p bastion-pq --no-default-features --tests --lib
       - name: Build release workspace
         run: cargo build --release --workspace
-      - name: Verify CLI self-test, e2e-demo, KATs, and timing audit
+      - name: Verify CLI POST, self-test, e2e-demo, KATs, and timing audit
         run: |
           ./target/release/bastion info
+          ./target/release/bastion post
           ./target/release/bastion self-test
           ./target/release/bastion e2e-demo
-          ./target/release/bastion timing-audit
+          ./target/release/bastion timing-audit | tee timing_audit.json
+          python3 -c "import json; d = json.load(open('timing_audit.json')); assert d['passed_dudect_4_5'], d"
           python3 analysis/verify_kats.py
-      - name: Compile and run all 4 C99 ABI binaries
+      - name: Compile and run all 4 C99 ABI binaries and verify NIST KATs
         run: |
           export LD_LIBRARY_PATH="$PWD/target/release:$LD_LIBRARY_PATH"
           gcc -O3 -Isubmissions/nist/include submissions/nist/kat/PQCgenKAT_kem.c -Ltarget/release -lbastion_capi -o target/release/PQCgenKAT_kem
@@ -37,6 +39,7 @@ jobs:
           gcc -O3 -Isubmissions/nist/include examples/c99_quickstart.c -Ltarget/release -lbastion_capi -o target/release/c99_quickstart
           ./target/release/PQCgenKAT_kem
           ./target/release/PQCgenKAT_sign
+          python3 submissions/nist/verify_nist_kats.py
           ./target/release/e2e_protocol_verify
           ./target/release/c99_quickstart
       - name: Run Python cryptanalysis, scrutiny, and simulation suites
