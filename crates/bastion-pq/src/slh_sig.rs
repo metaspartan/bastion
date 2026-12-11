@@ -552,6 +552,12 @@ impl Drop for SlhSecretKey {
     }
 }
 
+impl core::fmt::Debug for SlhSecretKey {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "SlhSecretKey([REDACTED])")
+    }
+}
+
 pub fn keygen_from_seed(seed: [u8; 64]) -> (SlhPublicKey, SlhSecretKey) {
     let sk_seed = bastion_hash_512_chunks(b"BASTION-SLH-SKSEED-v6", &[&seed]);
     let sk_prf = bastion_hash_512_chunks(b"BASTION-SLH-SKPRF-v6", &[&seed]);
@@ -659,6 +665,10 @@ pub fn sign_hedged(sk: &SlhSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<u8
         current_root = next_root;
         leaf_idx = (tree_idx & leaf_mask) as usize;
         tree_idx >>= SLH_HP;
+    }
+    if !ct_eq(&current_root, &sk.pk.pk_root) {
+        zeroize_bytes(&mut sig);
+        panic!("BastionSLH-512 signing fault-injection check failed");
     }
     sig
 }

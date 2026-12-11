@@ -1,12 +1,12 @@
 # BastionPQ-512
 
-**Zero-Structured-Ring Post-Quantum Cryptographic Suite (`v9.1.0`)**
+**Zero-Structured-Ring Post-Quantum Cryptographic Suite (`v9.2.0`)**
 
 [![CI](https://github.com/metaspartan/bastion/actions/workflows/ci.yml/badge.svg)](https://github.com/metaspartan/bastion/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Status: Experimental Research Prototype](https://img.shields.io/badge/Status-Experimental%20Research%20Prototype-yellow.svg)](#status--caveats)
 [![Formal Proofs: Lean 4](https://img.shields.io/badge/Lean%204.36-12%20Modules%20%7C%200%20sorry%20%7C%20Rust%20Cross--Verified-brightgreen.svg)](docs/FORMAL_PROOFS.md)
-[![Constant-Time Audit: dudect](https://img.shields.io/badge/dudect%20Timing-10%20Primitives%20%7C%20max%20%7Ct%7C%20%3D%203.36%20%3C%204.5-brightgreen.svg)](#production-hardening--formal-verification)
+[![Constant-Time Audit: dudect](https://img.shields.io/badge/dudect%20Timing-11%20Primitives%20%7C%20max%20%7Ct%7C%20%3D%203.01%20%3C%204.5-brightgreen.svg)](#production-hardening--formal-verification)
 [![Rust Crypto Deps: Zero](https://img.shields.io/badge/Crypto%20Deps-Zero-success.svg)](crates/bastion-pq/Cargo.toml)
 
 BastionPQ-512 is a zero-dependency Rust and C99 post-quantum cryptographic suite engineered to eliminate structured cyclotomic rings while targeting a conservative **$\ge 512$-bit classical / $\ge 256$-bit quantum** floor across **100% of its primitives** (every single scheme clears the 10,000-year Solar Dyson Sphere Margolus-Levitin generic-search bound of $2^{238.72}$ quantum operations).
@@ -97,9 +97,10 @@ fn main() -> Result<(), easy::BastionError> {
 
 ## Production Hardening & Formal Verification
 
-- **Production Safety API (`crates/bastion-pq/src/easy.rs`):** Typed `BastionError` (`Display + Error`, zero panics on untrusted inputs), `SecretBytes<N>` with volatile zeroization on drop and constant-time equality, automatic OS CSPRNG key generation/signing/encapsulation, versioned magic headers (`"BPQ9"`, `"BMQ9"`), and `[REDACTED]` `Debug` implementations on secret key types to prevent accidental secret leakage into logs.
+- **Side-Channel, Malleability & Fault-Injection Hardening (`v9.2.0`):** LLVM `black_box` optimization barriers (`ct_barrier_*`) and loop-free `u32` carry-less `gf256_mul_ct` (`ct.rs`); 100% branchless fixed-iteration Berlekamp-Massey / Chien / Forney Reed-Solomon and Reed-Muller decoding eliminating the HQC timing oracle (`code_kem.rs`); strict non-canonical padding-bit rejection across `BastionBIKE-512` and `BastionCode-512` PKs/CTs + decaps; Bellcore/glitch sign-then-verify and algebraic fault-injection checks in `mq_sig.rs`, `zkp_sd_sig.rs`, and `slh_sig.rs`; constant-time vanishing-polynomial construction (`zkp_sd_sig.rs`); recipient-key UKS binding and variant enforcement in `easy.rs`; checked-arithmetic certificate framing (`cert.rs`); comprehensive volatile zeroization and `[REDACTED]` `Debug` across all secret keys, shares, and ratchet sessions.
+- **Production Safety API (`crates/bastion-pq/src/easy.rs`):** Typed `BastionError` (`Display + Error`, zero panics on untrusted inputs), `SecretBytes<N>` with volatile zeroization on drop and constant-time equality, automatic OS CSPRNG key generation/signing/encapsulation, versioned magic headers (`"BPQ9"`, `"BMQ9"`), and recipient-bound Encrypt-then-Sign `seal_box` / `open_box`.
 - **Lean 4.36.0 Formal Proofs (`proofs/`, 12 modules, 33 Lake jobs, 0 `sorry`, 0 custom axioms):** Machine-checks combiner reductions, Whipped-UOV oil-subspace vanishing and polar linearity (`WhippedUov.lean`), QC-MDPC syndrome recovery and BGF threshold monotonicity (`QcMdpcBike.lean`), exact Pratt primality and Artin primitive-root-2 certificates for `148,013` and `180,259` (`NumberTheory.lean`), QuickSilver VOLEitH soundness (`259.0b` QROM), WOTS+C unforgeability, 14-bit rounding, RS/RM & Plain-LWE decoding, Shamir secrecy, and physics/wire inequalities, plus live bit-for-bit Lean 4 ↔ compiled Rust cross-verification (`python analysis/lean_rust_crosscheck.py`). These proofs do **not** prove asymptotic hardness of SD, MQ, QC-MDPC, or LWE, nor mechanically verify compiled Rust machine code.
-- **Constant-Time `dudect` Timing Audit (`bastion timing-audit`):** Randomized interleaved Welch's $t$-tests (5%–95% trimmed) across 10 constant-time primitives (`ct_gf16_mul`, `ct_gf16_inv`, `ct_gf256_mul`, `ct_gf256_inv`, `f264_mul`, `f520_mul`, `ct_eq`, `code_kem::decaps`, `plain_lwe_kem::decaps`, and `mdpc_kem::decaps` valid vs. invalid) report **`max |t| = 3.355 < 4.5`** (`bike_decaps_t = -0.344`).
+- **Constant-Time `dudect` Timing Audit (`bastion timing-audit`):** Randomized interleaved Welch's $t$-tests (5%–95% trimmed) across 11 constant-time primitives (`ct_gf16_mul`, `ct_gf16_inv`, `ct_gf256_mul`, `ct_gf256_inv`, `f264_mul`, `f520_mul`, `ct_eq`, `rs_decode_0err_vs_32err`, `code_kem::decaps`, `plain_lwe_kem::decaps`, and `mdpc_kem::decaps` valid vs. invalid) report **`max |t| = 3.011 < 4.5`** (`rs_decode_0err_vs_32err_t = 0.082`, `bike_decaps_t = -0.605`, `plain_lwe_decaps_t = 0.323`).
 
 ---
 

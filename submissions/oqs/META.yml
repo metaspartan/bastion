@@ -1,5 +1,5 @@
 name: BastionPQ-512
-version: 9.1.0
+version: 9.2.0
 maturity: experimental-research-prototype
 type: hybrid-pqc-suite
 claimed-nist-level: 5+
@@ -74,20 +74,20 @@ signatures:
     structured-ring-free: true
     length-public-key: 637
     length-secret-key: 64
-    length-signature-exact: 35369
-    length-wire-pk-plus-sig: 36006
+    length-signature-exact: 73637
+    length-wire-pk-plus-sig: 74274
     assumptions:
-      - VOLEitH + QuickSilver over 5-Block F256 SD (19 trees x depth 13 + 17b grind, GF(2^264), 131.5b QROM FS / 264.5b Q ISD)
+      - VOLEitH + QuickSilver over 5-Block F256 SD (39 trees x depth 13 + 12b grind, GF(2^520), 259.0b QROM FS / 264.5b Q ISD)
   - name: BastionZKP-SD-512-Q256
     profile: ZeroLattice
     lattice-free: true
     structured-ring-free: true
     length-public-key: 637
     length-secret-key: 64
-    length-signature-exact: 76598
-    length-wire-pk-plus-sig: 77235
+    length-signature-exact: 73637
+    length-wire-pk-plus-sig: 74274
     assumptions:
-      - VOLEitH + QuickSilver over 5-Block F256 SD (42 trees x depth 12 + 12b grind, GF(2^520), 257.5b QROM FS / 264.5b Q ISD)
+      - VOLEitH + QuickSilver over 5-Block F256 SD (39 trees x depth 13 + 12b grind, GF(2^520), 259.0b QROM FS / 264.5b Q ISD)
   - name: BastionMQ-512
     profile: ZeroLattice
     lattice-free: true
@@ -106,14 +106,14 @@ signatures:
     length-public-key-compact: 64
     length-public-key-full: 765
     length-secret-key: 64
-    length-signature-exact: 125217
-    length-wire-self-contained-pk-plus-sig: 125982
+    length-signature-exact: 163485
+    length-wire-self-contained-pk-plus-sig: 164250
     assumptions:
       - Dual-Hash Stateless Hypertree WOTS+C / FORS+C (SHA3-512 + BLAKE3-512, n=64, h=70, d=10, w=128, 89840 B)
-      - VOLEitH + QuickSilver 5-Block F256 SD (35369 B)
+      - VOLEitH + QuickSilver 5-Block F256 SD (73637 B, 259.0b QROM)
 implementations:
   - name: clean-rust-c99-abi
-    version: 7.0.0
+    version: 9.2.0
     zero-lattice-build-flag: cargo build -p bastion-pq --no-default-features
     supported-platforms:
       - architecture: x86_64

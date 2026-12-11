@@ -1,7 +1,7 @@
 use crate::aead;
 use crate::ct::{ct_eq, zeroize_bytes};
 use crate::mdpc_kem::{self, BikeCiphertext, BikePublicKey, BikeSecretKey};
-use crate::mq_sig::{self, MqPublicKey, MqSecretKey};
+use crate::mq_sig::{self, MqPublicKey, MqSecretKey, MqVariant};
 use crate::rng;
 use core::fmt;
 
@@ -84,6 +84,9 @@ pub fn generate_signing_keypair() -> Result<(MqPublicKey, MqSecretKey), BastionE
 }
 
 pub fn sign_tiny_framed(sk: &MqSecretKey, msg: &[u8]) -> Result<Vec<u8>, BastionError> {
+    if sk.variant != MqVariant::Tiny240 {
+        return Err(BastionError::KeyParseError);
+    }
     let rand = SecretBytes::<64>::random()?;
     let mut transcript = Vec::with_capacity(4 + msg.len());
     transcript.extend_from_slice(&SIGNED_MSG_MAGIC);
@@ -97,6 +100,9 @@ pub fn sign_tiny_framed(sk: &MqSecretKey, msg: &[u8]) -> Result<Vec<u8>, Bastion
 }
 
 pub fn verify_tiny_framed(pk: &MqPublicKey, framed: &[u8]) -> Result<Vec<u8>, BastionError> {
+    if pk.variant != MqVariant::Tiny240 {
+        return Err(BastionError::KeyParseError);
+    }
     let min_len = 4 + mq_sig::MQ_TINY_SIG_BYTES;
     if framed.len() < min_len {
         return Err(BastionError::InvalidLength);
@@ -115,19 +121,34 @@ pub fn verify_tiny_framed(pk: &MqPublicKey, framed: &[u8]) -> Result<Vec<u8>, Ba
     Ok(msg.to_vec())
 }
 
+fn build_bound_aad(recipient_pk_commit: &[u8; 64], aad: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(8 + 64 + 8 + aad.len());
+    out.extend_from_slice(b"BPQ9-AAD");
+    out.extend_from_slice(recipient_pk_commit);
+    out.extend_from_slice(&(aad.len() as u64).to_le_bytes());
+    out.extend_from_slice(aad);
+    out
+}
+
 pub fn seal_box(
     recipient_pk: &BikePublicKey,
     sender_sk: &MqSecretKey,
     aad: &[u8],
     plaintext: &[u8],
 ) -> Result<Vec<u8>, BastionError> {
+    if sender_sk.variant != MqVariant::Tiny240 {
+        return Err(BastionError::KeyParseError);
+    }
     let m_seed = SecretBytes::<64>::random()?;
     let nonce_sec = SecretBytes::<32>::random()?;
     let sig_rand = SecretBytes::<64>::random()?;
 
+    let recip_commit = recipient_pk.compact_commitment();
+    let bound_aad = build_bound_aad(&recip_commit, aad);
+
     let (kem_ct, mut ss) = mdpc_kem::encaps_from_seed(recipient_pk, *m_seed.as_bytes());
     let kem_ct_bytes = kem_ct.to_bytes();
-    let aead_ct = aead::encrypt(&ss, nonce_sec.as_bytes(), aad, plaintext);
+    let aead_ct = aead::encrypt(&ss, nonce_sec.as_bytes(), &bound_aad, plaintext);
     zeroize_bytes(&mut ss);
 
     let body_len = 4 + kem_ct_bytes.len() + 32 + aead_ct.len();
@@ -137,10 +158,9 @@ pub fn seal_box(
     out.extend_from_slice(nonce_sec.as_bytes());
     out.extend_from_slice(&aead_ct);
 
-    let mut sig_input = Vec::with_capacity(out.len() + 8 + aad.len());
+    let mut sig_input = Vec::with_capacity(out.len() + bound_aad.len());
     sig_input.extend_from_slice(&out);
-    sig_input.extend_from_slice(&(aad.len() as u64).to_le_bytes());
-    sig_input.extend_from_slice(aad);
+    sig_input.extend_from_slice(&bound_aad);
     let sig = mq_sig::sign_hedged(sender_sk, &sig_input, sig_rand.as_bytes());
     out.extend_from_slice(&sig);
     Ok(out)
@@ -152,6 +172,9 @@ pub fn open_box(
     aad: &[u8],
     sealed: &[u8],
 ) -> Result<Vec<u8>, BastionError> {
+    if sender_pk.variant != MqVariant::Tiny240 {
+        return Err(BastionError::KeyParseError);
+    }
     let hdr_len = 4 + mdpc_kem::BIKE_CT_BYTES + 32;
     let min_len = hdr_len + aead::AEAD_TAG_BYTES + mq_sig::MQ_TINY_SIG_BYTES;
     if sealed.len() < min_len {
@@ -164,10 +187,12 @@ pub fn open_box(
     let body = &sealed[..sig_start];
     let sig = &sealed[sig_start..];
 
-    let mut sig_input = Vec::with_capacity(body.len() + 8 + aad.len());
+    let recip_commit = recipient_sk.pk.compact_commitment();
+    let bound_aad = build_bound_aad(&recip_commit, aad);
+
+    let mut sig_input = Vec::with_capacity(body.len() + bound_aad.len());
     sig_input.extend_from_slice(body);
-    sig_input.extend_from_slice(&(aad.len() as u64).to_le_bytes());
-    sig_input.extend_from_slice(aad);
+    sig_input.extend_from_slice(&bound_aad);
     if !mq_sig::verify(sender_pk, &sig_input, sig) {
         return Err(BastionError::SignatureInvalid);
     }
@@ -179,7 +204,8 @@ pub fn open_box(
     let aead_ct = &body[hdr_len..];
 
     let mut ss = mdpc_kem::decaps(recipient_sk, &kem_ct);
-    let pt = aead::decrypt(&ss, &nonce, aad, aead_ct).map_err(|_| BastionError::DecryptionFailed);
+    let pt = aead::decrypt(&ss, &nonce, &bound_aad, aead_ct).map_err(|_| BastionError::DecryptionFailed);
     zeroize_bytes(&mut ss);
+    zeroize_bytes(&mut nonce);
     pt
 }

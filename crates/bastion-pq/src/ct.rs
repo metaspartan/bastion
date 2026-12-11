@@ -1,5 +1,71 @@
+use core::hint::black_box;
 use core::ptr::write_volatile;
 use core::sync::atomic::{compiler_fence, Ordering};
+
+#[inline(never)]
+pub fn ct_barrier_u8(x: u8) -> u8 {
+    black_box(x)
+}
+
+#[inline(never)]
+pub fn ct_barrier_u16(x: u16) -> u16 {
+    black_box(x)
+}
+
+#[inline(never)]
+pub fn ct_barrier_u32(x: u32) -> u32 {
+    black_box(x)
+}
+
+#[inline(never)]
+pub fn ct_barrier_u64(x: u64) -> u64 {
+    black_box(x)
+}
+
+#[inline(always)]
+pub fn ct_nonzero_mask_u8(x: u8) -> u8 {
+    let v = ct_barrier_u8(x);
+    let t = (v | v.wrapping_neg()) >> 7;
+    ct_barrier_u8(0u8.wrapping_sub(t))
+}
+
+#[inline(always)]
+pub fn ct_zero_mask_u8(x: u8) -> u8 {
+    !ct_nonzero_mask_u8(x)
+}
+
+#[inline(always)]
+pub fn ct_eq_mask_u8(a: u8, b: u8) -> u8 {
+    ct_zero_mask_u8(a ^ b)
+}
+
+#[inline(always)]
+pub fn ct_eq_mask_usize(a: usize, b: usize) -> u64 {
+    let diff = ct_barrier_u64((a ^ b) as u64);
+    let nz = (diff | diff.wrapping_neg()) >> 63;
+    ct_barrier_u64(0u64.wrapping_sub(1u64 ^ nz))
+}
+
+#[inline(always)]
+pub fn ct_le_mask_u32(a: u32, b: u32) -> u8 {
+    let diff = (ct_barrier_u64(b as u64)).wrapping_sub(ct_barrier_u64(a as u64));
+    let borrow = (diff >> 63) as u8;
+    ct_barrier_u8(0u8.wrapping_sub(1u8 ^ borrow))
+}
+
+#[inline(always)]
+pub fn ct_gt_mask_i32(a: i32, b: i32) -> u32 {
+    let diff = (ct_barrier_u64(b as i64 as u64)).wrapping_sub(ct_barrier_u64(a as i64 as u64));
+    let neg = ((diff as i64) >> 63) & 1;
+    ct_barrier_u32(0u32.wrapping_sub(neg as u32))
+}
+
+#[inline(always)]
+pub fn ct_abs_i32(x: i32) -> i32 {
+    let v = ct_barrier_u32(x as u32) as i32;
+    let sign = v >> 31;
+    (v ^ sign).wrapping_sub(sign)
+}
 
 pub fn ct_eq(a: &[u8], b: &[u8]) -> bool {
     if a.len() != b.len() {
@@ -9,28 +75,34 @@ pub fn ct_eq(a: &[u8], b: &[u8]) -> bool {
     for i in 0..a.len() {
         diff |= a[i] ^ b[i];
     }
-    diff == 0
+    ct_barrier_u8(diff) == 0
 }
 
 pub fn ct_select(condition: bool, a: &[u8], b: &[u8], out: &mut [u8]) {
-    let mask = 0u8.wrapping_sub(condition as u8);
+    let mask = ct_barrier_u8(0u8.wrapping_sub(condition as u8));
+    let inv_mask = !mask;
     let n = out.len();
     for i in 0..n {
-        out[i] = (a[i] & mask) | (b[i] & !mask);
+        out[i] = (a[i] & mask) | (b[i] & inv_mask);
     }
 }
 
 #[inline]
-pub fn gf256_mul_ct(mut a: u8, mut b: u8) -> u8 {
-    let mut acc = 0u8;
-    for _ in 0..8 {
-        let mask = 0u8.wrapping_sub(b & 1);
-        acc ^= a & mask;
-        let hi = 0u8.wrapping_sub(a >> 7);
-        a = (a << 1) ^ (0x1Du8 & hi);
-        b >>= 1;
-    }
-    acc
+pub fn gf256_mul_ct(a: u8, b: u8) -> u8 {
+    let aa = a as u32;
+    let bb = b as u32;
+    let mut p = aa & 0u32.wrapping_sub(bb & 1);
+    p ^= (aa << 1) & 0u32.wrapping_sub((bb >> 1) & 1);
+    p ^= (aa << 2) & 0u32.wrapping_sub((bb >> 2) & 1);
+    p ^= (aa << 3) & 0u32.wrapping_sub((bb >> 3) & 1);
+    p ^= (aa << 4) & 0u32.wrapping_sub((bb >> 4) & 1);
+    p ^= (aa << 5) & 0u32.wrapping_sub((bb >> 5) & 1);
+    p ^= (aa << 6) & 0u32.wrapping_sub((bb >> 6) & 1);
+    p ^= (aa << 7) & 0u32.wrapping_sub((bb >> 7) & 1);
+    let hi = p >> 8;
+    let r = (p & 0xFF) ^ hi ^ (hi << 2) ^ (hi << 3) ^ (hi << 4);
+    let hi2 = r >> 8;
+    ((r & 0xFF) ^ hi2 ^ (hi2 << 2) ^ (hi2 << 3) ^ (hi2 << 4)) as u8
 }
 
 #[inline]
@@ -59,6 +131,15 @@ pub fn zeroize_bytes(buf: &mut [u8]) {
     compiler_fence(Ordering::SeqCst);
 }
 
+pub fn zeroize_u16(buf: &mut [u16]) {
+    for x in buf.iter_mut() {
+        unsafe {
+            write_volatile(x, 0);
+        }
+    }
+    compiler_fence(Ordering::SeqCst);
+}
+
 pub fn zeroize_i32(buf: &mut [i32]) {
     for x in buf.iter_mut() {
         unsafe {
@@ -69,6 +150,15 @@ pub fn zeroize_i32(buf: &mut [i32]) {
 }
 
 pub fn zeroize_u64(buf: &mut [u64]) {
+    for x in buf.iter_mut() {
+        unsafe {
+            write_volatile(x, 0);
+        }
+    }
+    compiler_fence(Ordering::SeqCst);
+}
+
+pub fn zeroize_usize(buf: &mut [usize]) {
     for x in buf.iter_mut() {
         unsafe {
             write_volatile(x, 0);

@@ -1,4 +1,4 @@
-use crate::ct::{ct_eq, zeroize_bytes};
+use crate::ct::{ct_eq, ct_nonzero_mask_u8, ct_zero_mask_u8, zeroize_bytes};
 use crate::hash::{bastion_hash_512_chunks, bastion_xof_chunks};
 
 pub const MQ_M: usize = 272;
@@ -218,17 +218,6 @@ pub fn gf16_inv_ct(a: u8) -> u8 {
     let a4 = gf16_mul_ct(a2, a2);
     let a8 = gf16_mul_ct(a4, a4);
     gf16_mul_ct(gf16_mul_ct(a2, a4), a8)
-}
-
-#[inline]
-fn ct_nonzero_mask_u8(x: u8) -> u8 {
-    let t = (x | x.wrapping_neg()) >> 7;
-    0u8.wrapping_sub(t)
-}
-
-#[inline]
-fn ct_zero_mask_u8(x: u8) -> u8 {
-    !ct_nonzero_mask_u8(x)
 }
 
 #[inline]
@@ -472,10 +461,11 @@ pub fn keygen_tiny_from_seed(seed: [u8; 64]) -> (MqPublicKey, MqSecretKey) {
 pub fn keygen_variant_from_seed(variant: MqVariant, seed: [u8; 64]) -> (MqPublicKey, MqSecretKey) {
     let spec = spec_for(variant);
     let seed_pk = bastion_hash_512_chunks(spec.dom_pkseed, &[&seed]);
-    let seed_o = bastion_hash_512_chunks(spec.dom_oseed, &[&seed]);
+    let mut seed_o = bastion_hash_512_chunks(spec.dom_oseed, &[&seed]);
     let prf_key = bastion_hash_512_chunks(spec.dom_prf, &[&seed]);
 
     let o_mat = expand_oil_matrix(spec, &seed_o);
+    zeroize_bytes(&mut seed_o);
     let v_dim = spec.v;
     let o_dim = spec.o;
     let words = spec.m_words();
@@ -799,7 +789,7 @@ pub fn sign_hedged(sk: &MqSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<u8>
             rhs[row] = val;
         }
 
-        if let Some(dx) = solve_linear_gf16_ct(m, cols, &mat_a, &rhs) {
+        if let Some(mut dx) = solve_linear_gf16_ct(m, cols, &mat_a, &rhs) {
             let mut x_sol = vec![0u8; cols];
             for idx in 0..cols {
                 x_sol[idx] = dx[idx] ^ r_oil[idx];
@@ -826,14 +816,30 @@ pub fn sign_hedged(sk: &MqSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<u8>
             for idx in 0..((k_dim * n_dim) / 2) {
                 sig.push((s_nibs[2 * idx] & 0x0F) | ((s_nibs[2 * idx + 1] & 0x0F) << 4));
             }
+            zeroize_bytes(&mut dx);
             zeroize_bytes(&mut r_oil);
             zeroize_bytes(&mut x_sol);
             zeroize_bytes(&mut v_vecs);
+            zeroize_bytes(&mut s_nibs);
+            zeroize_bytes(&mut mat_a);
+            zeroize_bytes(&mut rhs);
+            for col in &mut lv {
+                zeroize_bytes(col);
+            }
+            if !verify(&sk.pk, msg, &sig) {
+                zeroize_bytes(&mut sig);
+                panic!("BastionMQ-512 signing fault-injection check failed");
+            }
             return sig;
         }
 
         zeroize_bytes(&mut r_oil);
         zeroize_bytes(&mut v_vecs);
+        zeroize_bytes(&mut mat_a);
+        zeroize_bytes(&mut rhs);
+        for col in &mut lv {
+            zeroize_bytes(col);
+        }
         attempt = attempt.wrapping_add(1);
     }
 }

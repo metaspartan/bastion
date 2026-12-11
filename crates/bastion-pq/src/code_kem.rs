@@ -1,4 +1,8 @@
-use crate::ct::{ct_eq, ct_select, gf256_inv_ct, gf256_mul_ct, zeroize_bytes, zeroize_u64};
+use crate::ct::{
+    ct_abs_i32, ct_barrier_u8, ct_eq, ct_gt_mask_i32, ct_le_mask_u32, ct_nonzero_mask_u8,
+    ct_select, ct_zero_mask_u8, gf256_inv_ct, gf256_mul_ct, zeroize_bytes, zeroize_i32,
+    zeroize_u64, zeroize_usize,
+};
 use crate::hash::{bastion_hash_512_chunks, bastion_xof_chunks};
 
 pub const PARAM_P: usize = 180_259;
@@ -17,6 +21,7 @@ pub const CODE_SK_BYTES: usize = 64 + 64 + CODE_PK_BYTES;
 pub const CODE_CT_BYTES: usize = 2 * PARAM_BYTES + 64;
 
 const GF_POLY: u16 = 0x11D;
+const TAIL_PAD_MASK: u8 = !((1u8 << (PARAM_P & 7)) - 1);
 
 struct GfTables {
     exp: [u8; 512],
@@ -63,7 +68,7 @@ fn rs_generator(t: &GfTables) -> [u8; 65] {
     g
 }
 
-fn rs_encode(msg: &[u8; RS_K]) -> [u8; RS_N] {
+pub fn rs_encode_block(msg: &[u8; RS_K]) -> [u8; RS_N] {
     let t = build_gf_tables();
     let gen = rs_generator(&t);
     let mut rem = [0u8; 64];
@@ -77,13 +82,13 @@ fn rs_encode(msg: &[u8; RS_K]) -> [u8; RS_N] {
     let mut cw = [0u8; RS_N];
     cw[..64].copy_from_slice(&rem);
     cw[64..].copy_from_slice(msg);
+    zeroize_bytes(&mut rem);
     cw
 }
 
-fn rs_decode(received: &[u8; RS_N]) -> [u8; RS_K] {
+pub fn rs_decode_block_ct(received: &[u8; RS_N]) -> [u8; RS_K] {
     let t = build_gf_tables();
     let mut syn = [0u8; 64];
-    let mut all_zero = true;
     for i in 0..64 {
         let alpha_i = t.exp[i + 1];
         let mut acc = 0u8;
@@ -91,54 +96,41 @@ fn rs_decode(received: &[u8; RS_N]) -> [u8; RS_K] {
             acc = gf_mul(&t, acc, alpha_i) ^ received[j];
         }
         syn[i] = acc;
-        if acc != 0 {
-            all_zero = false;
-        }
-    }
-    if all_zero {
-        let mut out = [0u8; RS_K];
-        out.copy_from_slice(&received[64..]);
-        return out;
     }
 
     let mut c = [0u8; 65];
-    let mut b = [0u8; 65];
+    let mut b_shift = [0u8; 65];
     c[0] = 1;
-    b[0] = 1;
-    let mut l = 0usize;
-    let mut m = 1usize;
-    let mut bb = 1u8;
+    b_shift[1] = 1;
+    let mut l: u32 = 0;
+    let mut bb: u8 = 1;
 
-    for n in 0..64 {
+    for n in 0..64usize {
         let mut d = syn[n];
-        for i in 1..=l {
+        for i in 1..=n {
             d ^= gf_mul(&t, c[i], syn[n - i]);
         }
-        if d == 0 {
-            m += 1;
-        } else if 2 * l <= n {
-            let temp = c;
-            let coef = gf_mul(&t, d, gf_inv(&t, bb));
-            for i in m..65 {
-                c[i] ^= gf_mul(&t, coef, b[i - m]);
-            }
-            l = n + 1 - l;
-            b = temp;
-            bb = d;
-            m = 1;
-        } else {
-            let coef = gf_mul(&t, d, gf_inv(&t, bb));
-            for i in m..65 {
-                c[i] ^= gf_mul(&t, coef, b[i - m]);
-            }
-            m += 1;
+        let d_nz = ct_nonzero_mask_u8(d);
+        let cond_update = d_nz & ct_le_mask_u32(2 * l, n as u32);
+        let coef = gf_mul(&t, d, gf_inv(&t, bb)) & d_nz;
+        let temp = c;
+        for i in 0..65 {
+            c[i] ^= gf_mul(&t, coef, b_shift[i]);
         }
+        let new_l = (n as u32) + 1 - l;
+        let cu32 = 0u32.wrapping_sub((cond_update & 1) as u32);
+        l = (new_l & cu32) | (l & !cu32);
+        bb = (d & cond_update) | (bb & !cond_update);
+        for i in (1..65).rev() {
+            b_shift[i] = (temp[i - 1] & cond_update) | (b_shift[i - 1] & !cond_update);
+        }
+        b_shift[0] = 0;
     }
 
     let mut omega = [0u8; 64];
     for i in 0..64 {
         let mut acc = 0u8;
-        for j in 0..=i.min(l) {
+        for j in 0..=i {
             acc ^= gf_mul(&t, c[j], syn[i - j]);
         }
         omega[i] = acc;
@@ -148,36 +140,40 @@ fn rs_decode(received: &[u8; RS_N]) -> [u8; RS_K] {
     for pos in 0..RS_N {
         let x_inv = t.exp[(255 - pos) % 255];
         let mut eval_c = 0u8;
+        let mut eval_omega = 0u8;
         let mut x_pow = 1u8;
-        for j in 0..=l {
+        for j in 0..64usize {
             eval_c ^= gf_mul(&t, c[j], x_pow);
+            let lt_l = !ct_le_mask_u32(l, j as u32);
+            eval_omega ^= gf_mul(&t, omega[j] & lt_l, x_pow);
             x_pow = gf_mul(&t, x_pow, x_inv);
         }
-        if eval_c == 0 {
-            let mut eval_omega = 0u8;
-            let mut xp = 1u8;
-            for j in 0..l {
-                eval_omega ^= gf_mul(&t, omega[j], xp);
-                xp = gf_mul(&t, xp, x_inv);
-            }
-            let mut eval_deriv = 0u8;
-            let mut xp_even = 1u8;
-            let x_inv_sq = gf_mul(&t, x_inv, x_inv);
-            let mut j = 1usize;
-            while j <= l {
-                eval_deriv ^= gf_mul(&t, c[j], xp_even);
-                xp_even = gf_mul(&t, xp_even, x_inv_sq);
-                j += 2;
-            }
-            if eval_deriv != 0 {
-                let err = gf_mul(&t, eval_omega, gf_inv(&t, eval_deriv));
-                corrected[pos] ^= err;
-            }
+        eval_c ^= gf_mul(&t, c[64], x_pow);
+
+        let mut eval_deriv = 0u8;
+        let mut xp_even = 1u8;
+        let x_inv_sq = gf_mul(&t, x_inv, x_inv);
+        let mut j = 1usize;
+        while j <= 63 {
+            eval_deriv ^= gf_mul(&t, c[j], xp_even);
+            xp_even = gf_mul(&t, xp_even, x_inv_sq);
+            j += 2;
         }
+
+        let is_root = ct_zero_mask_u8(eval_c);
+        let deriv_nz = ct_nonzero_mask_u8(eval_deriv);
+        let deg_ok = ct_le_mask_u32(l, RS_T as u32);
+        let err = gf_mul(&t, eval_omega, gf_inv(&t, eval_deriv));
+        corrected[pos] ^= err & is_root & deriv_nz & deg_ok;
     }
 
     let mut out = [0u8; RS_K];
     out.copy_from_slice(&corrected[64..]);
+    zeroize_bytes(&mut syn);
+    zeroize_bytes(&mut c);
+    zeroize_bytes(&mut b_shift);
+    zeroize_bytes(&mut omega);
+    zeroize_bytes(&mut corrected);
     out
 }
 
@@ -190,12 +186,11 @@ fn rm17_encode_byte(byte: u8) -> [u64; 2] {
         for k in 0..7 {
             bit ^= ((byte >> k) & 1) & (((x >> k) & 1) as u8);
         }
-        if bit != 0 {
-            if x < 64 {
-                lo |= 1u64 << x;
-            } else {
-                hi |= 1u64 << (x - 64);
-            }
+        let b64 = bit as u64;
+        if x < 64 {
+            lo |= b64 << x;
+        } else {
+            hi |= b64 << (x - 64);
         }
     }
     [lo, hi]
@@ -225,24 +220,25 @@ fn rm17_decode_soft(blocks: &[[u64; 2]; RM_REP]) -> u8 {
         }
         step <<= 1;
     }
-    let mut best_idx = 0usize;
+    let mut best_idx = 0u32;
     let mut best_abs = -1i32;
-    for i in 0..128 {
-        let v = scores[i].abs();
-        if v > best_abs {
-            best_abs = v;
-            best_idx = i;
-        }
+    let mut best_score = 0i32;
+    for i in 0..128u32 {
+        let s = scores[i as usize];
+        let v = ct_abs_i32(s);
+        let gt = ct_gt_mask_i32(v, best_abs);
+        let gt_i = gt as i32;
+        best_abs = (v & gt_i) | (best_abs & !gt_i);
+        best_idx = (i & gt) | (best_idx & !gt);
+        best_score = (s & gt_i) | (best_score & !gt_i);
     }
-    let mut byte = (best_idx & 0x7F) as u8;
-    if scores[best_idx] < 0 {
-        byte |= 0x80;
-    }
-    byte
+    zeroize_i32(&mut scores);
+    let sign_bit = (((best_score as u32) >> 31) as u8) << 7;
+    ((best_idx & 0x7F) as u8) | sign_bit
 }
 
 fn encode_message(msg: &[u8; 64]) -> Vec<u64> {
-    let rs_cw = rs_encode(msg);
+    let mut rs_cw = rs_encode_block(msg);
     let mut words = vec![0u64; PARAM_WORDS];
     let mut w_idx = 0usize;
     for &b in &rs_cw {
@@ -253,6 +249,7 @@ fn encode_message(msg: &[u8; 64]) -> Vec<u64> {
             w_idx += 2;
         }
     }
+    zeroize_bytes(&mut rs_cw);
     mask_top_word(&mut words);
     words
 }
@@ -269,7 +266,9 @@ fn decode_message(words: &[u64]) -> [u8; 64] {
         }
         rs_rec[i] = rm17_decode_soft(&blocks);
     }
-    rs_decode(&rs_rec)
+    let msg = rs_decode_block_ct(&rs_rec);
+    zeroize_bytes(&mut rs_rec);
+    msg
 }
 
 #[inline]
@@ -278,6 +277,11 @@ fn mask_top_word(words: &mut [u64]) {
     if rem != 0 {
         words[PARAM_WORDS - 1] &= (1u64 << rem) - 1;
     }
+}
+
+#[inline]
+fn tail_padding_valid(bytes: &[u8]) -> bool {
+    bytes.len() == PARAM_BYTES && (bytes[PARAM_BYTES - 1] & TAIL_PAD_MASK) == 0
 }
 
 fn words_to_bytes(words: &[u64]) -> Vec<u8> {
@@ -313,7 +317,7 @@ fn expand_dense(domain: &[u8], seed: &[u8; 64]) -> Vec<u64> {
 fn sample_fixed_weight(domain: &[u8], seed: &[u8; 64], weight: usize) -> Vec<usize> {
     let mut buf = vec![0u8; weight * 8 + 1024];
     bastion_xof_chunks(domain, &[seed], &mut buf);
-    let mut used = vec![false; PARAM_P];
+    let mut used = vec![0u8; PARAM_P];
     let mut positions = Vec::with_capacity(weight);
     let mut offset = 0usize;
     let mut counter = 0u64;
@@ -329,12 +333,14 @@ fn sample_fixed_weight(domain: &[u8], seed: &[u8; 64], weight: usize) -> Vec<usi
         offset += 4;
         if v < limit {
             let pos = v % PARAM_P;
-            if !used[pos] {
-                used[pos] = true;
+            if used[pos] == 0 {
+                used[pos] = 1;
                 positions.push(pos);
             }
         }
     }
+    zeroize_bytes(&mut buf);
+    zeroize_bytes(&mut used);
     positions
 }
 
@@ -358,17 +364,12 @@ fn poly_mul_sparse(dense: &[u64], sparse: &[usize]) -> Vec<u64> {
     for &shift in sparse {
         let ws = shift >> 6;
         let bs = shift & 63;
-        if bs == 0 {
-            for i in 0..PARAM_WORDS {
-                acc[i + ws] ^= dense[i];
-            }
-        } else {
-            let inv_bs = 64 - bs;
-            for i in 0..PARAM_WORDS {
-                let v = dense[i];
-                acc[i + ws] ^= v << bs;
-                acc[i + ws + 1] ^= v >> inv_bs;
-            }
+        let inv_bs = (64 - bs) & 63;
+        let nz_mask = 0u64.wrapping_sub(((bs | bs.wrapping_neg()) >> 63) as u64);
+        for i in 0..PARAM_WORDS {
+            let v = dense[i];
+            acc[i + ws] ^= v << bs;
+            acc[i + ws + 1] ^= (v >> inv_bs) & nz_mask;
         }
     }
     let mut res = vec![0u64; PARAM_WORDS];
@@ -387,6 +388,7 @@ fn poly_mul_sparse(dense: &[u64], sparse: &[usize]) -> Vec<u64> {
             res[i] ^= lo_part | hi_part;
         }
     }
+    zeroize_u64(&mut acc);
     mask_top_word(&mut res);
     res
 }
@@ -409,9 +411,13 @@ impl CodePublicKey {
         if bytes.len() != CODE_PK_BYTES {
             return Err("Invalid BastionCode-512 public key length");
         }
+        let s_slice = &bytes[64..];
+        if !tail_padding_valid(s_slice) {
+            return Err("Non-canonical BastionCode-512 public key padding bits");
+        }
         let mut seed_h = [0u8; 64];
         seed_h.copy_from_slice(&bytes[..64]);
-        let s_bytes = bytes[64..].to_vec();
+        let s_bytes = s_slice.to_vec();
         Ok(Self { seed_h, s_bytes })
     }
 }
@@ -427,6 +433,12 @@ impl Drop for CodeSecretKey {
     fn drop(&mut self) {
         zeroize_bytes(&mut self.seed_sk);
         zeroize_bytes(&mut self.z_implicit);
+    }
+}
+
+impl core::fmt::Debug for CodeSecretKey {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "CodeSecretKey([REDACTED])")
     }
 }
 
@@ -450,8 +462,13 @@ impl CodeCiphertext {
         if bytes.len() != CODE_CT_BYTES {
             return Err("Invalid BastionCode-512 ciphertext length");
         }
-        let u_bytes = bytes[..PARAM_BYTES].to_vec();
-        let v_bytes = bytes[PARAM_BYTES..2 * PARAM_BYTES].to_vec();
+        let u_slice = &bytes[..PARAM_BYTES];
+        let v_slice = &bytes[PARAM_BYTES..2 * PARAM_BYTES];
+        if !tail_padding_valid(u_slice) || !tail_padding_valid(v_slice) {
+            return Err("Non-canonical BastionCode-512 ciphertext padding bits");
+        }
+        let u_bytes = u_slice.to_vec();
+        let v_bytes = v_slice.to_vec();
         let mut d_tag = [0u8; 64];
         d_tag.copy_from_slice(&bytes[2 * PARAM_BYTES..]);
         Ok(Self {
@@ -468,13 +485,15 @@ pub fn keygen_from_seed(seed: [u8; 64]) -> (CodePublicKey, CodeSecretKey) {
     let z_implicit = bastion_hash_512_chunks(b"BASTION-CODE-SEED-Z-v1", &[&seed]);
 
     let h = expand_dense(b"BASTION-CODE-POLY-H-v1", &seed_h);
-    let x_pos = sample_fixed_weight(b"BASTION-CODE-VEC-X-v1", &seed_sk, PARAM_OMEGA);
-    let y_pos = sample_fixed_weight(b"BASTION-CODE-VEC-Y-v1", &seed_sk, PARAM_OMEGA);
+    let mut x_pos = sample_fixed_weight(b"BASTION-CODE-VEC-X-v1", &seed_sk, PARAM_OMEGA);
+    let mut y_pos = sample_fixed_weight(b"BASTION-CODE-VEC-Y-v1", &seed_sk, PARAM_OMEGA);
 
     let mut s = poly_mul_sparse(&h, &y_pos);
     let mut x_words = sparse_to_words(&x_pos);
     xor_words_inplace(&mut s, &x_words);
     zeroize_u64(&mut x_words);
+    zeroize_usize(&mut x_pos);
+    zeroize_usize(&mut y_pos);
 
     let pk = CodePublicKey {
         seed_h,
@@ -492,36 +511,50 @@ fn pke_encrypt(pk: &CodePublicKey, msg: &[u8; 64], theta: &[u8; 64]) -> (Vec<u8>
     let h = expand_dense(b"BASTION-CODE-POLY-H-v1", &pk.seed_h);
     let s = bytes_to_words(&pk.s_bytes);
 
-    let r1_pos = sample_fixed_weight(b"BASTION-CODE-R1-v1", theta, PARAM_OMEGA_R);
-    let r2_pos = sample_fixed_weight(b"BASTION-CODE-R2-v1", theta, PARAM_OMEGA_R);
-    let e_pos = sample_fixed_weight(b"BASTION-CODE-ERR-v1", theta, PARAM_OMEGA_E);
+    let mut r1_pos = sample_fixed_weight(b"BASTION-CODE-R1-v1", theta, PARAM_OMEGA_R);
+    let mut r2_pos = sample_fixed_weight(b"BASTION-CODE-R2-v1", theta, PARAM_OMEGA_R);
+    let mut e_pos = sample_fixed_weight(b"BASTION-CODE-ERR-v1", theta, PARAM_OMEGA_E);
 
     let mut u = poly_mul_sparse(&h, &r2_pos);
-    let r1_words = sparse_to_words(&r1_pos);
+    let mut r1_words = sparse_to_words(&r1_pos);
     xor_words_inplace(&mut u, &r1_words);
 
     let mut v = encode_message(msg);
-    let sr2 = poly_mul_sparse(&s, &r2_pos);
-    let e_words = sparse_to_words(&e_pos);
+    let mut sr2 = poly_mul_sparse(&s, &r2_pos);
+    let mut e_words = sparse_to_words(&e_pos);
     xor_words_inplace(&mut v, &sr2);
     xor_words_inplace(&mut v, &e_words);
 
-    (words_to_bytes(&u), words_to_bytes(&v))
+    let u_bytes = words_to_bytes(&u);
+    let v_bytes = words_to_bytes(&v);
+    zeroize_usize(&mut r1_pos);
+    zeroize_usize(&mut r2_pos);
+    zeroize_usize(&mut e_pos);
+    zeroize_u64(&mut r1_words);
+    zeroize_u64(&mut sr2);
+    zeroize_u64(&mut e_words);
+    zeroize_u64(&mut u);
+    zeroize_u64(&mut v);
+    (u_bytes, v_bytes)
 }
 
 fn pke_decrypt(sk: &CodeSecretKey, u_bytes: &[u8], v_bytes: &[u8]) -> [u8; 64] {
-    let y_pos = sample_fixed_weight(b"BASTION-CODE-VEC-Y-v1", &sk.seed_sk, PARAM_OMEGA);
+    let mut y_pos = sample_fixed_weight(b"BASTION-CODE-VEC-Y-v1", &sk.seed_sk, PARAM_OMEGA);
     let u = bytes_to_words(u_bytes);
     let mut v = bytes_to_words(v_bytes);
-    let uy = poly_mul_sparse(&u, &y_pos);
+    let mut uy = poly_mul_sparse(&u, &y_pos);
     xor_words_inplace(&mut v, &uy);
-    decode_message(&v)
+    let msg = decode_message(&v);
+    zeroize_usize(&mut y_pos);
+    zeroize_u64(&mut uy);
+    zeroize_u64(&mut v);
+    msg
 }
 
-pub fn encaps_from_seed(pk: &CodePublicKey, m: [u8; 64]) -> (CodeCiphertext, [u8; 64]) {
+pub fn encaps_from_seed(pk: &CodePublicKey, mut m: [u8; 64]) -> (CodeCiphertext, [u8; 64]) {
     let pk_bytes = pk.to_bytes();
     let pk_hash = bastion_hash_512_chunks(b"BASTION-CODE-PKH-v1", &[&pk_bytes]);
-    let theta = bastion_hash_512_chunks(b"BASTION-CODE-THETA-v1", &[&m, &pk_hash]);
+    let mut theta = bastion_hash_512_chunks(b"BASTION-CODE-THETA-v1", &[&m, &pk_hash]);
     let d_tag = bastion_hash_512_chunks(b"BASTION-CODE-DTAG-v1", &[&m, &pk_hash]);
     let (u_bytes, v_bytes) = pke_encrypt(pk, &m, &theta);
     let ct = CodeCiphertext {
@@ -531,30 +564,41 @@ pub fn encaps_from_seed(pk: &CodePublicKey, m: [u8; 64]) -> (CodeCiphertext, [u8
     };
     let ct_bytes = ct.to_bytes();
     let ss = bastion_hash_512_chunks(b"BASTION-CODE-SS-v1", &[&m, &ct_bytes, &pk_hash]);
+    zeroize_bytes(&mut theta);
+    zeroize_bytes(&mut m);
     (ct, ss)
 }
 
 pub fn decaps(sk: &CodeSecretKey, ct: &CodeCiphertext) -> [u8; 64] {
     let pk_bytes = sk.pk.to_bytes();
     let pk_hash = bastion_hash_512_chunks(b"BASTION-CODE-PKH-v1", &[&pk_bytes]);
-    let m_prime = pke_decrypt(sk, &ct.u_bytes, &ct.v_bytes);
-    let theta_prime = bastion_hash_512_chunks(b"BASTION-CODE-THETA-v1", &[&m_prime, &pk_hash]);
-    let d_prime = bastion_hash_512_chunks(b"BASTION-CODE-DTAG-v1", &[&m_prime, &pk_hash]);
-    let (u_prime, v_prime) = pke_encrypt(&sk.pk, &m_prime, &theta_prime);
+    let mut m_prime = pke_decrypt(sk, &ct.u_bytes, &ct.v_bytes);
+    let mut theta_prime = bastion_hash_512_chunks(b"BASTION-CODE-THETA-v1", &[&m_prime, &pk_hash]);
+    let mut d_prime = bastion_hash_512_chunks(b"BASTION-CODE-DTAG-v1", &[&m_prime, &pk_hash]);
+    let (mut u_prime, mut v_prime) = pke_encrypt(&sk.pk, &m_prime, &theta_prime);
 
-    let ok_u = ct_eq(&u_prime, &ct.u_bytes);
-    let ok_v = ct_eq(&v_prime, &ct.v_bytes);
-    let ok_d = ct_eq(&d_prime, &ct.d_tag);
-    let valid = ok_u && ok_v && ok_d;
+    let ok_u = ct_eq(&u_prime, &ct.u_bytes) as u8;
+    let ok_v = ct_eq(&v_prime, &ct.v_bytes) as u8;
+    let ok_d = ct_eq(&d_prime, &ct.d_tag) as u8;
+    let ok_pad = (tail_padding_valid(&ct.u_bytes) as u8) & (tail_padding_valid(&ct.v_bytes) as u8);
+    let valid = ct_barrier_u8(ok_u & ok_v & ok_d & ok_pad) == 1;
 
     let ct_bytes = ct.to_bytes();
-    let ss_real = bastion_hash_512_chunks(b"BASTION-CODE-SS-v1", &[&m_prime, &ct_bytes, &pk_hash]);
-    let ss_rej = bastion_hash_512_chunks(
+    let mut ss_real = bastion_hash_512_chunks(b"BASTION-CODE-SS-v1", &[&m_prime, &ct_bytes, &pk_hash]);
+    let mut ss_rej = bastion_hash_512_chunks(
         b"BASTION-CODE-REJ-v1",
         &[&sk.z_implicit, &ct_bytes, &pk_hash],
     );
 
     let mut out = [0u8; 64];
     ct_select(valid, &ss_real, &ss_rej, &mut out);
+
+    zeroize_bytes(&mut m_prime);
+    zeroize_bytes(&mut theta_prime);
+    zeroize_bytes(&mut d_prime);
+    zeroize_bytes(&mut u_prime);
+    zeroize_bytes(&mut v_prime);
+    zeroize_bytes(&mut ss_real);
+    zeroize_bytes(&mut ss_rej);
     out
 }

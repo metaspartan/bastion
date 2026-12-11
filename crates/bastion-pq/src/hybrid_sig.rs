@@ -64,6 +64,12 @@ impl Drop for CompactSigSecretKey {
     }
 }
 
+impl core::fmt::Debug for CompactSigSecretKey {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "CompactSigSecretKey([REDACTED])")
+    }
+}
+
 #[derive(Clone)]
 pub struct SelfContainedSignature {
     pub full_pk: BastionSigPublicKey,
@@ -127,6 +133,12 @@ pub struct BastionSigSecretKey {
     pub zkp_sk: ZkpSdSecretKey,
 }
 
+impl core::fmt::Debug for BastionSigSecretKey {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "BastionSigSecretKey([REDACTED])")
+    }
+}
+
 #[derive(Clone)]
 pub struct BastionSignature {
     pub slh_sig: Vec<u8>,
@@ -168,11 +180,14 @@ fn bound_transcript(pk: &BastionSigPublicKey, context: &[u8], msg: &[u8]) -> [u8
     )
 }
 
-pub fn keygen_from_seed(seed: [u8; 64]) -> (BastionSigPublicKey, BastionSigSecretKey) {
-    let seed_slh = bastion_hash_512_chunks(b"BASTION-HYBRID-SIG-KG-SLH-v1", &[&seed]);
-    let seed_zkp = bastion_hash_512_chunks(b"BASTION-HYBRID-SIG-KG-ZKP-v1", &[&seed]);
+pub fn keygen_from_seed(mut seed: [u8; 64]) -> (BastionSigPublicKey, BastionSigSecretKey) {
+    let mut seed_slh = bastion_hash_512_chunks(b"BASTION-HYBRID-SIG-KG-SLH-v1", &[&seed]);
+    let mut seed_zkp = bastion_hash_512_chunks(b"BASTION-HYBRID-SIG-KG-ZKP-v1", &[&seed]);
     let (slh_pk, slh_sk) = slh_sig::keygen_from_seed(seed_slh);
     let (zkp_pk, zkp_sk) = zkp_sd_sig::keygen_from_seed(seed_zkp);
+    crate::ct::zeroize_bytes(&mut seed_slh);
+    crate::ct::zeroize_bytes(&mut seed_zkp);
+    crate::ct::zeroize_bytes(&mut seed);
     (
         BastionSigPublicKey { slh_pk, zkp_pk },
         BastionSigSecretKey { slh_sk, zkp_sk },
@@ -195,11 +210,13 @@ pub fn sign_hedged(
         zkp_pk: sk.zkp_sk.pk.clone(),
     };
     let digest = bound_transcript(&pk, context, msg);
-    let rand_slh = bastion_hash_512_chunks(b"BASTION-HYBRID-SIG-R-SLH-v1", &[opt_rand, &digest]);
-    let rand_zkp = bastion_hash_512_chunks(b"BASTION-HYBRID-SIG-R-ZKP-v1", &[opt_rand, &digest]);
+    let mut rand_slh = bastion_hash_512_chunks(b"BASTION-HYBRID-SIG-R-SLH-v1", &[opt_rand, &digest]);
+    let mut rand_zkp = bastion_hash_512_chunks(b"BASTION-HYBRID-SIG-R-ZKP-v1", &[opt_rand, &digest]);
 
     let slh_sig = slh_sig::sign_hedged(&sk.slh_sk, &digest, &rand_slh);
     let zkp_sig = zkp_sd_sig::sign_hedged(&sk.zkp_sk, &digest, &rand_zkp);
+    crate::ct::zeroize_bytes(&mut rand_slh);
+    crate::ct::zeroize_bytes(&mut rand_zkp);
     BastionSignature { slh_sig, zkp_sig }
 }
 
@@ -214,7 +231,7 @@ pub fn sign(
 
 pub fn verify(pk: &BastionSigPublicKey, context: &[u8], msg: &[u8], sig: &BastionSignature) -> bool {
     let digest = bound_transcript(pk, context, msg);
-    let ok_slh = slh_sig::verify(&pk.slh_pk, &digest, &sig.slh_sig);
-    let ok_zkp = zkp_sd_sig::verify(&pk.zkp_pk, &digest, &sig.zkp_sig);
-    ok_slh && ok_zkp
+    let ok_slh = slh_sig::verify(&pk.slh_pk, &digest, &sig.slh_sig) as u8;
+    let ok_zkp = zkp_sd_sig::verify(&pk.zkp_pk, &digest, &sig.zkp_sig) as u8;
+    crate::ct::ct_barrier_u8(ok_slh & ok_zkp) == 1
 }

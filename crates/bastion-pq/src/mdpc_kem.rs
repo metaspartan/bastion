@@ -1,4 +1,7 @@
-use crate::ct::{ct_eq, ct_select, zeroize_bytes, zeroize_u64};
+use crate::ct::{
+    ct_barrier_u64, ct_barrier_u8, ct_eq, ct_eq_mask_usize, ct_select, zeroize_bytes, zeroize_u16,
+    zeroize_u64, zeroize_usize,
+};
 use crate::hash::{bastion_hash_512_chunks, bastion_xof_chunks};
 
 pub const BIKE_R: usize = 148_013;
@@ -17,9 +20,15 @@ const LAST_WORD_MASK: u64 = if LAST_WORD_BITS == 64 {
 } else {
     (1u64 << LAST_WORD_BITS) - 1
 };
+const TAIL_PAD_MASK: u8 = !((1u8 << (BIKE_R & 7)) - 1);
 const BGF_ITERS: usize = 7;
 const BGF_TAU: u16 = 5;
 const BGF_T_MIN: u16 = 141;
+
+#[inline]
+fn tail_padding_valid(bytes: &[u8]) -> bool {
+    bytes.len() == BIKE_R_BYTES && (bytes[BIKE_R_BYTES - 1] & TAIL_PAD_MASK) == 0
+}
 
 #[inline]
 fn mask_tail(a: &mut [u64]) {
@@ -259,28 +268,29 @@ fn rotate_left_poly(src: &[u64], shift: usize, dst: &mut [u64]) {
     let src_start = shift;
     let sw = src_start >> 6;
     let sb = src_start & 63;
+    let inv_sb = (64 - sb) & 63;
+    let sb_nz = 0u64.wrapping_sub(((sb | sb.wrapping_neg()) >> 63) as u64);
     let first_len = BIKE_R - shift;
     let first_words = (first_len + 63) / 64;
     for w in 0..first_words {
         let idx = sw + w;
         let lo = src[idx] >> sb;
-        let hi = if sb == 0 || idx + 1 >= BIKE_WORDS {
-            0
-        } else {
-            src[idx + 1] << (64 - sb)
-        };
+        let next_word = if idx + 1 < BIKE_WORDS { src[idx + 1] } else { 0 };
+        let hi = (next_word << inv_sb) & sb_nz;
         dst[w] = lo | hi;
     }
     let rem = first_len & 63;
-    if rem != 0 {
-        dst[first_words - 1] &= (1u64 << rem) - 1;
-    }
+    let rem_nz = 0u64.wrapping_sub(((rem | rem.wrapping_neg()) >> 63) as u64);
+    let rem_mask = ((1u64 << (rem & 63)).wrapping_sub(1) & rem_nz) | !rem_nz;
+    dst[first_words - 1] &= rem_mask;
     for w in first_words..BIKE_WORDS {
         dst[w] = 0;
     }
     let dst_bit = first_len;
     let dw0 = dst_bit >> 6;
     let db0 = dst_bit & 63;
+    let inv_db0 = (64 - db0) & 63;
+    let db0_nz = 0u64.wrapping_sub(((db0 | db0.wrapping_neg()) >> 63) as u64);
     let tail_words = (shift + 63) / 64;
     for i in 0..tail_words {
         let mut v = src[i];
@@ -289,17 +299,11 @@ fn rotate_left_poly(src: &[u64], shift: usize, dst: &mut [u64]) {
             v &= (1u64 << keep) - 1;
         }
         let dw = dw0 + i;
-        if db0 == 0 {
-            if dw < BIKE_WORDS {
-                dst[dw] ^= v;
-            }
-        } else {
-            if dw < BIKE_WORDS {
-                dst[dw] ^= v << db0;
-            }
-            if dw + 1 < BIKE_WORDS {
-                dst[dw + 1] ^= v >> (64 - db0);
-            }
+        if dw < BIKE_WORDS {
+            dst[dw] ^= v << db0;
+        }
+        if dw + 1 < BIKE_WORDS {
+            dst[dw + 1] ^= (v >> inv_db0) & db0_nz;
         }
     }
     mask_tail(dst);
@@ -319,6 +323,7 @@ fn compute_upc_bitsliced(syndrome: &[u64], h_pos: &[usize]) -> Vec<u16> {
             }
         }
     }
+    zeroize_u64(&mut rot);
     let mut upc = vec![0u16; BIKE_R];
     for i in 0..BIKE_R {
         let w = i >> 6;
@@ -328,6 +333,9 @@ fn compute_upc_bitsliced(syndrome: &[u64], h_pos: &[usize]) -> Vec<u16> {
             val |= (((planes[pl][w] >> b) & 1) as u16) << pl;
         }
         upc[i] = val;
+    }
+    for pl in &mut planes {
+        zeroize_u64(pl);
     }
     upc
 }
@@ -397,9 +405,9 @@ fn bgf_threshold(s_weight: usize) -> u16 {
 
 #[inline]
 fn ct_ge_u16(a: u16, b: u16) -> u64 {
-    let diff = (a as i32) - (b as i32);
-    let neg = ((diff >> 31) & 1) as u64;
-    1u64 ^ neg
+    let diff = (ct_barrier_u64(a as u64)).wrapping_sub(ct_barrier_u64(b as u64));
+    let borrow = (diff >> 63) & 1;
+    ct_barrier_u64(1u64 ^ borrow)
 }
 
 fn update_syndrome(s_orig: &[u64], e0: &[u64], e1: &[u64], h0_pos: &[usize], h1_pos: &[usize]) -> Vec<u64> {
@@ -421,7 +429,7 @@ fn bgf_decode(s_orig: &[u64], h0_pos: &[usize], h1_pos: &[usize]) -> (Vec<u64>, 
     for iter in 0..BGF_ITERS {
         let s_wt = poly_weight(&s);
         let thresh = bgf_threshold(s_wt);
-        let (upc0, upc1) = std::thread::scope(|sc| {
+        let (mut upc0, mut upc1) = std::thread::scope(|sc| {
             let t0 = sc.spawn(|| compute_upc_bitsliced(&s, h0_pos));
             let u1 = compute_upc_bitsliced(&s, h1_pos);
             (t0.join().unwrap(), u1)
@@ -447,10 +455,12 @@ fn bgf_decode(s_orig: &[u64], h0_pos: &[usize], h1_pos: &[usize]) -> (Vec<u64>, 
             gray0[w] |= g0 << b;
             gray1[w] |= g1 << b;
         }
+        zeroize_u16(&mut upc0);
+        zeroize_u16(&mut upc1);
         s = update_syndrome(s_orig, &e0, &e1, h0_pos, h1_pos);
 
         if iter == 0 {
-            let (upc0_b, upc1_b) = std::thread::scope(|sc| {
+            let (mut upc0_b, mut upc1_b) = std::thread::scope(|sc| {
                 let t0 = sc.spawn(|| compute_upc_bitsliced(&s, h0_pos));
                 let u1 = compute_upc_bitsliced(&s, h1_pos);
                 (t0.join().unwrap(), u1)
@@ -464,9 +474,11 @@ fn bgf_decode(s_orig: &[u64], h0_pos: &[usize], h1_pos: &[usize]) -> (Vec<u64>, 
                 e0[w] ^= (ct_ge_u16(upc0_b[i], masked_t) & is_b0) << b;
                 e1[w] ^= (ct_ge_u16(upc1_b[i], masked_t) & is_b1) << b;
             }
+            zeroize_u16(&mut upc0_b);
+            zeroize_u16(&mut upc1_b);
             s = update_syndrome(s_orig, &e0, &e1, h0_pos, h1_pos);
 
-            let (upc0_g, upc1_g) = std::thread::scope(|sc| {
+            let (mut upc0_g, mut upc1_g) = std::thread::scope(|sc| {
                 let t0 = sc.spawn(|| compute_upc_bitsliced(&s, h0_pos));
                 let u1 = compute_upc_bitsliced(&s, h1_pos);
                 (t0.join().unwrap(), u1)
@@ -479,8 +491,14 @@ fn bgf_decode(s_orig: &[u64], h0_pos: &[usize], h1_pos: &[usize]) -> (Vec<u64>, 
                 e0[w] ^= (ct_ge_u16(upc0_g[i], masked_t) & is_g0) << b;
                 e1[w] ^= (ct_ge_u16(upc1_g[i], masked_t) & is_g1) << b;
             }
+            zeroize_u16(&mut upc0_g);
+            zeroize_u16(&mut upc1_g);
             s = update_syndrome(s_orig, &e0, &e1, h0_pos, h1_pos);
         }
+        zeroize_u64(&mut black0);
+        zeroize_u64(&mut black1);
+        zeroize_u64(&mut gray0);
+        zeroize_u64(&mut gray1);
     }
     (e0, e1, s)
 }
@@ -498,6 +516,9 @@ impl BikePublicKey {
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, &'static str> {
         if bytes.len() != BIKE_PK_BYTES {
             return Err("Invalid BastionBIKE-512 public key length");
+        }
+        if !tail_padding_valid(bytes) {
+            return Err("Non-canonical BastionBIKE-512 public key padding bits");
         }
         Ok(Self {
             h_bytes: bytes.to_vec(),
@@ -559,7 +580,11 @@ impl BikeCiphertext {
         if bytes.len() != BIKE_CT_BYTES {
             return Err("Invalid BastionBIKE-512 ciphertext length");
         }
-        let c0_bytes = bytes[..BIKE_R_BYTES].to_vec();
+        let c0_slice = &bytes[..BIKE_R_BYTES];
+        if !tail_padding_valid(c0_slice) {
+            return Err("Non-canonical BastionBIKE-512 ciphertext padding bits");
+        }
+        let c0_bytes = c0_slice.to_vec();
         let mut c1 = [0u8; 64];
         c1.copy_from_slice(&bytes[BIKE_R_BYTES..]);
         Ok(Self { c0_bytes, c1 })
@@ -567,8 +592,8 @@ impl BikeCiphertext {
 }
 
 pub fn keygen_from_seed(seed: [u8; 64]) -> (BikePublicKey, BikeSecretKey) {
-    let seed_h0 = bastion_hash_512_chunks(b"BASTION-BIKE-H0-v8", &[&seed]);
-    let seed_h1 = bastion_hash_512_chunks(b"BASTION-BIKE-H1-v8", &[&seed]);
+    let mut seed_h0 = bastion_hash_512_chunks(b"BASTION-BIKE-H0-v8", &[&seed]);
+    let mut seed_h1 = bastion_hash_512_chunks(b"BASTION-BIKE-H1-v8", &[&seed]);
     let sigma = bastion_hash_512_chunks(b"BASTION-BIKE-SIGMA-v8", &[&seed]);
 
     let h0_pos = sample_sparse_positions(b"BASTION-BIKE-POS0-v8", &seed_h0, BIKE_D, BIKE_R);
@@ -579,6 +604,8 @@ pub fn keygen_from_seed(seed: [u8; 64]) -> (BikePublicKey, BikeSecretKey) {
     let h = poly_mul_sparse_mod(&h0_inv, &h1_pos);
     let h_bytes = poly_to_bytes(&h);
 
+    zeroize_bytes(&mut seed_h0);
+    zeroize_bytes(&mut seed_h1);
     zeroize_u64(&mut h0);
     zeroize_u64(&mut h0_inv);
 
@@ -593,8 +620,8 @@ pub fn keygen_from_seed(seed: [u8; 64]) -> (BikePublicKey, BikeSecretKey) {
     (pk, sk)
 }
 
-pub fn encaps_from_seed(pk: &BikePublicKey, m_seed: [u8; 64]) -> (BikeCiphertext, [u8; BIKE_SS_BYTES]) {
-    let (_e0_pos, e1_pos, mut e0, mut e1) = sample_error_pair(&m_seed, &pk.h_bytes);
+pub fn encaps_from_seed(pk: &BikePublicKey, mut m_seed: [u8; 64]) -> (BikeCiphertext, [u8; BIKE_SS_BYTES]) {
+    let (mut e0_pos, mut e1_pos, mut e0, mut e1) = sample_error_pair(&m_seed, &pk.h_bytes);
     let h = bytes_to_poly(&pk.h_bytes);
     let mut c0 = poly_mul_sparse_mod(&h, &e1_pos);
     for w in 0..BIKE_WORDS {
@@ -603,55 +630,73 @@ pub fn encaps_from_seed(pk: &BikePublicKey, m_seed: [u8; 64]) -> (BikeCiphertext
     mask_tail(&mut c0);
     let c0_bytes = poly_to_bytes(&c0);
 
-    let e0_bytes = poly_to_bytes(&e0);
-    let e1_bytes = poly_to_bytes(&e1);
-    let mask = bastion_hash_512_chunks(b"BASTION-BIKE-L-v8", &[&e0_bytes, &e1_bytes]);
+    let mut e0_bytes = poly_to_bytes(&e0);
+    let mut e1_bytes = poly_to_bytes(&e1);
+    let mut mask = bastion_hash_512_chunks(b"BASTION-BIKE-L-v8", &[&e0_bytes, &e1_bytes]);
     let mut c1 = [0u8; 64];
     for i in 0..64 {
         c1[i] = m_seed[i] ^ mask[i];
     }
 
     let ss = bastion_hash_512_chunks(b"BASTION-BIKE-K-v8", &[&m_seed, &c0_bytes, &c1]);
+    zeroize_usize(&mut e0_pos);
+    zeroize_usize(&mut e1_pos);
     zeroize_u64(&mut e0);
     zeroize_u64(&mut e1);
+    zeroize_bytes(&mut e0_bytes);
+    zeroize_bytes(&mut e1_bytes);
+    zeroize_bytes(&mut mask);
+    zeroize_bytes(&mut m_seed);
 
     (BikeCiphertext { c0_bytes, c1 }, ss)
 }
 
 pub fn decaps(sk: &BikeSecretKey, ct: &BikeCiphertext) -> [u8; BIKE_SS_BYTES] {
     let c0 = bytes_to_poly(&ct.c0_bytes);
-    let s_orig = poly_mul_sparse_mod(&c0, &sk.h0_pos);
-    let (mut e0_hat, mut e1_hat, rem_s) = bgf_decode(&s_orig, &sk.h0_pos, &sk.h1_pos);
+    let mut s_orig = poly_mul_sparse_mod(&c0, &sk.h0_pos);
+    let (mut e0_hat, mut e1_hat, mut rem_s) = bgf_decode(&s_orig, &sk.h0_pos, &sk.h1_pos);
 
     let s_zero = poly_is_zero_ct(&rem_s);
-    let e0_bytes = poly_to_bytes(&e0_hat);
-    let e1_bytes = poly_to_bytes(&e1_hat);
-    let mask = bastion_hash_512_chunks(b"BASTION-BIKE-L-v8", &[&e0_bytes, &e1_bytes]);
+    let mut e0_bytes = poly_to_bytes(&e0_hat);
+    let mut e1_bytes = poly_to_bytes(&e1_hat);
+    let mut mask = bastion_hash_512_chunks(b"BASTION-BIKE-L-v8", &[&e0_bytes, &e1_bytes]);
 
     let mut m_prime = [0u8; 64];
     for i in 0..64 {
         m_prime[i] = ct.c1[i] ^ mask[i];
     }
 
-    let (_re0_pos, _re1_pos, mut re0, mut re1) = sample_error_pair(&m_prime, &sk.pk.h_bytes);
-    let re0_bytes = poly_to_bytes(&re0);
-    let re1_bytes = poly_to_bytes(&re1);
+    let (mut re0_pos, mut re1_pos, mut re0, mut re1) = sample_error_pair(&m_prime, &sk.pk.h_bytes);
+    let mut re0_bytes = poly_to_bytes(&re0);
+    let mut re1_bytes = poly_to_bytes(&re1);
 
-    let eq0 = ct_eq(&e0_bytes, &re0_bytes);
-    let eq1 = ct_eq(&e1_bytes, &re1_bytes);
-    let wt_ok = (poly_weight(&e0_hat) + poly_weight(&e1_hat)) == BIKE_T;
-    let valid = (s_zero == 1) & eq0 & eq1 & wt_ok;
+    let eq0 = ct_eq(&e0_bytes, &re0_bytes) as u8;
+    let eq1 = ct_eq(&e1_bytes, &re1_bytes) as u8;
+    let wt_ok = (ct_eq_mask_usize(poly_weight(&e0_hat) + poly_weight(&e1_hat), BIKE_T) & 1) as u8;
+    let pad_ok = tail_padding_valid(&ct.c0_bytes) as u8;
+    let valid = ct_barrier_u8(s_zero & eq0 & eq1 & wt_ok & pad_ok) == 1;
 
-    let ss_real = bastion_hash_512_chunks(b"BASTION-BIKE-K-v8", &[&m_prime, &ct.c0_bytes, &ct.c1]);
-    let ss_fake = bastion_hash_512_chunks(b"BASTION-BIKE-K-v8", &[&sk.sigma, &ct.c0_bytes, &ct.c1]);
+    let mut ss_real = bastion_hash_512_chunks(b"BASTION-BIKE-K-v8", &[&m_prime, &ct.c0_bytes, &ct.c1]);
+    let mut ss_fake = bastion_hash_512_chunks(b"BASTION-BIKE-K-v8", &[&sk.sigma, &ct.c0_bytes, &ct.c1]);
     let mut ss = [0u8; 64];
     ct_select(valid, &ss_real, &ss_fake, &mut ss);
 
+    zeroize_u64(&mut s_orig);
+    zeroize_u64(&mut rem_s);
     zeroize_u64(&mut e0_hat);
     zeroize_u64(&mut e1_hat);
     zeroize_u64(&mut re0);
     zeroize_u64(&mut re1);
+    zeroize_usize(&mut re0_pos);
+    zeroize_usize(&mut re1_pos);
+    zeroize_bytes(&mut e0_bytes);
+    zeroize_bytes(&mut e1_bytes);
+    zeroize_bytes(&mut re0_bytes);
+    zeroize_bytes(&mut re1_bytes);
+    zeroize_bytes(&mut mask);
     zeroize_bytes(&mut m_prime);
+    zeroize_bytes(&mut ss_real);
+    zeroize_bytes(&mut ss_fake);
     ss
 }
 

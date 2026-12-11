@@ -1,5 +1,15 @@
 # Changelog
 
+## [9.2.0] - 2026-12-11
+
+### Deep Side-Channel, IND-CCA2 Malleability, Fault-Injection, & Protocol Hardening
+- **Eliminated HQC Timing Oracle (`crates/bastion-pq/src/code_kem.rs`):** Rewrote `rs_decode_block_ct` (Berlekamp-Massey, Omega, Chien search, and Forney's algorithm) and `rm17_decode_soft` to be **100% branchless, fixed-iteration constant-time** with zero early return on all-zero syndromes, branchless `poly_mul_sparse` shifts, non-short-circuiting FO validation, and full secret buffer zeroization. Added `rs_decode_0err_vs_32err` to `bastion timing-audit`, measuring **`t = 0.082`** (`max |t| = 3.011 < 4.5` across all 11 primitives).
+- **Fixed Non-Canonical Padding-Bit IND-CCA2 Malleability (`mdpc_kem.rs`, `code_kem.rs`):** Enforced strict rejection of non-zero unused trailing padding bits (`BIKE_R % 8 = 5`, `PARAM_P % 8 = 3`) in `from_bytes` AND in constant-time `decaps` for `BastionBIKE-512` and `BastionCode-512`, plus branchless bit-shift masking in `rotate_left_poly` and full BGF/syndrome buffer zeroization.
+- **LLVM Optimization Barriers & Loop-Free `gf256_mul_ct` (`crates/bastion-pq/src/ct.rs`):** Added `#[inline(never)]` `black_box` barriers (`ct_barrier_u8/u16/u32/u64`), branchless mask/comparison primitives, `zeroize_u16`/`zeroize_usize`, and a loop-free unrolled `u32` carry-less `gf256_mul_ct` (`dudect t = -2.811`, `gf256_inv t = -0.074`).
+- **Bellcore / Glitch Fault-Injection Countermeasures (`mq_sig.rs`, `zkp_sd_sig.rs`, `slh_sig.rs`):** Added sign-then-verify fault detection in `mq_sig::sign_hedged` (zeroizing & aborting on any corrupted signature before emission), algebraic $s_i \cdot q(j) = 0$ fault verification + branchless constant-time vanishing polynomial construction in `zkp_sd_sig.rs`, and root-equality fault verification in `slh_sig::sign_hedged`.
+- **Protocol, UKS, Overflow, & Redacted-Debug Hardening (`easy.rs`, `cert.rs`, `ratchet.rs`, `threshold.rs`, `hybrid_*.rs`, `plain_lwe_kem.rs`):** Bound `recipient_pk.compact_commitment()` into `easy::seal_box` AEAD AAD & signature transcript (preventing Unknown Key-Share / surreptitious forwarding), enforced `MqVariant::Tiny240` on `easy` helpers, replaced certificate framing arithmetic with `checked_add` and version/window validation, zeroized all intermediate secret buffers, and added `[REDACTED]` `Debug` across all 10 secret key/session/share types.
+- **Expanded Verification:** Added 5 dedicated adversarial tests (**57 Hybrid / 51 ZeroLattice = 108 Rust tests**), refreshed `test_vectors/bastion_kat.json`, passed 33/33 Lean 4 jobs + bit-for-bit Rust cross-check (`9.2.0`) + all C99 ABI binaries.
+
 ## [9.1.0] - 2026-12-10
 
 ### 100% Solar-Dyson-Safe `BastionZKP-SD-512` (`259.0b` QROM, `73,637 B`), Production-Hardened `easy` API, & Expanded Non-PQ/PQ Comparison Matrix

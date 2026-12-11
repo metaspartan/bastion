@@ -37,6 +37,16 @@ impl Drop for KeyShare {
     }
 }
 
+impl core::fmt::Debug for KeyShare {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            f,
+            "KeyShare(index={}, threshold={}, [REDACTED])",
+            self.index, self.threshold
+        )
+    }
+}
+
 pub fn split_secret_64_with_seed(
     secret: &[u8; 64],
     threshold: u8,

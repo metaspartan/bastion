@@ -41,6 +41,12 @@ impl Drop for CompactKemSecretKey {
     }
 }
 
+impl core::fmt::Debug for CompactKemSecretKey {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "CompactKemSecretKey([REDACTED])")
+    }
+}
+
 #[derive(Clone)]
 pub struct BastionKemPublicKey {
     pub code_pk: CodePublicKey,
@@ -69,6 +75,12 @@ impl BastionKemPublicKey {
 pub struct BastionKemSecretKey {
     pub code_sk: CodeSecretKey,
     pub plwe_sk: PlainLweSecretKey,
+}
+
+impl core::fmt::Debug for BastionKemSecretKey {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "BastionKemSecretKey([REDACTED])")
+    }
 }
 
 #[derive(Clone)]
@@ -107,7 +119,7 @@ fn combine_shared_secrets(
     }
     let pk_hash = bastion_hash_512_chunks(b"BASTION-HYBRID-KEM-PKH-v1", &[pk_bytes]);
     let ct_hash = bastion_hash_512_chunks(b"BASTION-HYBRID-KEM-CTH-v1", &[ct_bytes]);
-    let kdf_part = bastion_hash_512_chunks(
+    let mut kdf_part = bastion_hash_512_chunks(
         b"BASTION-HYBRID-KEM-COMBINE-v1",
         &[ss_code, ss_plwe, &ct_hash, &pk_hash],
     );
@@ -115,14 +127,19 @@ fn combine_shared_secrets(
     for i in 0..64 {
         final_ss[i] = xor_mix[i] ^ kdf_part[i];
     }
+    crate::ct::zeroize_bytes(&mut xor_mix);
+    crate::ct::zeroize_bytes(&mut kdf_part);
     final_ss
 }
 
-pub fn keygen_from_seed(seed: [u8; 64]) -> (BastionKemPublicKey, BastionKemSecretKey) {
-    let seed_code = bastion_hash_512_chunks(b"BASTION-HYBRID-KEM-KG-CODE-v1", &[&seed]);
-    let seed_plwe = bastion_hash_512_chunks(b"BASTION-HYBRID-KEM-KG-PLWE-v1", &[&seed]);
+pub fn keygen_from_seed(mut seed: [u8; 64]) -> (BastionKemPublicKey, BastionKemSecretKey) {
+    let mut seed_code = bastion_hash_512_chunks(b"BASTION-HYBRID-KEM-KG-CODE-v1", &[&seed]);
+    let mut seed_plwe = bastion_hash_512_chunks(b"BASTION-HYBRID-KEM-KG-PLWE-v1", &[&seed]);
     let (code_pk, code_sk) = code_kem::keygen_from_seed(seed_code);
     let (plwe_pk, plwe_sk) = plain_lwe_kem::keygen_from_seed(seed_plwe);
+    crate::ct::zeroize_bytes(&mut seed_code);
+    crate::ct::zeroize_bytes(&mut seed_plwe);
+    crate::ct::zeroize_bytes(&mut seed);
     (
         BastionKemPublicKey { code_pk, plwe_pk },
         BastionKemSecretKey { code_sk, plwe_sk },
@@ -136,16 +153,21 @@ pub fn keygen() -> Result<(BastionKemPublicKey, BastionKemSecretKey), &'static s
 
 pub fn encaps_from_seed(
     pk: &BastionKemPublicKey,
-    seed: [u8; 64],
+    mut seed: [u8; 64],
 ) -> (BastionKemCiphertext, [u8; 64]) {
-    let m_code = bastion_hash_512_chunks(b"BASTION-HYBRID-KEM-ENC-CODE-v1", &[&seed]);
-    let m_plwe = bastion_hash_512_chunks(b"BASTION-HYBRID-KEM-ENC-PLWE-v1", &[&seed]);
-    let (code_ct, ss_code) = code_kem::encaps_from_seed(&pk.code_pk, m_code);
-    let (plwe_ct, ss_plwe) = plain_lwe_kem::encaps_from_seed(&pk.plwe_pk, m_plwe);
+    let mut m_code = bastion_hash_512_chunks(b"BASTION-HYBRID-KEM-ENC-CODE-v1", &[&seed]);
+    let mut m_plwe = bastion_hash_512_chunks(b"BASTION-HYBRID-KEM-ENC-PLWE-v1", &[&seed]);
+    let (code_ct, mut ss_code) = code_kem::encaps_from_seed(&pk.code_pk, m_code);
+    let (plwe_ct, mut ss_plwe) = plain_lwe_kem::encaps_from_seed(&pk.plwe_pk, m_plwe);
     let ct = BastionKemCiphertext { code_ct, plwe_ct };
     let ct_bytes = ct.to_bytes();
     let pk_bytes = pk.to_bytes();
     let ss = combine_shared_secrets(&ss_code, &ss_plwe, &ct_bytes, &pk_bytes);
+    crate::ct::zeroize_bytes(&mut m_code);
+    crate::ct::zeroize_bytes(&mut m_plwe);
+    crate::ct::zeroize_bytes(&mut ss_code);
+    crate::ct::zeroize_bytes(&mut ss_plwe);
+    crate::ct::zeroize_bytes(&mut seed);
     (ct, ss)
 }
 
@@ -157,13 +179,16 @@ pub fn encaps(
 }
 
 pub fn decaps(sk: &BastionKemSecretKey, ct: &BastionKemCiphertext) -> [u8; 64] {
-    let ss_code = code_kem::decaps(&sk.code_sk, &ct.code_ct);
-    let ss_plwe = plain_lwe_kem::decaps(&sk.plwe_sk, &ct.plwe_ct);
+    let mut ss_code = code_kem::decaps(&sk.code_sk, &ct.code_ct);
+    let mut ss_plwe = plain_lwe_kem::decaps(&sk.plwe_sk, &ct.plwe_ct);
     let pk = BastionKemPublicKey {
         code_pk: sk.code_sk.pk.clone(),
         plwe_pk: sk.plwe_sk.pk.clone(),
     };
     let ct_bytes = ct.to_bytes();
     let pk_bytes = pk.to_bytes();
-    combine_shared_secrets(&ss_code, &ss_plwe, &ct_bytes, &pk_bytes)
+    let ss = combine_shared_secrets(&ss_code, &ss_plwe, &ct_bytes, &pk_bytes);
+    crate::ct::zeroize_bytes(&mut ss_code);
+    crate::ct::zeroize_bytes(&mut ss_plwe);
+    ss
 }

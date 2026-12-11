@@ -87,7 +87,11 @@ impl BastionCertificate {
         issuer_compact_pk: &CompactSigPublicKey,
         current_unix_time: u64,
     ) -> bool {
-        if current_unix_time < self.not_before_unix || current_unix_time > self.not_after_unix {
+        if self.version != 3
+            || self.not_before_unix > self.not_after_unix
+            || current_unix_time < self.not_before_unix
+            || current_unix_time > self.not_after_unix
+        {
             return false;
         }
         let tbs = Self::tbs_bytes(
@@ -127,18 +131,32 @@ impl BastionCertificate {
             return Err("Certificate truncated");
         }
         let tbs_len = u32::from_le_bytes(bytes[0..4].try_into().unwrap()) as usize;
-        let expected = 4 + tbs_len + HYBRID_SIG_PK_BYTES + HYBRID_SIG_BYTES;
+        let expected = 4usize
+            .checked_add(tbs_len)
+            .and_then(|v| v.checked_add(HYBRID_SIG_PK_BYTES))
+            .and_then(|v| v.checked_add(HYBRID_SIG_BYTES))
+            .ok_or("Certificate length overflow")?;
         if bytes.len() != expected || tbs_len < 162 {
             return Err("Invalid certificate framing");
         }
         let tbs = &bytes[4..4 + tbs_len];
         let version = u16::from_le_bytes(tbs[0..2].try_into().unwrap());
+        if version != 3 {
+            return Err("Unsupported certificate version");
+        }
         let serial = u64::from_le_bytes(tbs[2..10].try_into().unwrap());
         let not_before_unix = u64::from_le_bytes(tbs[10..18].try_into().unwrap());
         let not_after_unix = u64::from_le_bytes(tbs[18..26].try_into().unwrap());
+        if not_before_unix > not_after_unix {
+            return Err("Inverted certificate validity window");
+        }
         let capabilities = u32::from_le_bytes(tbs[26..30].try_into().unwrap());
         let subj_len = u32::from_le_bytes(tbs[30..34].try_into().unwrap()) as usize;
-        if 34 + subj_len + 128 != tbs_len {
+        let expected_tbs = 34usize
+            .checked_add(subj_len)
+            .and_then(|v| v.checked_add(128))
+            .ok_or("Certificate subject length overflow")?;
+        if expected_tbs != tbs_len {
             return Err("Invalid certificate subject length");
         }
         let subject = core::str::from_utf8(&tbs[34..34 + subj_len])

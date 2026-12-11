@@ -117,14 +117,16 @@ impl BastionRatchetSession {
         peer_code_pk: &CodePublicKey,
         seed: [u8; 64],
     ) -> CodeCiphertext {
-        let (ct, fresh_ss) = code_kem::encaps_from_seed(peer_code_pk, seed);
+        let (ct, mut fresh_ss) = code_kem::encaps_from_seed(peer_code_pk, seed);
         self.apply_rekey(&fresh_ss, true);
+        zeroize_bytes(&mut fresh_ss);
         ct
     }
 
     pub fn rekey_respond(&mut self, my_code_sk: &CodeSecretKey, ct: &CodeCiphertext) {
-        let fresh_ss = code_kem::decaps(my_code_sk, ct);
+        let mut fresh_ss = code_kem::decaps(my_code_sk, ct);
         self.apply_rekey(&fresh_ss, false);
+        zeroize_bytes(&mut fresh_ss);
     }
 
     fn apply_rekey(&mut self, fresh_ss: &[u8; 64], is_initiator: bool) {
@@ -160,5 +162,15 @@ impl Drop for BastionRatchetSession {
         zeroize_bytes(&mut self.root_key);
         zeroize_bytes(&mut self.send_chain);
         zeroize_bytes(&mut self.recv_chain);
+    }
+}
+
+impl core::fmt::Debug for BastionRatchetSession {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            f,
+            "BastionRatchetSession(epoch={}, send={}, recv={}, [KEYS REDACTED])",
+            self.epoch, self.send_counter, self.recv_counter
+        )
     }
 }

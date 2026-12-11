@@ -955,6 +955,22 @@ fn run_timing_audit() -> Result<(), String> {
         },
     );
 
+    let rs_msg = [0xA5u8; code_kem::RS_K];
+    let rs_cw_clean = code_kem::rs_encode_block(&rs_msg);
+    let mut rs_cw_32err = rs_cw_clean;
+    for i in 0..code_kem::RS_T {
+        rs_cw_32err[i * 4] ^= (i as u8).wrapping_mul(7).wrapping_add(1);
+    }
+    let t_rs_decode = measure_dudect(
+        200,
+        2,
+        |cls, _| cls,
+        |&cls| {
+            let cw = if cls { &rs_cw_clean } else { &rs_cw_32err };
+            black_box(code_kem::rs_decode_block_ct(black_box(cw)));
+        },
+    );
+
     println!("{{");
     println!("  \"suite_version\": \"{}\",", SUITE_VERSION);
     println!("  \"methodology\": \"dudect Welch t-test (5%-95% trimmed, |t| < 4.5 threshold)\",");
@@ -965,6 +981,7 @@ fn run_timing_audit() -> Result<(), String> {
     println!("  \"f264_mul_t\": {:.3},", t_f264_mul);
     println!("  \"f520_mul_t\": {:.3},", t_f520_mul);
     println!("  \"ct_eq_64b_t\": {:.3},", t_ct_eq);
+    println!("  \"rs_decode_0err_vs_32err_t\": {:.3},", t_rs_decode);
     println!("  \"code_kem_decaps_valid_vs_invalid_t\": {:.3},", t_code_decaps);
     println!("  \"plain_lwe_decaps_valid_vs_invalid_t\": {:.3},", t_lwe_decaps);
     println!("  \"bike_decaps_valid_vs_invalid_t\": {:.3},", t_bike_decaps);
@@ -976,6 +993,7 @@ fn run_timing_audit() -> Result<(), String> {
         t_f264_mul.abs(),
         t_f520_mul.abs(),
         t_ct_eq.abs(),
+        t_rs_decode.abs(),
         t_code_decaps.abs(),
         t_lwe_decaps.abs(),
         t_bike_decaps.abs(),

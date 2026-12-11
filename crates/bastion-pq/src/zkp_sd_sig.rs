@@ -1,4 +1,4 @@
-use crate::ct::{ct_eq, gf256_mul_ct, zeroize_bytes};
+use crate::ct::{ct_barrier_u8, ct_eq, ct_nonzero_mask_u8, gf256_mul_ct, zeroize_bytes};
 use crate::hash::{bastion_hash_512_chunks, bastion_tweak_512, bastion_xof_chunks};
 use std::sync::OnceLock;
 
@@ -282,31 +282,28 @@ fn sample_secret_vector(seed_s: &[u8; 64]) -> [u8; ZKP_N] {
 
 fn build_vanishing_polynomials(s: &[u8; ZKP_N]) -> [u8; ZKP_W] {
     let mut q_all = [0u8; ZKP_W];
-    let mut supp = [0usize; ZKP_BLOCK_W];
     let mut q_full = [0u8; ZKP_BLOCK_W + 1];
 
     for b in 0..ZKP_BLOCKS {
         let base = b * ZKP_BLOCK_N;
-        let mut cnt = 0usize;
-        for j in 0..ZKP_BLOCK_N {
-            if s[base + j] != 0 {
-                supp[cnt] = j;
-                cnt += 1;
-            }
-        }
         q_full.fill(0);
         q_full[0] = 1;
-        for deg in 0..ZKP_BLOCK_W {
-            let a = supp[deg] as u8;
-            for k in (0..=deg).rev() {
+        for j in 0..ZKP_BLOCK_N {
+            let nz = ct_nonzero_mask_u8(s[base + j]);
+            let inv_nz = !nz;
+            let a = j as u8;
+            for k in (0..ZKP_BLOCK_W).rev() {
                 let coeff = q_full[k];
-                q_full[k + 1] ^= coeff;
-                q_full[k] = gf256_mul_ct(coeff, a);
+                let next_k1 = q_full[k + 1] ^ coeff;
+                let next_k = gf256_mul_ct(coeff, a);
+                q_full[k + 1] = (next_k1 & nz) | (q_full[k + 1] & inv_nz);
+                q_full[k] = (next_k & nz) | (q_full[k] & inv_nz);
             }
         }
         let dst = b * ZKP_BLOCK_W;
         q_all[dst..dst + ZKP_BLOCK_W].copy_from_slice(&q_full[..ZKP_BLOCK_W]);
     }
+    zeroize_bytes(&mut q_full);
     q_all
 }
 
@@ -591,13 +588,20 @@ impl Drop for ZkpSdSecretKey {
     }
 }
 
+impl core::fmt::Debug for ZkpSdSecretKey {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "ZkpSdSecretKey([REDACTED])")
+    }
+}
+
 pub fn keygen_from_seed(seed: [u8; 64]) -> (ZkpSdPublicKey, ZkpSdSecretKey) {
     let seed_h = bastion_hash_512_chunks(b"BASTION-ZKPSD-SEEDH-v6", &[&seed]);
-    let seed_s = bastion_hash_512_chunks(b"BASTION-ZKPSD-SEEDS-v6", &[&seed]);
+    let mut seed_s = bastion_hash_512_chunks(b"BASTION-ZKPSD-SEEDS-v6", &[&seed]);
     let prf_key = bastion_hash_512_chunks(b"BASTION-ZKPSD-PRF-v6", &[&seed]);
 
     let h_tilde = expand_h_tilde(&seed_h);
     let secret_s = sample_secret_vector(&seed_s);
+    zeroize_bytes(&mut seed_s);
     let syndrome = mat_mul_systematic(&h_tilde, &secret_s);
     let q_poly = build_vanishing_polynomials(&secret_s);
 
@@ -632,7 +636,7 @@ fn sign_generic<F: ExtField>(
     witness[ZKP_K..].copy_from_slice(&sk.q_poly);
 
     let salt = bastion_hash_512_chunks(dom.salt, &[&sk.prf_key, opt_rand, msg]);
-    let master_root = bastion_hash_512_chunks(dom.roots, &[&sk.prf_key, &salt, msg]);
+    let mut master_root = bastion_hash_512_chunks(dom.roots, &[&sk.prf_key, &salt, msg]);
 
     let mut tree_nodes: Vec<Vec<[u8; 64]>> = vec![Vec::new(); trees];
     let mut tree_us: Vec<Vec<u8>> = vec![Vec::new(); trees];
@@ -733,10 +737,11 @@ fn sign_generic<F: ExtField>(
 
     let h1 = bastion_hash_512_chunks(dom.ch1, &[&pk_bytes, msg, &salt, &h_coms]);
     let chis: Vec<F> = derive_quicksilver_challenges(dom.qs_ch, &h1);
-    let m_tags: Vec<F> = combine_vole_columns(&v_cols, vole_bytes, delta_bits);
+    let mut m_tags: Vec<F> = combine_vole_columns(&v_cols, vole_bytes, delta_bits);
 
     let mut a0_acc = F::zero();
     let mut a1_acc = F::zero();
+    let mut fault_acc: u8 = 0;
 
     for i in 0..ZKP_N {
         let s_i = sk.secret_s[i];
@@ -763,6 +768,8 @@ fn sign_generic<F: ExtField>(
             m_qi.xor_mul_f8(&m_tags[q_base + k], pwk);
         }
 
+        fault_acc |= gf256_mul_ct(s_i, q_i);
+
         let term0 = m_si.mul(&m_qi);
         let mut term1 = m_si.mul_f8(q_i);
         term1.xor_mul_f8(&m_qi, s_i);
@@ -773,11 +780,18 @@ fn sign_generic<F: ExtField>(
         a1_acc.xor_inplace(&w1);
     }
 
+    if ct_barrier_u8(fault_acc) != 0 {
+        zeroize_bytes(&mut witness);
+        zeroize_bytes(&mut u0);
+        zeroize_bytes(&mut master_root);
+        panic!("BastionZKP-SD-512 signing fault-injection check failed");
+    }
+
     let mut u_star = F::zero();
     u_star
         .as_mut_slice()
         .copy_from_slice(&u0[ZKP_WITNESS_BYTES..vole_bytes]);
-    let v_star = horner_combine_mask(&m_tags[ZKP_WITNESS_BYTES..vole_bytes]);
+    let mut v_star = horner_combine_mask(&m_tags[ZKP_WITNESS_BYTES..vole_bytes]);
 
     let mut a1_tilde = a1_acc;
     a1_tilde.xor_inplace(&u_star);
@@ -826,6 +840,17 @@ fn sign_generic<F: ExtField>(
 
     zeroize_bytes(&mut witness);
     zeroize_bytes(&mut u0);
+    zeroize_bytes(&mut master_root);
+    zeroize_bytes(a0_acc.as_mut_slice());
+    zeroize_bytes(a1_acc.as_mut_slice());
+    zeroize_bytes(u_star.as_mut_slice());
+    zeroize_bytes(v_star.as_mut_slice());
+    for col in &mut v_cols {
+        zeroize_bytes(col);
+    }
+    for tag in &mut m_tags {
+        zeroize_bytes(tag.as_mut_slice());
+    }
     for nodes in &mut tree_nodes {
         for n in nodes.iter_mut() {
             zeroize_bytes(n);
@@ -1028,7 +1053,9 @@ fn verify_generic<F: ExtField>(
         &[&h1_check, a1_tilde.as_slice(), a0_check.as_slice(), &ctr_bytes],
     );
 
-    ct_eq(&h1, &h1_check) && ct_eq(&h2, &h2_check)
+    let ok1 = ct_eq(&h1, &h1_check) as u8;
+    let ok2 = ct_eq(&h2, &h2_check) as u8;
+    ct_barrier_u8(ok1 & ok2) == 1
 }
 
 pub fn sign_hedged(sk: &ZkpSdSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<u8> {

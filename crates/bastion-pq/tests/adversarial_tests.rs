@@ -686,3 +686,157 @@ fn adv_production_easy_sealed_box_redacted_debug_and_header_validation() {
         Err(bastion_pq::easy::BastionError::InvalidLength)
     );
 }
+
+#[test]
+fn adv_non_canonical_padding_bit_malleability_rejected() {
+    let mut drbg = rng::BastionDrbg::from_seed([0xD4u8; 64]);
+
+    let (bk_pk, bk_sk) = bastion_pq::mdpc_kem::keygen_from_seed(drbg.next_64());
+    let (bk_ct, bk_ss) = bastion_pq::mdpc_kem::encaps_from_seed(&bk_pk, drbg.next_64());
+    assert_eq!(bastion_pq::mdpc_kem::decaps(&bk_sk, &bk_ct), bk_ss);
+
+    let mut mal_bk_pk = bk_pk.to_bytes();
+    let pk_last = mal_bk_pk.len() - 1;
+    mal_bk_pk[pk_last] |= 0x80;
+    assert!(bastion_pq::mdpc_kem::BikePublicKey::from_bytes(&mal_bk_pk).is_err());
+
+    let mut mal_bk_ct_bytes = bk_ct.to_bytes();
+    mal_bk_ct_bytes[bastion_pq::mdpc_kem::BIKE_R_BYTES - 1] |= 0x80;
+    assert!(bastion_pq::mdpc_kem::BikeCiphertext::from_bytes(&mal_bk_ct_bytes).is_err());
+
+    let mut mal_bk_ct = bk_ct.clone();
+    mal_bk_ct.c0_bytes[bastion_pq::mdpc_kem::BIKE_R_BYTES - 1] |= 0x80;
+    let ss_mal = bastion_pq::mdpc_kem::decaps(&bk_sk, &mal_bk_ct);
+    assert_ne!(ss_mal, bk_ss);
+
+    let (cd_pk, cd_sk) = code_kem::keygen_from_seed(drbg.next_64());
+    let (cd_ct, cd_ss) = code_kem::encaps_from_seed(&cd_pk, drbg.next_64());
+    assert_eq!(code_kem::decaps(&cd_sk, &cd_ct), cd_ss);
+
+    let mut mal_cd_pk = cd_pk.to_bytes();
+    let cd_pk_last = mal_cd_pk.len() - 1;
+    mal_cd_pk[cd_pk_last] |= 0x80;
+    assert!(code_kem::CodePublicKey::from_bytes(&mal_cd_pk).is_err());
+
+    let mut mal_cd_ct_bytes = cd_ct.to_bytes();
+    mal_cd_ct_bytes[code_kem::PARAM_BYTES - 1] |= 0x80;
+    assert!(code_kem::CodeCiphertext::from_bytes(&mal_cd_ct_bytes).is_err());
+
+    let mut mal_cd_ct = cd_ct.clone();
+    mal_cd_ct.u_bytes[code_kem::PARAM_BYTES - 1] |= 0x80;
+    assert_ne!(code_kem::decaps(&cd_sk, &mal_cd_ct), cd_ss);
+}
+
+#[test]
+fn adv_rs_decode_ct_correctness_across_error_weights_0_to_32() {
+    let mut drbg = rng::BastionDrbg::from_seed([0xE9u8; 64]);
+    let msg = drbg.next_64();
+    let cw = code_kem::rs_encode_block(&msg);
+
+    for err_cnt in [0usize, 1, 2, 7, 16, 31, 32] {
+        let mut rx = cw;
+        for i in 0..err_cnt {
+            let pos = (i * 3 + 5) % code_kem::RS_N;
+            rx[pos] ^= (i as u8).wrapping_mul(13).wrapping_add(1);
+        }
+        let decoded = code_kem::rs_decode_block_ct(&rx);
+        assert_eq!(decoded, msg);
+    }
+}
+
+#[test]
+fn adv_redacted_debug_across_all_secret_types() {
+    let mut drbg = rng::BastionDrbg::from_seed([0xC1u8; 64]);
+    let (_, code_sk) = code_kem::keygen_from_seed(drbg.next_64());
+    let (_, zkp_sk) = zkp_sd_sig::keygen_from_seed(drbg.next_64());
+    let (_, slh_sk) = slh_sig::keygen_from_seed(drbg.next_64());
+    let (_, sig_sk) = hybrid_sig::keygen_from_seed(drbg.next_64());
+    let c_sig_sk = hybrid_sig::CompactSigSecretKey {
+        master_seed: drbg.next_64(),
+    };
+    let (r_init, _) = ratchet::BastionRatchetSession::init_pair(&drbg.next_64());
+    let shares = threshold::split_secret_64_with_seed(&drbg.next_64(), 2, 3, drbg.next_64()).unwrap();
+
+    for dbg in [
+        format!("{:?}", code_sk),
+        format!("{:?}", zkp_sk),
+        format!("{:?}", slh_sk),
+        format!("{:?}", sig_sk),
+        format!("{:?}", c_sig_sk),
+        format!("{:?}", r_init),
+        format!("{:?}", shares[0]),
+    ] {
+        assert!(dbg.contains("REDACTED"));
+    }
+
+    #[cfg(feature = "plain-lwe")]
+    {
+        let (_, lwe_sk) = bastion_pq::plain_lwe_kem::keygen_from_seed(drbg.next_64());
+        let (_, kem_sk) = bastion_pq::hybrid_kem::keygen_from_seed(drbg.next_64());
+        let c_kem_sk = bastion_pq::hybrid_kem::CompactKemSecretKey {
+            master_seed: drbg.next_64(),
+        };
+        assert!(format!("{:?}", lwe_sk).contains("REDACTED"));
+        assert!(format!("{:?}", kem_sk).contains("REDACTED"));
+        assert!(format!("{:?}", c_kem_sk).contains("REDACTED"));
+    }
+}
+
+#[test]
+fn adv_easy_api_variant_mismatch_and_uks_recipient_binding() {
+    let mut drbg = rng::BastionDrbg::from_seed([0xB2u8; 64]);
+    let (bob_pk, bob_sk) = bastion_pq::easy::generate_encryption_keypair().unwrap();
+    let (_charlie_pk, charlie_sk) = bastion_pq::easy::generate_encryption_keypair().unwrap();
+    let (alice_pk, alice_sk) = bastion_pq::easy::generate_signing_keypair().unwrap();
+
+    let (bal_pk, bal_sk) = bastion_pq::mq_sig::keygen_from_seed(drbg.next_64());
+    assert_eq!(
+        bastion_pq::easy::sign_tiny_framed(&bal_sk, b"wrong variant"),
+        Err(bastion_pq::easy::BastionError::KeyParseError)
+    );
+    assert_eq!(
+        bastion_pq::easy::verify_tiny_framed(&bal_pk, &[0u8; 600]),
+        Err(bastion_pq::easy::BastionError::KeyParseError)
+    );
+    assert_eq!(
+        bastion_pq::easy::seal_box(&bob_pk, &bal_sk, b"aad", b"pt"),
+        Err(bastion_pq::easy::BastionError::KeyParseError)
+    );
+
+    let sealed = bastion_pq::easy::seal_box(&bob_pk, &alice_sk, b"hdr", b"bound secret").unwrap();
+    assert_eq!(
+        bastion_pq::easy::open_box(&charlie_sk, &alice_pk, b"hdr", &sealed),
+        Err(bastion_pq::easy::BastionError::SignatureInvalid)
+    );
+    assert_eq!(
+        bastion_pq::easy::open_box(&bob_sk, &alice_pk, b"hdr", &sealed).unwrap(),
+        b"bound secret"
+    );
+}
+
+#[test]
+fn adv_cert_overflow_and_inverted_validity_window_rejected() {
+    let mut bad_overflow = vec![0xFFu8; 256];
+    bad_overflow[0..4].copy_from_slice(&u32::MAX.to_le_bytes());
+    assert!(cert::BastionCertificate::from_bytes(&bad_overflow).is_err());
+
+    let mut drbg = rng::BastionDrbg::from_seed([0xF3u8; 64]);
+    let (ca_pk, ca_sk) = hybrid_sig::keygen_from_seed(drbg.next_64());
+    let ca_cpk = hybrid_sig::CompactSigPublicKey::from_full(&ca_pk);
+    let (leaf_pk, _) = hybrid_sig::keygen_from_seed(drbg.next_64());
+    let leaf_cpk = hybrid_sig::CompactSigPublicKey::from_full(&leaf_pk);
+    let inverted = cert::BastionCertificate::issue_hedged(
+        &ca_sk,
+        99,
+        2_000_000_000,
+        1_000_000_000,
+        cert::CAP_SIGN,
+        "inverted.bastion",
+        leaf_cpk,
+        [0x11u8; 64],
+        &drbg.next_64(),
+    );
+    assert!(!inverted.verify_at(&ca_cpk, 1_500_000_000));
+    let wire = inverted.to_bytes();
+    assert!(cert::BastionCertificate::from_bytes(&wire).is_err());
+}
