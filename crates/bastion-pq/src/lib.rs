@@ -21,10 +21,12 @@ pub mod ratchet;
 pub mod rng;
 pub mod slh_sig;
 pub mod threshold;
+#[cfg(feature = "plain-lwe")]
+pub mod tri_kem;
 pub mod zkp_sd_sig;
 
 pub const SUITE_NAME: &str = "BastionPQ-512";
-pub const SUITE_VERSION: &str = "9.5.0";
+pub const SUITE_VERSION: &str = "9.6.0";
 pub const HAS_UNSTRUCTURED_LATTICE_LEG: bool = cfg!(feature = "plain-lwe");
 pub const ACTIVE_PROFILE: &str = if cfg!(feature = "plain-lwe") {
     "HybridDefenseInDepth"

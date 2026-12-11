@@ -1,4 +1,4 @@
-use crate::ct::{ct_eq, ct_select, zeroize_bytes, zeroize_u16};
+use crate::ct::{ct_eq, ct_select, fresh_mask_seed, zeroize_bytes, zeroize_u16};
 use crate::hash::{bastion_hash_512_chunks, bastion_xof_chunks};
 
 pub const PLWE_N: usize = 1920;
@@ -299,20 +299,36 @@ fn pke_encrypt(
 }
 
 fn pke_decrypt(sk: &PlainLweSecretKey, ct: &PlainLweCiphertext) -> [u8; 64] {
+    let mut mask_seed = fresh_mask_seed(b"BASTION-PLWE-DPA-MASK-v9", &sk.z_implicit, &ct.c_mat);
+    let mut raw_mask = vec![0u8; PLWE_N * PLWE_NBAR * 2];
+    bastion_xof_chunks(b"BASTION-PLWE-DPA-SHARES-v9", &[&mask_seed], &mut raw_mask);
+    let mut s0 = vec![0u16; PLWE_N * PLWE_NBAR];
+    let mut s1 = vec![0u16; PLWE_N * PLWE_NBAR];
+    for idx in 0..(PLWE_N * PLWE_NBAR) {
+        let r = u16::from_le_bytes([raw_mask[2 * idx], raw_mask[2 * idx + 1]]);
+        s0[idx] = sk.s_mat[idx].wrapping_sub(r);
+        s1[idx] = r;
+    }
+    zeroize_bytes(&mut mask_seed);
+    zeroize_bytes(&mut raw_mask);
+
     let mut m_mat = [0u16; PLWE_MBAR * PLWE_NBAR];
     for i in 0..PLWE_MBAR {
         for j in 0..PLWE_NBAR {
-            let mut acc = 0u16;
+            let mut acc0 = 0u16;
+            let mut acc1 = 0u16;
             for k in 0..PLWE_N {
-                acc = acc.wrapping_add(
-                    ct.bp_mat[i * PLWE_N + k].wrapping_mul(sk.s_mat[k * PLWE_NBAR + j]),
-                );
+                let bp = ct.bp_mat[i * PLWE_N + k];
+                acc0 = acc0.wrapping_add(bp.wrapping_mul(s0[k * PLWE_NBAR + j]));
+                acc1 = acc1.wrapping_add(bp.wrapping_mul(s1[k * PLWE_NBAR + j]));
             }
-            m_mat[i * PLWE_NBAR + j] =
-                decompress_c8(ct.c_mat[i * PLWE_NBAR + j]).wrapping_sub(acc);
+            let c_val = decompress_c8(ct.c_mat[i * PLWE_NBAR + j]);
+            m_mat[i * PLWE_NBAR + j] = c_val.wrapping_sub(acc0).wrapping_sub(acc1);
         }
     }
     let msg = decode_512bits_4bpe(&m_mat);
+    zeroize_u16(&mut s0);
+    zeroize_u16(&mut s1);
     zeroize_u16(&mut m_mat);
     msg
 }
@@ -337,10 +353,10 @@ pub fn decaps(sk: &PlainLweSecretKey, ct: &PlainLweCiphertext) -> [u8; 64] {
     let pk_hash = bastion_hash_512_chunks(b"BASTION-PLWE-PKH-v6", &[&pk_bytes]);
     let mut m_prime = pke_decrypt(sk, ct);
     let mut coins_prime = bastion_hash_512_chunks(b"BASTION-PLWE-COINS-v6", &[&m_prime, &pk_hash]);
-    let ct_prime = pke_encrypt(&sk.pk, &m_prime, &coins_prime);
+    let mut ct_prime = pke_encrypt(&sk.pk, &m_prime, &coins_prime);
 
     let ct_bytes = ct.to_bytes();
-    let ct_prime_bytes = ct_prime.to_bytes();
+    let mut ct_prime_bytes = ct_prime.to_bytes();
     let valid = ct_eq(&ct_bytes, &ct_prime_bytes);
 
     let mut ss_real = bastion_hash_512_chunks(b"BASTION-PLWE-SS-v6", &[&m_prime, &ct_bytes, &pk_hash]);
@@ -351,6 +367,9 @@ pub fn decaps(sk: &PlainLweSecretKey, ct: &PlainLweCiphertext) -> [u8; 64] {
 
     let mut out = [0u8; 64];
     ct_select(valid, &ss_real, &ss_rej, &mut out);
+    zeroize_u16(&mut ct_prime.bp_mat);
+    zeroize_bytes(&mut ct_prime.c_mat);
+    zeroize_bytes(&mut ct_prime_bytes);
     zeroize_bytes(&mut m_prime);
     zeroize_bytes(&mut coins_prime);
     zeroize_bytes(&mut ss_real);

@@ -1,17 +1,17 @@
 # BastionPQ-512
 
-**Zero-Structured-Ring Post-Quantum Cryptographic Suite (`v9.5.0`)**
+**Zero-Structured-Ring Post-Quantum Cryptographic Suite (`v9.6.0`)**
 
 [![CI](https://github.com/metaspartan/bastion/actions/workflows/ci.yml/badge.svg)](https://github.com/metaspartan/bastion/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Status: Experimental Research Prototype](https://img.shields.io/badge/Status-Experimental%20Research%20Prototype-yellow.svg)](#status--caveats)
-[![Formal Proofs: Lean 4](https://img.shields.io/badge/Lean%204.36-12%20Modules%20%7C%200%20sorry%20%7C%20Rust%20Cross--Verified-brightgreen.svg)](docs/FORMAL_PROOFS.md)
-[![Constant-Time Audit: dudect](https://img.shields.io/badge/dudect%20Timing-14%20Primitives%20%7C%20max%20%7Ct%7C%20%3D%203.97%20%3C%204.5-brightgreen.svg)](#production-hardening--formal-verification)
+[![Formal Proofs: Lean 4](https://img.shields.io/badge/Lean%204.36-13%20Modules%20%7C%200%20sorry%20%7C%20Rust%20Cross--Verified-brightgreen.svg)](docs/FORMAL_PROOFS.md)
+[![Constant-Time Audit: dudect](https://img.shields.io/badge/dudect%20Timing-19%20Primitives%20%7C%20max%20%7Ct%7C%20%3D%203.70%20%3C%204.5-brightgreen.svg)](#production-hardening--formal-verification)
 [![Rust Crypto Deps: Zero](https://img.shields.io/badge/Crypto%20Deps-Zero-success.svg)](crates/bastion-pq/Cargo.toml)
 
 BastionPQ-512 is a zero-dependency Rust and C99 post-quantum cryptographic suite engineered to eliminate structured cyclotomic rings while targeting a conservative **$\ge 512$-bit classical / $\ge 256$-bit quantum** floor across **100% of its primitives** (every single scheme clears the 10,000-year Solar Dyson Sphere Margolus-Levitin generic-search bound of $2^{238.72}$ quantum operations).
 
-> **Status & Scientific Caveats:** BastionPQ-512 is a single-author **experimental research prototype** awaiting independent third-party cryptanalysis and external security audits before production deployment. Its Kardashev-II Solar Dyson Sphere physics bounds ($2^{238.72}$ Margolus-Levitin quantum ops / $2^{201.53}$ Landauer erasures over 10,000 years) strictly bound *generic/unstructured search*; structural algebraic cryptanalysis and microarchitectural side channels remain the primary real-world risks. See [`CHANGELOG.md`](CHANGELOG.md) for the full release history (`v1.0.0` to `v9.1.0`).
+> **Status & Scientific Caveats:** BastionPQ-512 is a single-author **experimental research prototype** awaiting independent third-party cryptanalysis and external security audits before production deployment. Its Kardashev-II Solar Dyson Sphere physics bounds ($2^{238.72}$ Margolus-Levitin quantum ops / $2^{201.53}$ Landauer erasures over 10,000 years) strictly bound *generic/unstructured search*. For maximum defense against unknown structural algebraic breaks and software/first-order physical side channels, use **`easy::seal_fortress`** (`BastionTriKEM-512` [Unstructured PlainLWE + HQC + BIKE] + `BastionSig-512` [Pure-Hash SLH + Unstructured Random-Matrix ZKP-SD] + `BastionAEAD-512-SIV`), which eliminates any single-paradigm structural assumption and applies cache-oblivious sampling/rotations plus first-order Boolean/arithmetic DPA masking (verified across 19 `dudect` primitives and 13 Lean 4 modules). Note that physical EM/power attacks on unshielded silicon still benefit from hardware shielding alongside software masking. See [`CHANGELOG.md`](CHANGELOG.md) for the full release history (`v1.0.0` to `v9.6.0`).
 
 ---
 
@@ -44,6 +44,7 @@ All BastionPQ-512 figures report **total wire bytes (`PK + Out`)** alongside **c
 | **`BastionCode-512`** *(KEM)* | **100% Lattice-Free** *(HQC)* | Experimental | **517.9b / 258.9b** *(DOOM)* | 22,597 B / 64 B | 45,130 B | **67,727 B** | **✅ (+20.2b)** |
 | **`BastionZeroLatticeKEM-512`** | **100% Lattice-Free Dual** *(BIKE+HQC)* | Experimental | **516.6b / 258.3b** | 41,099 B / 64 B | 63,696 B | **104,795 B** | **✅ (+19.6b)** |
 | **`BastionKEM-512`** *(Hybrid)* | Zero-Ring Hybrid *(HQC+PlainLWE)* | Experimental | **517.9b / 258.9b+** *(Dual)* | 76,421 B / 64 B | 72,138 B | **148,559 B** | **✅ (+20.2b)** |
+| **`BastionTriKEM-512`** *(Fortress)* | 3-Pillar Zero-SPOF *(PlainLWE+HQC+BIKE)* | Experimental | **516.6b / 258.3b+** *(Tri)* | 94,923 B / 64 B | 90,704 B | **185,627 B** | **✅ (+19.6b)** |
 | **`BastionMQ-512-Tiny`** *(Sig)* | **100% Lattice-Free** *(UOV $v=m=240$)* | Experimental | **516.6b / 373.6b** | 64 B commit *(448,984 B full)* / 64 B | **`553 B`** *(2.31× < Falcon!)* | 449,537 B | **✅ (+134.9b)** |
 | **`BastionMQ-512-Short`** *(Sig)* | **100% Lattice-Free** *(UOV $v=m=244$)* | Experimental | **512.9b / 372.7b** | 64 B commit *(68,506 B full)* / 64 B | **`1,172 B`** *(< Falcon)* | 69,678 B | **✅ (+134.0b)** |
 | **`BastionMQ-512`** *(Balanced)* | **100% Lattice-Free** *(UOV $v=m=272$)* | Experimental | **556.0b / 401.1b** | 64 B commit *(23,320 B full)* / 64 B | **`2,384 B`** *(1.94× < ML-DSA)* | 25,704 B | **✅ (+162.4b)** |

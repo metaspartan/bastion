@@ -157,6 +157,48 @@ theorem bastion_512_xor_combiner_bijective_right (k1 : BitVec 512) :
     Bijective (fun k2 : BitVec 512 => k1 ^^^ k2) :=
   xor_bijection_right 512 k1
 
+theorem tri_xor_combiner_bijective_1 (k2 k3 : BitVec 512) :
+    Bijective (fun k1 : BitVec 512 => (k1 ^^^ k2) ^^^ k3) := by
+  have h := xor_bijection_left 512 (k2 ^^^ k3)
+  simpa [BitVec.xor_assoc] using h
+
+theorem tri_xor_combiner_bijective_2 (k1 k3 : BitVec 512) :
+    Bijective (fun k2 : BitVec 512 => (k1 ^^^ k2) ^^^ k3) := by
+  constructor
+  · intro a b hab
+    have h1 := congrArg (fun z => (z ^^^ k3) ^^^ k1) hab
+    have hl : (((k1 ^^^ a) ^^^ k3) ^^^ k3) ^^^ k1 = a := by
+      rw [xor_mask_involution, BitVec.xor_comm k1 a, xor_mask_involution]
+    have hr : (((k1 ^^^ b) ^^^ k3) ^^^ k3) ^^^ k1 = b := by
+      rw [xor_mask_involution, BitVec.xor_comm k1 b, xor_mask_involution]
+    rw [hl, hr] at h1
+    exact h1
+  · intro target
+    refine ⟨(target ^^^ k3) ^^^ k1, ?_⟩
+    dsimp only
+    rw [BitVec.xor_comm k1 ((target ^^^ k3) ^^^ k1), xor_mask_involution, xor_mask_involution]
+
+theorem tri_xor_combiner_bijective_3 (k1 k2 : BitVec 512) :
+    Bijective (fun k3 : BitVec 512 => (k1 ^^^ k2) ^^^ k3) :=
+  xor_bijection_right 512 (k1 ^^^ k2)
+
+theorem tri_pillar_security_any_one_suffices (P1 P2 P3 : Prop) :
+    (P1 ∨ P2 ∨ P3) ↔ ¬ (¬ P1 ∧ ¬ P2 ∧ ¬ P3) := by
+  constructor
+  · intro h hnot
+    rcases h with h1 | h2 | h3
+    · exact hnot.1 h1
+    · exact hnot.2.1 h2
+    · exact hnot.2.2 h3
+  · intro hnot
+    by_cases h1 : P1
+    · exact Or.inl h1
+    · by_cases h2 : P2
+      · exact Or.inr (Or.inl h2)
+      · by_cases h3 : P3
+        · exact Or.inr (Or.inr h3)
+        · exact False.elim (hnot ⟨h1, h2, h3⟩)
+
 theorem committed_pk_sig_reduction
     {PK1 PK2 Digest Msg Sig1 Sig2 : Type}
     (Commit : PK1 × PK2 → Digest)

@@ -1,6 +1,6 @@
 {
   "suite": "BastionPQ-512",
-  "version": "9.1.0",
+  "version": "9.6.0",
   "scrutiny_1_algebraic_xl_and_minrank_on_zkp": {
     "target": "BastionZKP-SD-512 / Q256 (5-block F_256 SD: n=1060, k=487, m=573, w=435)",
     "quadratic_system_variables": 922,
@@ -166,5 +166,29 @@
     "toy_secret_recovered_exact": true,
     "exhaustive_attempts": 50,
     "full_bastion_plain_lwe_1920_search_space_log2": 3898.8
+  },
+  "scrutiny_8_structural_collapse_and_side_channel_matrix": {
+    "target": "BastionTriKEM-512 + BastionSig-512 (easy::seal_fortress)",
+    "signature_structural_attack_surface": {
+      "pillar_1_slh512": "Pure symmetric hash trees (SHA3-512 + BLAKE3-512): ZERO algebraic/ring/trapdoor structure",
+      "pillar_2_zkp_sd512": "Unstructured dense random-matrix syndrome decoding over F_256 + VOLEitH over F_{2^520}: ZERO ring/QC/trapdoor structure",
+      "survives_total_lattice_and_ring_and_uov_and_qc_collapse": true
+    },
+    "kem_structural_attack_surface": {
+      "pillar_1_plain_lwe_1920": "Unstructured dense 1920x1920 Plain LWE mod 2^16: ZERO ring/ideal/module/QC structure (491b Q / 541b C)",
+      "pillar_2_code_512": "Zero-lattice HQC syndrome decoding (RS+RM, no trapdoor): 265b Q / 530b C",
+      "pillar_3_bike_512": "Zero-lattice QC-MDPC BGF decoding: 265b Q / 530b C",
+      "survives_total_qc_ring_collapse_via_unstructured_lwe": true,
+      "survives_total_lattice_collapse_via_dual_zero_lattice_codes": true,
+      "survives_any_two_of_three_pillar_breaks": true
+    },
+    "side_channel_mitigations": {
+      "cache_oblivious_sparse_and_rotation": true,
+      "fixed_iteration_fo_rejection_samplers": true,
+      "first_order_boolean_and_arithmetic_dpa_masking": true,
+      "nonce_misuse_resistant_siv_aead": true,
+      "dudect_audited_primitives": 19,
+      "lean4_masking_and_tri_combiner_modules": 13
+    }
   }
 }

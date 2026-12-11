@@ -1,6 +1,13 @@
 use core::hint::black_box;
 use core::ptr::write_volatile;
-use core::sync::atomic::{compiler_fence, Ordering};
+use core::sync::atomic::{compiler_fence, AtomicU64, Ordering};
+
+static MASK_EPOCH_CTR: AtomicU64 = AtomicU64::new(0x9E37_79B9_7F4A_7C15);
+
+pub fn fresh_mask_seed(domain: &[u8], key_tag: &[u8], input_tag: &[u8]) -> [u8; 64] {
+    let ctr = MASK_EPOCH_CTR.fetch_add(1, Ordering::Relaxed).to_le_bytes();
+    crate::hash::bastion_hash_512_chunks(domain, &[key_tag, input_tag, &ctr])
+}
 
 #[inline(never)]
 pub fn ct_barrier_u8(x: u8) -> u8 {
@@ -103,6 +110,20 @@ pub fn ct_eq_mask_usize(a: usize, b: usize) -> u64 {
 }
 
 #[inline(always)]
+pub fn ct_lt_mask_usize(a: usize, b: usize) -> u64 {
+    let diff = (ct_barrier_u64(a as u64) as u128).wrapping_sub(ct_barrier_u64(b as u64) as u128);
+    let borrow = ((diff >> 127) & 1) as u64;
+    ct_barrier_u64(0u64.wrapping_sub(borrow))
+}
+
+#[inline(always)]
+pub fn ct_lt_mask_u32(a: u32, b: u32) -> u64 {
+    let diff = (ct_barrier_u64(a as u64)).wrapping_sub(ct_barrier_u64(b as u64));
+    let borrow = (diff >> 63) & 1;
+    ct_barrier_u64(0u64.wrapping_sub(borrow))
+}
+
+#[inline(always)]
 pub fn ct_le_mask_u32(a: u32, b: u32) -> u8 {
     let diff = (ct_barrier_u64(b as u64)).wrapping_sub(ct_barrier_u64(a as u64));
     let borrow = (diff >> 63) as u8;
@@ -145,8 +166,8 @@ pub fn ct_select(condition: bool, a: &[u8], b: &[u8], out: &mut [u8]) {
 
 #[inline]
 pub fn gf256_mul_ct(a: u8, b: u8) -> u8 {
-    let aa = a as u32;
-    let bb = b as u32;
+    let aa = ct_barrier_u32(a as u32);
+    let bb = ct_barrier_u32(b as u32);
     let mut p = aa & 0u32.wrapping_sub(bb & 1);
     p ^= (aa << 1) & 0u32.wrapping_sub((bb >> 1) & 1);
     p ^= (aa << 2) & 0u32.wrapping_sub((bb >> 2) & 1);

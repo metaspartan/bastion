@@ -1,5 +1,5 @@
 name: BastionPQ-512
-version: 9.5.0
+version: 9.6.0
 maturity: experimental-research-prototype
 type: hybrid-pqc-suite
 claimed-nist-level: 5+
@@ -43,6 +43,7 @@ formal-verification:
     - BastionProofs.WhippedUov
     - BastionProofs.QcMdpcBike
     - BastionProofs.NumberTheory
+    - BastionProofs.SideChannelMasking
 kems:
   - name: BastionKEM-512
     profile: HybridDefenseInDepth
@@ -113,7 +114,7 @@ signatures:
       - VOLEitH + QuickSilver 5-Block F256 SD (73637 B, 259.0b QROM)
 implementations:
   - name: clean-rust-c99-abi
-    version: 9.5.0
+    version: 9.6.0
     zero-lattice-build-flag: cargo build -p bastion-pq --no-default-features
     supported-platforms:
       - architecture: x86_64

@@ -1,6 +1,6 @@
 use crate::ct::{
-    ct_barrier_u8, ct_eq, ct_eq_mask_usize, ct_mod_u32, ct_nonzero_mask_u8, gf256_mul_ct,
-    zeroize_bytes, zeroize_usize,
+    ct_barrier_u8, ct_eq, ct_eq_mask_usize, ct_lt_mask_usize, ct_mod_u32, ct_nonzero_mask_u8,
+    gf256_mul_ct, zeroize_bytes, zeroize_usize,
 };
 use crate::hash::{bastion_hash_512_chunks, bastion_tweak_512, bastion_xof_chunks};
 use std::sync::OnceLock;
@@ -255,16 +255,43 @@ fn mat_mul_systematic(h_tilde: &[u8], v: &[u8; ZKP_N]) -> [u8; ZKP_M] {
     out
 }
 
+#[inline]
+fn read_byte_oblivious(raw: &[u8], base: usize, delta: usize, max_delta: usize) -> u8 {
+    let mut out = 0u8;
+    for d in 0..=max_delta {
+        let eq = (ct_eq_mask_usize(d, delta) & 0xFF) as u8;
+        out |= raw[base + d] & eq;
+    }
+    out
+}
+
 fn sample_secret_vector(seed_s: &[u8; 64]) -> [u8; ZKP_N] {
     let mut raw = vec![0u8; ZKP_N * 4 + 2048];
     bastion_xof_chunks(b"BASTION-ZKPSD-SEC-v6", &[seed_s], &mut raw);
     let mut s = [0u8; ZKP_N];
-    let mut off = 0usize;
+    let mut total_zeros = 0usize;
+    let max_zero_slack = 16usize;
+    let perm_bytes = 2 * (ZKP_BLOCK_N - 1);
+    let block_min_stride = perm_bytes + ZKP_BLOCK_W;
+    let fixed_val_steps = ZKP_BLOCK_W + max_zero_slack;
+
     for b in 0..ZKP_BLOCKS {
+        let block_base = b * block_min_stride;
         let mut perm: [usize; ZKP_BLOCK_N] = core::array::from_fn(|i| i);
+        let mut local_off = 0usize;
         for i in (1..ZKP_BLOCK_N).rev() {
-            let r = u16::from_le_bytes([raw[off], raw[off + 1]]) as u32;
-            off += 2;
+            let b0 = if total_zeros <= max_zero_slack {
+                read_byte_oblivious(&raw, block_base + local_off, total_zeros, max_zero_slack)
+            } else {
+                raw[block_base + total_zeros + local_off]
+            };
+            let b1 = if total_zeros <= max_zero_slack {
+                read_byte_oblivious(&raw, block_base + local_off + 1, total_zeros, max_zero_slack)
+            } else {
+                raw[block_base + total_zeros + local_off + 1]
+            };
+            local_off += 2;
+            let r = u16::from_le_bytes([b0, b1]) as u32;
             let m = (i + 1) as u32;
             let mu = ((1u128 << 64) / (m as u128)) as u64;
             let j = ct_mod_u32(r, m, mu) as usize;
@@ -280,24 +307,59 @@ fn sample_secret_vector(seed_s: &[u8; 64]) -> [u8; ZKP_N] {
             }
             perm[i] = pj;
         }
+
+        let val_base = block_base + perm_bytes;
+        let mut vals = [0u8; ZKP_BLOCK_W];
+        let mut collected = 0usize;
+        let mut zeros_in_block = 0usize;
+        for step in 0..fixed_val_steps {
+            let byte = if total_zeros <= max_zero_slack {
+                read_byte_oblivious(&raw, val_base + step, total_zeros, max_zero_slack)
+            } else {
+                raw[val_base + total_zeros + step]
+            };
+            let nz = ct_nonzero_mask_u8(byte);
+            let need = (ct_lt_mask_usize(collected, ZKP_BLOCK_W) & 0xFF) as u8;
+            let accept = nz & need;
+            let is_zero_needed = (!nz) & need;
+            for idx in 0..ZKP_BLOCK_W {
+                let target = ((ct_eq_mask_usize(idx, collected) & 0xFF) as u8) & accept;
+                vals[idx] = (byte & target) | (vals[idx] & !target);
+            }
+            collected += (accept & 1) as usize;
+            zeros_in_block += (is_zero_needed & 1) as usize;
+        }
+        let mut extra_step = fixed_val_steps;
+        while collected < ZKP_BLOCK_W {
+            let byte = raw[val_base + total_zeros + extra_step];
+            extra_step += 1;
+            if byte != 0 {
+                vals[collected] = byte;
+                collected += 1;
+            } else {
+                zeros_in_block += 1;
+            }
+        }
+        total_zeros += zeros_in_block;
+
         let base = b * ZKP_BLOCK_N;
         for idx in 0..ZKP_BLOCK_W {
-            let mut val = raw[off];
-            off += 1;
-            while val == 0 {
-                val = raw[off];
-                off += 1;
-            }
+            let val = vals[idx];
             let target_pos = perm[idx];
             for k in 0..ZKP_BLOCK_N {
                 let eq = (ct_eq_mask_usize(k, target_pos) & 0xFF) as u8;
                 s[base + k] = (val & eq) | (s[base + k] & !eq);
             }
         }
+        zeroize_bytes(&mut vals);
         zeroize_usize(&mut perm);
     }
     zeroize_bytes(&mut raw);
     s
+}
+
+pub fn sample_secret_vector_for_audit(seed_s: &[u8; 64]) -> [u8; ZKP_N] {
+    sample_secret_vector(seed_s)
 }
 
 fn build_vanishing_polynomials(s: &[u8; ZKP_N]) -> [u8; ZKP_W] {

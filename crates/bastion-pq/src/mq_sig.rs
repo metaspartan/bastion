@@ -1,5 +1,6 @@
 use crate::ct::{
-    ct_barrier_u8, ct_eq, ct_eq_mask_u16, ct_nonzero_mask_u8, zeroize_bytes, zeroize_u16,
+    ct_barrier_u8, ct_eq, ct_eq_mask_u16, ct_nonzero_mask_u8, fresh_mask_seed, zeroize_bytes,
+    zeroize_u16,
 };
 use crate::hash::{bastion_hash_512_chunks, bastion_xof_chunks};
 
@@ -199,18 +200,28 @@ fn spec_for(variant: MqVariant) -> &'static MqSpec {
 }
 
 #[inline]
-pub fn gf16_mul_ct(mut a: u8, mut b: u8) -> u8 {
-    a &= 0x0F;
-    b &= 0x0F;
-    let mut acc = 0u8;
-    for _ in 0..4 {
-        let mask = 0u8.wrapping_sub(b & 1);
-        acc ^= a & mask;
-        let hi = 0u8.wrapping_sub((a >> 3) & 1);
-        a = ((a << 1) & 0x0F) ^ (0x03 & hi);
-        b >>= 1;
+pub fn gf16_mul_ct(a: u8, b: u8) -> u8 {
+    let aa = ct_barrier_u8(a & 0x0F) as u32;
+    let bb = ct_barrier_u8(b & 0x0F) as u32;
+    let p = (aa & 0u32.wrapping_sub(bb & 1))
+        ^ ((aa << 1) & 0u32.wrapping_sub((bb >> 1) & 1))
+        ^ ((aa << 2) & 0u32.wrapping_sub((bb >> 2) & 1))
+        ^ ((aa << 3) & 0u32.wrapping_sub((bb >> 3) & 1));
+    let hi = p >> 4;
+    ((p & 0x0F) ^ hi ^ (hi << 1)) as u8
+}
+
+fn zeroize_bs_slice(buf: &mut [BsVec]) {
+    for v in buf.iter_mut() {
+        for w in v.iter_mut() {
+            for x in w.iter_mut() {
+                unsafe {
+                    core::ptr::write_volatile(x, 0);
+                }
+            }
+        }
     }
-    acc & 0x0F
+    core::sync::atomic::compiler_fence(core::sync::atomic::Ordering::SeqCst);
 }
 
 #[inline]
@@ -542,6 +553,8 @@ pub fn keygen_variant_from_seed(variant: MqVariant, seed: [u8; 64]) -> (MqPublic
                         }
                     }
                 }
+                zeroize_bs_slice(&mut row_p1_o);
+                zeroize_bytes(&mut raw);
             });
         }
     });
@@ -556,6 +569,12 @@ pub fn keygen_variant_from_seed(variant: MqVariant, seed: [u8; 64]) -> (MqPublic
             bs_xor_inplace(&mut m3_total[idx], &partial_m3[tid][idx], words);
         }
     }
+    for pl in &mut partial_l {
+        zeroize_bs_slice(pl);
+    }
+    for pm in &mut partial_m3 {
+        zeroize_bs_slice(pm);
+    }
 
     let mut p3_bytes = vec![0u8; spec.p3_terms() * mb];
     let mut term_idx = 0usize;
@@ -569,6 +588,7 @@ pub fn keygen_variant_from_seed(variant: MqVariant, seed: [u8; 64]) -> (MqPublic
             term_idx += 1;
         }
     }
+    zeroize_bs_slice(&mut m3_total);
 
     let pk = MqPublicKey {
         variant,
@@ -776,23 +796,44 @@ pub fn sign_hedged(sk: &MqSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<u8>
                 bs_xor_inplace(&mut acc_total[ell], &partial_acc[tid][ell], words);
             }
         }
-        let y_v = reduce_shift_accumulators(spec, &acc_total);
+        for pa in &mut partial_acc {
+            zeroize_bs_slice(pa);
+        }
+        let mut y_v = reduce_shift_accumulators(spec, &acc_total);
+        zeroize_bs_slice(&mut acc_total);
+
+        let mut lv_mask_seed = fresh_mask_seed(b"BASTION-MQ-DPA-LV-v9", &sk.prf_key, &salt);
+        let mut raw_vmask = vec![0u8; (k_dim * v_dim + 1) / 2];
+        bastion_xof_chunks(b"BASTION-MQ-DPA-VMASK-v9", &[&lv_mask_seed], &mut raw_vmask);
+        let mut v_share0 = vec![0u8; k_dim * v_dim];
+        let mut v_share1 = vec![0u8; k_dim * v_dim];
+        for idx in 0..(k_dim * v_dim) {
+            let b = raw_vmask[idx >> 1];
+            let m_nib = if idx & 1 == 0 { b & 0x0F } else { (b >> 4) & 0x0F };
+            v_share0[idx] = v_vecs[idx] ^ m_nib;
+            v_share1[idx] = m_nib;
+        }
+        zeroize_bytes(&mut lv_mask_seed);
+        zeroize_bytes(&mut raw_vmask);
 
         let mut lv = vec![vec![0u8; m]; k_dim * o_dim];
         for j in 0..k_dim {
             for b in 0..o_dim {
-                let mut col_bs = BS_ZERO;
+                let mut col_bs0 = BS_ZERO;
+                let mut col_bs1 = BS_ZERO;
                 for r in 0..v_dim {
-                    bs_xor_mul_scalar(
-                        &mut col_bs,
-                        &sk.l_mat[r * o_dim + b],
-                        v_vecs[j * v_dim + r],
-                        words,
-                    );
+                    let l_rb = &sk.l_mat[r * o_dim + b];
+                    bs_xor_mul_scalar(&mut col_bs0, l_rb, v_share0[j * v_dim + r], words);
+                    bs_xor_mul_scalar(&mut col_bs1, l_rb, v_share1[j * v_dim + r], words);
                 }
-                lv[j * o_dim + b] = bs_to_nibbles(&col_bs, m);
+                bs_xor_inplace(&mut col_bs0, &col_bs1, words);
+                lv[j * o_dim + b] = bs_to_nibbles(&col_bs0, m);
+                zeroize_bs_slice(core::slice::from_mut(&mut col_bs0));
+                zeroize_bs_slice(core::slice::from_mut(&mut col_bs1));
             }
         }
+        zeroize_bytes(&mut v_share0);
+        zeroize_bytes(&mut v_share1);
 
         let mut mat_a = vec![0u8; m * cols];
         for i in 0..k_dim {
@@ -801,14 +842,16 @@ pub fn sign_hedged(sk: &MqSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<u8>
                 let mut col_acc = vec![0u8; m];
                 for j in 0..k_dim {
                     let ell = shift_index(k_dim, i, j);
-                    let shifted = shift_reduce_single(spec, &lv[j * o_dim + b], ell);
+                    let mut shifted = shift_reduce_single(spec, &lv[j * o_dim + b], ell);
                     for row in 0..m {
                         col_acc[row] ^= shifted[row];
                     }
+                    zeroize_bytes(&mut shifted);
                 }
                 for row in 0..m {
                     mat_a[row * cols + col_idx] = col_acc[row];
                 }
+                zeroize_bytes(&mut col_acc);
             }
         }
 
@@ -820,6 +863,7 @@ pub fn sign_hedged(sk: &MqSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<u8>
             }
             rhs[row] = val;
         }
+        zeroize_bytes(&mut y_v);
 
         if let Some(mut dx) = solve_linear_gf16_ct(m, cols, &mat_a, &rhs) {
             let mut x_sol = vec![0u8; cols];
@@ -827,21 +871,40 @@ pub fn sign_hedged(sk: &MqSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<u8>
                 x_sol[idx] = dx[idx] ^ r_oil[idx];
             }
 
+            let mut o_mask_seed = fresh_mask_seed(b"BASTION-MQ-DPA-O-v9", &sk.prf_key, &salt);
+            let mut raw_omask = vec![0u8; (v_dim * o_dim + 1) / 2];
+            bastion_xof_chunks(b"BASTION-MQ-DPA-OMASK-v9", &[&o_mask_seed], &mut raw_omask);
+            let mut o_share0 = vec![0u8; v_dim * o_dim];
+            let mut o_share1 = vec![0u8; v_dim * o_dim];
+            for idx in 0..(v_dim * o_dim) {
+                let b = raw_omask[idx >> 1];
+                let m_nib = if idx & 1 == 0 { b & 0x0F } else { (b >> 4) & 0x0F };
+                o_share0[idx] = sk.o_mat[idx] ^ m_nib;
+                o_share1[idx] = m_nib;
+            }
+            zeroize_bytes(&mut o_mask_seed);
+            zeroize_bytes(&mut raw_omask);
+
             let mut s_nibs = vec![0u8; k_dim * n_dim];
             for i in 0..k_dim {
                 let base_s = i * n_dim;
                 let base_x = i * o_dim;
                 for r in 0..v_dim {
-                    let mut val = v_vecs[i * v_dim + r];
+                    let mut val0 = v_vecs[i * v_dim + r];
+                    let mut val1 = 0u8;
                     for b in 0..o_dim {
-                        val ^= gf16_mul_ct(sk.o_mat[r * o_dim + b], x_sol[base_x + b]);
+                        let xb = x_sol[base_x + b];
+                        val0 ^= gf16_mul_ct(o_share0[r * o_dim + b], xb);
+                        val1 ^= gf16_mul_ct(o_share1[r * o_dim + b], xb);
                     }
-                    s_nibs[base_s + r] = val;
+                    s_nibs[base_s + r] = val0 ^ val1;
                 }
                 for b in 0..o_dim {
                     s_nibs[base_s + v_dim + b] = x_sol[base_x + b];
                 }
             }
+            zeroize_bytes(&mut o_share0);
+            zeroize_bytes(&mut o_share1);
 
             let mut sig = Vec::with_capacity(spec.sig_bytes());
             sig.extend_from_slice(&salt);

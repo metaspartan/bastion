@@ -1060,6 +1060,66 @@ fn run_timing_audit() -> Result<(), String> {
         },
     );
 
+    let code_pos_lo: Vec<usize> = (0..code_kem::PARAM_OMEGA).collect();
+    let code_pos_hi: Vec<usize> = (code_kem::PARAM_P - code_kem::PARAM_OMEGA..code_kem::PARAM_P).collect();
+    let t_code_sparse = measure_dudect(
+        200,
+        1,
+        |cls, _| cls,
+        |&cls| {
+            let p = if cls { &code_pos_lo } else { &code_pos_hi };
+            black_box(code_kem::sparse_to_words_for_audit(black_box(p)));
+        },
+    );
+
+    let bike_pos_lo: Vec<usize> = (0..mdpc_kem::BIKE_D).collect();
+    let bike_pos_hi: Vec<usize> = (mdpc_kem::BIKE_R - mdpc_kem::BIKE_D..mdpc_kem::BIKE_R).collect();
+    let t_bike_sparse = measure_dudect(
+        200,
+        1,
+        |cls, _| cls,
+        |&cls| {
+            let p = if cls { &bike_pos_lo } else { &bike_pos_hi };
+            black_box(mdpc_kem::positions_to_poly_for_audit(black_box(p)));
+        },
+    );
+
+    let code_seed_a = [0x11u8; 64];
+    let code_seed_b = [0xEEu8; 64];
+    let t_code_sample = measure_dudect(
+        200,
+        2,
+        |cls, _| if cls { code_seed_a } else { code_seed_b },
+        |seed| {
+            black_box(code_kem::sample_fixed_weight_for_audit(black_box(seed)));
+        },
+    );
+
+    let bike_err_a = [0x22u8; 64];
+    let bike_err_b = [0xDDu8; 64];
+    let t_bike_err = measure_dudect(
+        100,
+        1,
+        |cls, _| if cls { bike_err_a } else { bike_err_b },
+        |m_seed| {
+            black_box(mdpc_kem::sample_error_pair_for_audit(
+                black_box(m_seed),
+                black_box(&bike_pk.h_bytes),
+            ));
+        },
+    );
+
+    let zkp_seed_a = [0x33u8; 64];
+    let zkp_seed_b = [0xCCu8; 64];
+    let t_zkp_sample = measure_dudect(
+        100,
+        1,
+        |cls, _| if cls { zkp_seed_a } else { zkp_seed_b },
+        |seed| {
+            black_box(zkp_sd_sig::sample_secret_vector_for_audit(black_box(seed)));
+        },
+    );
+
     println!("{{");
     println!("  \"suite_version\": \"{}\",", SUITE_VERSION);
     println!("  \"methodology\": \"dudect Welch t-test (5%-95% trimmed, |t| < 4.5 threshold)\",");
@@ -1074,6 +1134,11 @@ fn run_timing_audit() -> Result<(), String> {
     println!("  \"mq_solve_linear_ct_t\": {:.3},", t_mq_solve);
     println!("  \"ct_sort_network_558_t\": {:.3},", t_ct_sort);
     println!("  \"bike_rotate_oblivious_t\": {:.3},", t_bike_rot);
+    println!("  \"code_sparse_to_words_oblivious_t\": {:.3},", t_code_sparse);
+    println!("  \"bike_positions_to_poly_oblivious_t\": {:.3},", t_bike_sparse);
+    println!("  \"code_sample_fixed_weight_ct_t\": {:.3},", t_code_sample);
+    println!("  \"bike_sample_error_pair_oblivious_t\": {:.3},", t_bike_err);
+    println!("  \"zkp_sample_secret_vector_ct_t\": {:.3},", t_zkp_sample);
     println!("  \"code_kem_decaps_valid_vs_invalid_t\": {:.3},", t_code_decaps);
     println!("  \"plain_lwe_decaps_valid_vs_invalid_t\": {:.3},", t_lwe_decaps);
     println!("  \"bike_decaps_valid_vs_invalid_t\": {:.3},", t_bike_decaps);
@@ -1089,12 +1154,18 @@ fn run_timing_audit() -> Result<(), String> {
         t_mq_solve.abs(),
         t_ct_sort.abs(),
         t_bike_rot.abs(),
+        t_code_sparse.abs(),
+        t_bike_sparse.abs(),
+        t_code_sample.abs(),
+        t_bike_err.abs(),
+        t_zkp_sample.abs(),
         t_code_decaps.abs(),
         t_lwe_decaps.abs(),
         t_bike_decaps.abs(),
     ]
     .into_iter()
     .fold(0.0f64, f64::max);
+    println!("  \"audited_primitives\": 19,");
     println!("  \"max_abs_t\": {:.3},", max_abs);
     println!("  \"passed_dudect_4_5\": {}", max_abs < 4.5);
     println!("}}");

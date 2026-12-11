@@ -1,7 +1,8 @@
 use crate::ct::{
     ct_abs_i32, ct_barrier_u64, ct_barrier_u8, ct_eq, ct_eq_mask_usize, ct_gt_mask_i32,
-    ct_le_mask_u32, ct_mod_u32, ct_nonzero_mask_u8, ct_select, ct_zero_mask_u8, gf256_inv_ct,
-    gf256_mul_ct, zeroize_bytes, zeroize_i32, zeroize_u64, zeroize_usize,
+    ct_le_mask_u32, ct_lt_mask_u32, ct_lt_mask_usize, ct_mod_u32, ct_nonzero_mask_u8, ct_select,
+    ct_zero_mask_u8, fresh_mask_seed, gf256_inv_ct, gf256_mul_ct, zeroize_bytes, zeroize_i32,
+    zeroize_u64, zeroize_usize,
 };
 use crate::hash::{bastion_hash_512_chunks, bastion_xof_chunks};
 
@@ -316,29 +317,51 @@ fn expand_dense(domain: &[u8], seed: &[u8; 64]) -> Vec<u64> {
 }
 
 fn sample_fixed_weight(domain: &[u8], seed: &[u8; 64], weight: usize) -> Vec<usize> {
-    let mut buf = vec![0u8; weight * 8 + 1024];
+    let fixed_steps = weight + 32;
+    let buf_len = (weight * 8 + 1024).max(fixed_steps * 4 + 64);
+    let mut buf = vec![0u8; buf_len];
     bastion_xof_chunks(domain, &[seed], &mut buf);
-    let mut positions = Vec::with_capacity(weight);
+    let mut positions = vec![usize::MAX; weight];
+    let mut count = 0usize;
     let mut offset = 0usize;
-    let mut counter = 0u64;
     let limit = (u32::MAX / (PARAM_P as u32)) * (PARAM_P as u32);
-    while positions.len() < weight {
+    for _ in 0..fixed_steps {
+        let v = u32::from_le_bytes([buf[offset], buf[offset + 1], buf[offset + 2], buf[offset + 3]]);
+        offset += 4;
+        let in_range = ct_lt_mask_u32(v, limit);
+        let pos = ct_mod_u32(v, PARAM_P as u32, PARAM_P_MU) as usize;
+        let mut dup = 0u64;
+        for k in 0..weight {
+            let valid_slot = ct_lt_mask_usize(k, count);
+            dup |= ct_eq_mask_usize(positions[k], pos) & valid_slot;
+        }
+        let need_more = ct_lt_mask_usize(count, weight);
+        let accept = in_range & (!dup) & need_more;
+        for k in 0..weight {
+            let target = (ct_eq_mask_usize(k, count) & accept) as usize;
+            positions[k] = (pos & target) | (positions[k] & !target);
+        }
+        count += (accept & 1) as usize;
+    }
+    let mut counter = 0u64;
+    while count < weight {
         if offset + 4 > buf.len() {
             counter += 1;
             let ctr_bytes = counter.to_le_bytes();
             bastion_xof_chunks(domain, &[seed, &ctr_bytes], &mut buf);
             offset = 0;
         }
-        let v = u32::from_le_bytes(buf[offset..offset + 4].try_into().unwrap());
+        let v = u32::from_le_bytes([buf[offset], buf[offset + 1], buf[offset + 2], buf[offset + 3]]);
         offset += 4;
         if v < limit {
             let pos = ct_mod_u32(v, PARAM_P as u32, PARAM_P_MU) as usize;
             let mut dup = 0u64;
-            for &existing in &positions {
-                dup |= ct_eq_mask_usize(existing, pos);
+            for k in 0..count {
+                dup |= ct_eq_mask_usize(positions[k], pos);
             }
             if ct_barrier_u64(dup) == 0 {
-                positions.push(pos);
+                positions[count] = pos;
+                count += 1;
             }
         }
     }
@@ -349,9 +372,22 @@ fn sample_fixed_weight(domain: &[u8], seed: &[u8; 64], weight: usize) -> Vec<usi
 fn sparse_to_words(positions: &[usize]) -> Vec<u64> {
     let mut words = vec![0u64; PARAM_WORDS];
     for &p in positions {
-        words[p >> 6] |= 1u64 << (p & 63);
+        let target_w = p >> 6;
+        let bit = 1u64 << (p & 63);
+        for w in 0..PARAM_WORDS {
+            let eq = ct_eq_mask_usize(w, target_w);
+            words[w] |= bit & eq;
+        }
     }
     words
+}
+
+pub fn sparse_to_words_for_audit(positions: &[usize]) -> Vec<u64> {
+    sparse_to_words(positions)
+}
+
+pub fn sample_fixed_weight_for_audit(seed: &[u8; 64]) -> Vec<usize> {
+    sample_fixed_weight(b"BASTION-CODE-AUDIT-v9", seed, PARAM_OMEGA)
 }
 
 fn xor_words_inplace(dst: &mut [u64], src: &[u64]) {
@@ -487,6 +523,7 @@ impl CodePublicKey {
 pub struct CodeSecretKey {
     pub seed_sk: [u8; 64],
     pub z_implicit: [u8; 64],
+    pub y_pos: Vec<usize>,
     pub pk: CodePublicKey,
 }
 
@@ -494,6 +531,7 @@ impl Drop for CodeSecretKey {
     fn drop(&mut self) {
         zeroize_bytes(&mut self.seed_sk);
         zeroize_bytes(&mut self.z_implicit);
+        zeroize_usize(&mut self.y_pos);
     }
 }
 
@@ -547,14 +585,13 @@ pub fn keygen_from_seed(seed: [u8; 64]) -> (CodePublicKey, CodeSecretKey) {
 
     let h = expand_dense(b"BASTION-CODE-POLY-H-v1", &seed_h);
     let mut x_pos = sample_fixed_weight(b"BASTION-CODE-VEC-X-v1", &seed_sk, PARAM_OMEGA);
-    let mut y_pos = sample_fixed_weight(b"BASTION-CODE-VEC-Y-v1", &seed_sk, PARAM_OMEGA);
+    let y_pos = sample_fixed_weight(b"BASTION-CODE-VEC-Y-v1", &seed_sk, PARAM_OMEGA);
 
     let mut s = poly_mul_sparse(&h, &y_pos);
     let mut x_words = sparse_to_words(&x_pos);
     xor_words_inplace(&mut s, &x_words);
     zeroize_u64(&mut x_words);
     zeroize_usize(&mut x_pos);
-    zeroize_usize(&mut y_pos);
 
     let pk = CodePublicKey {
         seed_h,
@@ -563,6 +600,7 @@ pub fn keygen_from_seed(seed: [u8; 64]) -> (CodePublicKey, CodeSecretKey) {
     let sk = CodeSecretKey {
         seed_sk,
         z_implicit,
+        y_pos,
         pk: pk.clone(),
     };
     (pk, sk)
@@ -600,14 +638,21 @@ fn pke_encrypt(pk: &CodePublicKey, msg: &[u8; 64], theta: &[u8; 64]) -> (Vec<u8>
 }
 
 fn pke_decrypt(sk: &CodeSecretKey, u_bytes: &[u8], v_bytes: &[u8]) -> [u8; 64] {
-    let mut y_pos = sample_fixed_weight(b"BASTION-CODE-VEC-Y-v1", &sk.seed_sk, PARAM_OMEGA);
-    let u = bytes_to_words(u_bytes);
+    let mut mask_seed = fresh_mask_seed(b"BASTION-CODE-DPA-MASK-v9", &sk.z_implicit, u_bytes);
+    let mut u_mask = expand_dense(b"BASTION-CODE-DPA-POLY-v9", &mask_seed);
+    let mut u_masked = bytes_to_words(u_bytes);
+    xor_words_inplace(&mut u_masked, &u_mask);
     let mut v = bytes_to_words(v_bytes);
-    let mut uy = poly_mul_sparse(&u, &y_pos);
-    xor_words_inplace(&mut v, &uy);
+    let mut uy0 = poly_mul_sparse(&u_masked, &sk.y_pos);
+    let mut uy1 = poly_mul_sparse(&u_mask, &sk.y_pos);
+    xor_words_inplace(&mut v, &uy0);
+    xor_words_inplace(&mut v, &uy1);
     let msg = decode_message(&v);
-    zeroize_usize(&mut y_pos);
-    zeroize_u64(&mut uy);
+    zeroize_bytes(&mut mask_seed);
+    zeroize_u64(&mut u_mask);
+    zeroize_u64(&mut u_masked);
+    zeroize_u64(&mut uy0);
+    zeroize_u64(&mut uy1);
     zeroize_u64(&mut v);
     msg
 }

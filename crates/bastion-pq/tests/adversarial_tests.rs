@@ -1,6 +1,6 @@
 use bastion_pq::{
-    aead, armor, cert, code_kem, ct, hash, hybrid_sig, kdf, ratchet, rng, slh_sig, threshold,
-    zkp_sd_sig,
+    aead, armor, cert, code_kem, ct, hash, hybrid_sig, kdf, mdpc_kem, mq_sig, ratchet, rng,
+    slh_sig, threshold, zkp_sd_sig,
 };
 #[cfg(feature = "plain-lwe")]
 use bastion_pq::{hybrid_kem, plain_lwe_kem};
@@ -1079,4 +1079,127 @@ fn adv_drbg_reseed_and_redacted_debug() {
     d2.reseed(b"fork-entropy-b");
     assert_ne!(d1.next_64(), d2.next_64());
     assert!(d1.reseed_from_os().is_ok());
+}
+
+#[test]
+fn adv_dpa_masking_preserves_exact_outputs_across_repeated_calls() {
+    let (code_pk, code_sk) = code_kem::keygen_from_seed([0xA1u8; 64]);
+    let (code_ct, code_ss) = code_kem::encaps_from_seed(&code_pk, [0xB2u8; 64]);
+    for _ in 0..4 {
+        assert_eq!(code_kem::decaps(&code_sk, &code_ct), code_ss);
+    }
+
+    let (bike_pk, bike_sk) = mdpc_kem::keygen_from_seed([0xC3u8; 64]);
+    let (bike_ct, bike_ss) = mdpc_kem::encaps_from_seed(&bike_pk, [0xD4u8; 64]);
+    for _ in 0..3 {
+        assert_eq!(mdpc_kem::decaps(&bike_sk, &bike_ct), bike_ss);
+    }
+
+    let (mq_pk, mq_sk) = mq_sig::keygen_tiny_from_seed([0xE5u8; 64]);
+    let sig1 = mq_sig::sign_hedged(&mq_sk, b"dpa-mask-consistency", &[0xF6u8; 64]);
+    let sig2 = mq_sig::sign_hedged(&mq_sk, b"dpa-mask-consistency", &[0xF6u8; 64]);
+    assert_eq!(sig1, sig2);
+    assert!(mq_sig::verify(&mq_pk, b"dpa-mask-consistency", &sig1));
+
+    #[cfg(feature = "plain-lwe")]
+    {
+        let (lwe_pk, lwe_sk) = bastion_pq::plain_lwe_kem::keygen_from_seed([0x77u8; 64]);
+        let (lwe_ct, lwe_ss) = bastion_pq::plain_lwe_kem::encaps_from_seed(&lwe_pk, [0x88u8; 64]);
+        for _ in 0..4 {
+            assert_eq!(bastion_pq::plain_lwe_kem::decaps(&lwe_sk, &lwe_ct), lwe_ss);
+        }
+    }
+}
+
+#[test]
+fn adv_oblivious_sparse_and_gf16_unrolled_exactness() {
+    for a in 0u8..16 {
+        for m in 0u8..16 {
+            for x in 0u8..16 {
+                let lhs = mq_sig::gf16_mul_ct(a ^ m, x) ^ mq_sig::gf16_mul_ct(m, x);
+                let rhs = mq_sig::gf16_mul_ct(a, x);
+                assert_eq!(lhs, rhs);
+            }
+        }
+    }
+
+    let cpos = vec![0usize, 1, 63, 64, 1024, code_kem::PARAM_P - 1];
+    let cwords = code_kem::sparse_to_words_for_audit(&cpos);
+    let mut expected_c = vec![0u64; code_kem::PARAM_WORDS];
+    for &p in &cpos {
+        expected_c[p >> 6] |= 1u64 << (p & 63);
+    }
+    assert_eq!(cwords, expected_c);
+
+    let bpos = vec![0usize, 1, 63, 64, 9999, mdpc_kem::BIKE_R - 1];
+    let bwords = mdpc_kem::positions_to_poly_for_audit(&bpos);
+    let mut expected_b = vec![0u64; mdpc_kem::BIKE_WORDS];
+    for &p in &bpos {
+        expected_b[p >> 6] |= 1u64 << (p & 63);
+    }
+    assert_eq!(bwords, expected_b);
+
+    let s = zkp_sd_sig::sample_secret_vector_for_audit(&[0x42u8; 64]);
+    let nonzero = s.iter().filter(|&&b| b != 0).count();
+    assert_eq!(nonzero, zkp_sd_sig::ZKP_W);
+}
+
+#[cfg(feature = "plain-lwe")]
+#[test]
+fn adv_tri_kem_three_pillar_ind_cca2_and_single_pillar_tamper() {
+    let (pk, sk) = bastion_pq::tri_kem::keygen_from_seed([0x29u8; 64]);
+    assert!(format!("{:?}", sk).contains("REDACTED"));
+    assert_eq!(pk.to_bytes().len(), bastion_pq::tri_kem::TRI_KEM_PK_BYTES);
+    let pk_rt = bastion_pq::tri_kem::TriKemPublicKey::from_bytes(&pk.to_bytes()).unwrap();
+    assert_eq!(pk.compact_commitment(), pk_rt.compact_commitment());
+
+    let (ct, ss_enc) = bastion_pq::tri_kem::encaps_from_seed(&pk, [0x3Au8; 64]);
+    assert_eq!(ct.to_bytes().len(), bastion_pq::tri_kem::TRI_KEM_CT_BYTES);
+    let ct_rt = bastion_pq::tri_kem::TriKemCiphertext::from_bytes(&ct.to_bytes()).unwrap();
+    let ss_dec = bastion_pq::tri_kem::decaps(&sk, &ct_rt);
+    assert_eq!(ss_enc, ss_dec);
+
+    let mut ct_bad_plwe = ct.clone();
+    ct_bad_plwe.plwe_ct.c_mat[0] ^= 0x01;
+    assert_ne!(bastion_pq::tri_kem::decaps(&sk, &ct_bad_plwe), ss_enc);
+
+    let mut ct_bad_code = ct.clone();
+    ct_bad_code.code_ct.u_bytes[0] ^= 0x01;
+    assert_ne!(bastion_pq::tri_kem::decaps(&sk, &ct_bad_code), ss_enc);
+
+    let mut ct_bad_bike = ct.clone();
+    ct_bad_bike.bike_ct.c0_bytes[0] ^= 0x01;
+    assert_ne!(bastion_pq::tri_kem::decaps(&sk, &ct_bad_bike), ss_enc);
+}
+
+#[cfg(feature = "plain-lwe")]
+#[test]
+fn adv_easy_seal_fortress_zero_spof_uks_and_tamper_rejection() {
+    let (recip_pk, recip_sk) = bastion_pq::easy::generate_fortress_encryption_keypair().unwrap();
+    let (_other_pk, other_sk) = bastion_pq::easy::generate_fortress_encryption_keypair().unwrap();
+    let (sender_pk, sender_sk) = bastion_pq::easy::generate_fortress_signing_keypair().unwrap();
+
+    let pt = b"Zero structural single-point-of-failure 10,000-year fortress payload";
+    let aad = b"fortress-header-v96";
+    let sealed = bastion_pq::easy::seal_fortress(&recip_pk, &sender_sk, aad, pt).unwrap();
+    assert_eq!(&sealed[..4], &bastion_pq::easy::FORTRESS_BOX_MAGIC);
+
+    let opened = bastion_pq::easy::open_fortress(&recip_sk, &sender_pk, aad, &sealed).unwrap();
+    assert_eq!(opened, pt);
+
+    assert_eq!(
+        bastion_pq::easy::open_fortress(&other_sk, &sender_pk, aad, &sealed).unwrap_err(),
+        bastion_pq::easy::BastionError::SignatureInvalid
+    );
+    assert_eq!(
+        bastion_pq::easy::open_fortress(&recip_sk, &sender_pk, b"wrong-aad", &sealed).unwrap_err(),
+        bastion_pq::easy::BastionError::SignatureInvalid
+    );
+    let mut bad_sig = sealed.clone();
+    let last = bad_sig.len() - 1;
+    bad_sig[last] ^= 0x01;
+    assert_eq!(
+        bastion_pq::easy::open_fortress(&recip_sk, &sender_pk, aad, &bad_sig).unwrap_err(),
+        bastion_pq::easy::BastionError::SignatureInvalid
+    );
 }
