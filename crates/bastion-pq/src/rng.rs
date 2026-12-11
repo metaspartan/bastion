@@ -1,4 +1,5 @@
-use crate::hash::bastion_xof;
+use crate::ct::zeroize_bytes;
+use crate::hash::{bastion_hash_512_chunks, bastion_xof};
 
 #[cfg(windows)]
 #[link(name = "bcrypt")]
@@ -51,7 +52,27 @@ impl BastionDrbg {
     pub fn from_os() -> Result<Self, &'static str> {
         let mut seed = [0u8; 64];
         fill_os_random(&mut seed)?;
-        Ok(Self { seed, counter: 0 })
+        let drbg = Self { seed, counter: 0 };
+        zeroize_bytes(&mut seed);
+        Ok(drbg)
+    }
+
+    pub fn reseed(&mut self, extra_entropy: &[u8]) {
+        let next = bastion_hash_512_chunks(
+            b"BASTION-DRBG-RESEED-v95",
+            &[&self.seed, &self.counter.to_le_bytes(), extra_entropy],
+        );
+        zeroize_bytes(&mut self.seed);
+        self.seed = next;
+        self.counter = self.counter.wrapping_add(1);
+    }
+
+    pub fn reseed_from_os(&mut self) -> Result<(), &'static str> {
+        let mut fresh = [0u8; 64];
+        fill_os_random(&mut fresh)?;
+        self.reseed(&fresh);
+        zeroize_bytes(&mut fresh);
+        Ok(())
     }
 
     pub fn fill_bytes(&mut self, out: &mut [u8]) {
@@ -63,8 +84,8 @@ impl BastionDrbg {
         bastion_xof(b"BASTION-DRBG-v1", &input, &mut block);
         out.copy_from_slice(&block[..out.len()]);
         self.seed.copy_from_slice(&block[out.len()..]);
-        crate::ct::zeroize_bytes(&mut input);
-        crate::ct::zeroize_bytes(&mut block);
+        zeroize_bytes(&mut input);
+        zeroize_bytes(&mut block);
     }
 
     pub fn next_64(&mut self) -> [u8; 64] {
@@ -76,7 +97,13 @@ impl BastionDrbg {
 
 impl Drop for BastionDrbg {
     fn drop(&mut self) {
-        crate::ct::zeroize_bytes(&mut self.seed);
+        zeroize_bytes(&mut self.seed);
         self.counter = 0;
+    }
+}
+
+impl core::fmt::Debug for BastionDrbg {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "BastionDrbg(counter={}, [REDACTED])", self.counter)
     }
 }

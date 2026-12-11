@@ -534,39 +534,64 @@ fn emit_kat_json() {
     println!("}}");
 }
 
+fn write_secret_file(path: &str, data: &[u8]) -> Result<(), String> {
+    use std::io::Write;
+    let mut opts = fs::OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    let mut file = opts
+        .open(path)
+        .map_err(|e| format!("Refusing to overwrite or failed to create {}: {}", path, e))?;
+    file.write_all(data).map_err(|e| e.to_string())
+}
+
 fn cmd_keygen_sig(prefix: &str) -> Result<(), String> {
     let mut drbg = rng::BastionDrbg::from_os().map_err(|e| e.to_string())?;
-    let seed = drbg.next_64();
+    let mut seed = drbg.next_64();
     let (full_pk, _) = hybrid_sig::keygen_from_seed(seed);
     let compact_pk = hybrid_sig::CompactSigPublicKey::from_full(&full_pk);
     let pk_pem = armor::encode_pem("BASTION-512 SIG PUBLIC KEY", &compact_pk.to_bytes());
-    let sk_pem = armor::encode_pem("BASTION-512 SIG SECRET KEY", &seed);
+    let mut sk_pem = armor::encode_pem("BASTION-512 SIG SECRET KEY", &seed);
+    ct::zeroize_bytes(&mut seed);
+    let res = write_secret_file(&format!("{}.sec", prefix), sk_pem.as_bytes());
+    unsafe { ct::zeroize_bytes(sk_pem.as_bytes_mut()); }
+    res?;
     fs::write(format!("{}.pub", prefix), pk_pem).map_err(|e| e.to_string())?;
-    fs::write(format!("{}.sec", prefix), sk_pem).map_err(|e| e.to_string())?;
     println!("Generated 64-byte compact BastionSig-512 keypair: {}.pub and {}.sec", prefix, prefix);
     Ok(())
 }
 
 fn cmd_keygen_kem(prefix: &str) -> Result<(), String> {
     let mut drbg = rng::BastionDrbg::from_os().map_err(|e| e.to_string())?;
-    let seed = drbg.next_64();
+    let mut seed = drbg.next_64();
     let (pk, _) = hybrid_kem::keygen_from_seed(seed);
     let pk_pem = armor::encode_pem("BASTION-512 KEM PUBLIC KEY", &pk.to_bytes());
-    let sk_pem = armor::encode_pem("BASTION-512 KEM SECRET KEY", &seed);
+    let mut sk_pem = armor::encode_pem("BASTION-512 KEM SECRET KEY", &seed);
+    ct::zeroize_bytes(&mut seed);
+    let res = write_secret_file(&format!("{}.sec", prefix), sk_pem.as_bytes());
+    unsafe { ct::zeroize_bytes(sk_pem.as_bytes_mut()); }
+    res?;
     fs::write(format!("{}.pub", prefix), pk_pem).map_err(|e| e.to_string())?;
-    fs::write(format!("{}.sec", prefix), sk_pem).map_err(|e| e.to_string())?;
     println!("Generated BastionKEM-512 keypair: {}.pub ({} B) and {}.sec (64 B)", prefix, hybrid_kem::HYBRID_KEM_PK_BYTES, prefix);
     Ok(())
 }
 
 fn cmd_sign_file(sk_path: &str, in_path: &str, out_path: &str) -> Result<(), String> {
-    let sk_pem = fs::read_to_string(sk_path).map_err(|e| e.to_string())?;
-    let sk_raw = armor::decode_pem("BASTION-512 SIG SECRET KEY", &sk_pem).map_err(|e| e.to_string())?;
+    let mut sk_pem = fs::read_to_string(sk_path).map_err(|e| e.to_string())?;
+    let mut sk_raw = armor::decode_pem("BASTION-512 SIG SECRET KEY", &sk_pem).map_err(|e| e.to_string())?;
+    unsafe { ct::zeroize_bytes(sk_pem.as_bytes_mut()); }
     let compact_sk = hybrid_sig::CompactSigSecretKey::from_bytes(&sk_raw).map_err(|e| e.to_string())?;
+    ct::zeroize_bytes(&mut sk_raw);
     let (_, full_sk) = compact_sk.expand();
     let data = fs::read(in_path).map_err(|e| e.to_string())?;
     let mut drbg = rng::BastionDrbg::from_os().map_err(|e| e.to_string())?;
-    let env = hybrid_sig::sign_compact_hedged(&full_sk, b"BASTION-FILE-SIGN-v3", &data, &drbg.next_64());
+    let mut opt_rand = drbg.next_64();
+    let env = hybrid_sig::sign_compact_hedged(&full_sk, b"BASTION-FILE-SIGN-v3", &data, &opt_rand);
+    ct::zeroize_bytes(&mut opt_rand);
     let mut raw = Vec::new();
     raw.extend_from_slice(&env.full_pk.to_bytes());
     raw.extend_from_slice(&env.sig.to_bytes());
@@ -603,25 +628,30 @@ fn cmd_encrypt_file(pk_path: &str, in_path: &str, out_path: &str) -> Result<(), 
     let pk_pem = fs::read_to_string(pk_path).map_err(|e| e.to_string())?;
     let pk_raw = armor::decode_pem("BASTION-512 KEM PUBLIC KEY", &pk_pem).map_err(|e| e.to_string())?;
     let pk = hybrid_kem::BastionKemPublicKey::from_bytes(&pk_raw).map_err(|e| e.to_string())?;
-    let plaintext = fs::read(in_path).map_err(|e| e.to_string())?;
-    let (kem_ct, ss) = hybrid_kem::encaps(&pk).map_err(|e| e.to_string())?;
+    let mut plaintext = fs::read(in_path).map_err(|e| e.to_string())?;
+    let (kem_ct, mut ss) = hybrid_kem::encaps(&pk).map_err(|e| e.to_string())?;
     let mut drbg = rng::BastionDrbg::from_os().map_err(|e| e.to_string())?;
     let mut nonce = [0u8; 32];
     drbg.fill_bytes(&mut nonce);
     let aead_ct = aead::encrypt(&ss, &nonce, b"BASTION-FILE-ENC-v3", &plaintext);
+    ct::zeroize_bytes(&mut ss);
+    ct::zeroize_bytes(&mut plaintext);
     let mut out = Vec::with_capacity(hybrid_kem::HYBRID_KEM_CT_BYTES + 32 + aead_ct.len());
     out.extend_from_slice(&kem_ct.to_bytes());
     out.extend_from_slice(&nonce);
     out.extend_from_slice(&aead_ct);
+    ct::zeroize_bytes(&mut nonce);
     fs::write(out_path, &out).map_err(|e| e.to_string())?;
     println!("Encrypted {} -> {} ({} B)", in_path, out_path, out.len());
     Ok(())
 }
 
 fn cmd_decrypt_file(sk_path: &str, in_path: &str, out_path: &str) -> Result<(), String> {
-    let sk_pem = fs::read_to_string(sk_path).map_err(|e| e.to_string())?;
-    let sk_raw = armor::decode_pem("BASTION-512 KEM SECRET KEY", &sk_pem).map_err(|e| e.to_string())?;
+    let mut sk_pem = fs::read_to_string(sk_path).map_err(|e| e.to_string())?;
+    let mut sk_raw = armor::decode_pem("BASTION-512 KEM SECRET KEY", &sk_pem).map_err(|e| e.to_string())?;
+    unsafe { ct::zeroize_bytes(sk_pem.as_bytes_mut()); }
     let compact_sk = hybrid_kem::CompactKemSecretKey::from_bytes(&sk_raw).map_err(|e| e.to_string())?;
+    ct::zeroize_bytes(&mut sk_raw);
     let (_, full_sk) = compact_sk.expand();
     let raw = fs::read(in_path).map_err(|e| e.to_string())?;
     let hdr = hybrid_kem::HYBRID_KEM_CT_BYTES + 32;
@@ -630,13 +660,18 @@ fn cmd_decrypt_file(sk_path: &str, in_path: &str, out_path: &str) -> Result<(), 
     }
     let kem_ct = hybrid_kem::BastionKemCiphertext::from_bytes(&raw[..hybrid_kem::HYBRID_KEM_CT_BYTES])
         .map_err(|e| e.to_string())?;
-    let ss = hybrid_kem::decaps(&full_sk, &kem_ct);
+    let mut ss = hybrid_kem::decaps(&full_sk, &kem_ct);
     let mut nonce = [0u8; 32];
     nonce.copy_from_slice(&raw[hybrid_kem::HYBRID_KEM_CT_BYTES..hdr]);
-    let pt = aead::decrypt(&ss, &nonce, b"BASTION-FILE-ENC-v3", &raw[hdr..])
+    let mut pt = aead::decrypt(&ss, &nonce, b"BASTION-FILE-ENC-v3", &raw[hdr..])
         .map_err(|e| e.to_string())?;
-    fs::write(out_path, &pt).map_err(|e| e.to_string())?;
-    println!("Decrypted {} -> {} ({} B)", in_path, out_path, pt.len());
+    ct::zeroize_bytes(&mut ss);
+    ct::zeroize_bytes(&mut nonce);
+    let write_res = fs::write(out_path, &pt).map_err(|e| e.to_string());
+    let pt_len = pt.len();
+    ct::zeroize_bytes(&mut pt);
+    write_res?;
+    println!("Decrypted {} -> {} ({} B)", in_path, out_path, pt_len);
     Ok(())
 }
 
@@ -1070,7 +1105,7 @@ fn main() {
     let args: Vec<String> = env::args().collect();
     if args.len() < 2 {
         print_info();
-        println!("Usage: bastion <info|self-test|e2e-demo|benchmark|kat-json|lean-check|timing-audit|hash <f>|keygen-sig <p>|keygen-kem <p>|sign <sk> <in> <sig>|verify <pk> <in> <sig>|encrypt <pk> <in> <out>|decrypt <sk> <in> <out>>");
+        println!("Usage: bastion <info|post|self-test|e2e-demo|benchmark|kat-json|lean-check|timing-audit|hash <f>|keygen-sig <p>|keygen-kem <p>|sign <sk> <in> <sig>|verify <pk> <in> <sig>|encrypt <pk> <in> <out>|decrypt <sk> <in> <out>>");
         return;
     }
     let res: Result<(), String> = match args[1].as_str() {
@@ -1078,6 +1113,9 @@ fn main() {
             print_info();
             Ok(())
         }
+        "post" => bastion_pq::easy::run_power_on_self_test()
+            .map(|_| println!("BastionPQ-512 v{} Power-On Self-Test PASSED", SUITE_VERSION))
+            .map_err(|e| e.to_string()),
         "self-test" => run_self_test(),
         "e2e-demo" => run_e2e_demo(),
         "benchmark" => {

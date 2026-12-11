@@ -1,4 +1,5 @@
-use crate::ct::{gf256_inv_ct, gf256_mul_ct, zeroize_bytes};
+use crate::ct::{ct_eq, gf256_inv_ct, gf256_mul_ct, zeroize_bytes};
+use crate::hash::bastion_hash_512_chunks;
 use crate::rng::BastionDrbg;
 
 #[derive(Clone, PartialEq, Eq)]
@@ -18,7 +19,7 @@ impl KeyShare {
     }
 
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, &'static str> {
-        if bytes.len() != 66 || bytes[0] == 0 || bytes[1] < 2 {
+        if bytes.len() != 66 || bytes[0] == 0 || bytes[1] < 2 || bytes[1] >= 255 {
             return Err("Invalid Shamir key share");
         }
         let mut data = [0u8; 64];
@@ -47,16 +48,53 @@ impl core::fmt::Debug for KeyShare {
     }
 }
 
+#[derive(Clone)]
+pub struct VerifiableKeyShare {
+    pub share: KeyShare,
+    pub secret_commitment: [u8; 64],
+    pub share_commitment: [u8; 64],
+    pub salt: [u8; 32],
+}
+
+impl Drop for VerifiableKeyShare {
+    fn drop(&mut self) {
+        zeroize_bytes(&mut self.salt);
+    }
+}
+
+impl core::fmt::Debug for VerifiableKeyShare {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            f,
+            "VerifiableKeyShare(index={}, threshold={}, [REDACTED])",
+            self.share.index, self.share.threshold
+        )
+    }
+}
+
+fn commit_secret(salt: &[u8; 32], threshold: u8, secret: &[u8; 64]) -> [u8; 64] {
+    bastion_hash_512_chunks(b"BASTION-VSS-SECRET-v95", &[salt, &[threshold], secret])
+}
+
+fn commit_share(salt: &[u8; 32], share: &KeyShare) -> [u8; 64] {
+    bastion_hash_512_chunks(
+        b"BASTION-VSS-SHARE-v95",
+        &[salt, &[share.index, share.threshold], &share.data],
+    )
+}
+
 pub fn split_secret_64_with_seed(
     secret: &[u8; 64],
     threshold: u8,
     total_shares: u8,
-    seed: [u8; 64],
+    mut seed: [u8; 64],
 ) -> Result<Vec<KeyShare>, &'static str> {
     if threshold < 2 || total_shares < threshold || total_shares == 255 {
+        zeroize_bytes(&mut seed);
         return Err("Invalid threshold parameters (require 2 <= t <= n < 255)");
     }
     let mut drbg = BastionDrbg::from_seed(seed);
+    zeroize_bytes(&mut seed);
     let degree = (threshold - 1) as usize;
     let mut coeffs = vec![[0u8; 64]; degree];
     for c in &mut coeffs {
@@ -100,8 +138,8 @@ pub fn combine_secret_64(shares: &[KeyShare]) -> Result<[u8; 64], &'static str> 
         return Err("At least 2 shares required");
     }
     let t = shares[0].threshold as usize;
-    if shares.len() < t {
-        return Err("Insufficient shares to meet threshold");
+    if t < 2 || t >= 255 || shares.len() < t {
+        return Err("Insufficient or invalid threshold metadata");
     }
     let active = &shares[..t];
     for i in 0..t {
@@ -131,6 +169,74 @@ pub fn combine_secret_64(shares: &[KeyShare]) -> Result<[u8; 64], &'static str> 
         for byte_pos in 0..64 {
             secret[byte_pos] ^= gf256_mul_ct(active[i].data[byte_pos], lagrange);
         }
+    }
+    Ok(secret)
+}
+
+pub fn split_secret_64_verifiable_with_seed(
+    secret: &[u8; 64],
+    threshold: u8,
+    total_shares: u8,
+    mut seed: [u8; 64],
+) -> Result<Vec<VerifiableKeyShare>, &'static str> {
+    let mut drbg = BastionDrbg::from_seed(seed);
+    zeroize_bytes(&mut seed);
+    let split_seed = drbg.next_64();
+    let mut salt = [0u8; 32];
+    drbg.fill_bytes(&mut salt);
+    let shares = split_secret_64_with_seed(secret, threshold, total_shares, split_seed)?;
+    let secret_commitment = commit_secret(&salt, threshold, secret);
+    let mut out = Vec::with_capacity(shares.len());
+    for share in shares {
+        let share_commitment = commit_share(&salt, &share);
+        out.push(VerifiableKeyShare {
+            share,
+            secret_commitment,
+            share_commitment,
+            salt,
+        });
+    }
+    zeroize_bytes(&mut salt);
+    Ok(out)
+}
+
+pub fn split_secret_64_verifiable(
+    secret: &[u8; 64],
+    threshold: u8,
+    total_shares: u8,
+) -> Result<Vec<VerifiableKeyShare>, &'static str> {
+    let mut drbg = BastionDrbg::from_os()?;
+    split_secret_64_verifiable_with_seed(secret, threshold, total_shares, drbg.next_64())
+}
+
+pub fn combine_secret_64_verifiable(
+    vshares: &[VerifiableKeyShare],
+) -> Result<[u8; 64], &'static str> {
+    if vshares.len() < 2 {
+        return Err("At least 2 verifiable shares required");
+    }
+    let t = vshares[0].share.threshold as usize;
+    if t < 2 || t >= 255 || vshares.len() < t {
+        return Err("Insufficient or invalid verifiable share threshold");
+    }
+    let ref_salt = &vshares[0].salt;
+    let ref_sec_com = &vshares[0].secret_commitment;
+    let mut raw_shares = Vec::with_capacity(t);
+    for vs in &vshares[..t] {
+        if !ct_eq(&vs.salt, ref_salt) || !ct_eq(&vs.secret_commitment, ref_sec_com) {
+            return Err("Verifiable share commitment manifest mismatch");
+        }
+        let expected_share_com = commit_share(ref_salt, &vs.share);
+        if !ct_eq(&vs.share_commitment, &expected_share_com) {
+            return Err("Corrupted or tampered verifiable key share detected");
+        }
+        raw_shares.push(vs.share.clone());
+    }
+    let mut secret = combine_secret_64(&raw_shares)?;
+    let expected_sec_com = commit_secret(ref_salt, t as u8, &secret);
+    if !ct_eq(&expected_sec_com, ref_sec_com) {
+        zeroize_bytes(&mut secret);
+        return Err("Reconstructed secret failed verifiable commitment check");
     }
     Ok(secret)
 }

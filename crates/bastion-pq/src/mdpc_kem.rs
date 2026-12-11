@@ -169,6 +169,11 @@ fn karatsuba_clmul(a: &[u64], b: &[u64], out: &mut [u64]) {
     for i in 0..z2.len() {
         out[2 * half + i] ^= z2[i];
     }
+    zeroize_u64(&mut z0);
+    zeroize_u64(&mut z1);
+    zeroize_u64(&mut z2);
+    zeroize_u64(&mut a_sum);
+    zeroize_u64(&mut b_sum);
 }
 
 fn poly_mul_mod(a: &[u64], b: &[u64]) -> Vec<u64> {
@@ -193,6 +198,7 @@ fn poly_mul_mod(a: &[u64], b: &[u64]) -> Vec<u64> {
     let wrap = out[BIKE_WORDS - 1] >> LAST_WORD_BITS;
     out[BIKE_WORDS - 1] &= LAST_WORD_MASK;
     out[0] ^= wrap;
+    zeroize_u64(&mut prod);
     out
 }
 
@@ -233,16 +239,24 @@ pub fn poly_inv_mod(a: &[u64]) -> Vec<u64> {
     let mut f = a.to_vec();
     let mut cur_e = 1usize;
     for bit_idx in (0..msb).rev() {
-        let shifted = poly_pow2k_mod(&f, cur_e);
-        f = poly_mul_mod(&shifted, &f);
+        let mut shifted = poly_pow2k_mod(&f, cur_e);
+        let next_f = poly_mul_mod(&shifted, &f);
+        zeroize_u64(&mut shifted);
+        zeroize_u64(&mut f);
+        f = next_f;
         cur_e *= 2;
         if ((exp >> bit_idx) & 1) == 1 {
-            let sq = poly_pow2k_mod(&f, 1);
-            f = poly_mul_mod(&sq, a);
+            let mut sq = poly_pow2k_mod(&f, 1);
+            let next_f2 = poly_mul_mod(&sq, a);
+            zeroize_u64(&mut sq);
+            zeroize_u64(&mut f);
+            f = next_f2;
             cur_e += 1;
         }
     }
-    poly_pow2k_mod(&f, 1)
+    let res = poly_pow2k_mod(&f, 1);
+    zeroize_u64(&mut f);
+    res
 }
 
 fn poly_mul_sparse_mod(dense: &[u64], sparse_pos: &[usize]) -> Vec<u64> {

@@ -1,6 +1,6 @@
 use crate::aead;
 use crate::code_kem::{self, CodeCiphertext, CodePublicKey, CodeSecretKey};
-use crate::ct::zeroize_bytes;
+use crate::ct::{ct_eq, zeroize_bytes};
 use crate::hash::bastion_hash_512_chunks;
 use crate::kdf::hkdf_extract;
 
@@ -18,6 +18,13 @@ pub struct RatchetPacket {
     pub epoch: u64,
     pub counter: u64,
     pub ciphertext_and_tag: Vec<u8>,
+}
+
+#[derive(Clone)]
+pub struct AuthenticatedRekeyPacket {
+    pub epoch: u64,
+    pub ct: CodeCiphertext,
+    pub auth_tag: [u8; 64],
 }
 
 impl BastionRatchetSession {
@@ -127,6 +134,49 @@ impl BastionRatchetSession {
         let mut fresh_ss = code_kem::decaps(my_code_sk, ct);
         self.apply_rekey(&fresh_ss, false);
         zeroize_bytes(&mut fresh_ss);
+    }
+
+    pub fn rekey_initiate_authenticated(
+        &mut self,
+        peer_code_pk: &CodePublicKey,
+        seed: [u8; 64],
+    ) -> AuthenticatedRekeyPacket {
+        let cur_epoch = self.epoch;
+        let (ct, mut fresh_ss) = code_kem::encaps_from_seed(peer_code_pk, seed);
+        let ct_bytes = ct.to_bytes();
+        let auth_tag = bastion_hash_512_chunks(
+            b"BASTION-RATCHET-REKEY-MAC-v95",
+            &[&self.root_key, &cur_epoch.to_le_bytes(), &ct_bytes],
+        );
+        self.apply_rekey(&fresh_ss, true);
+        zeroize_bytes(&mut fresh_ss);
+        AuthenticatedRekeyPacket {
+            epoch: cur_epoch,
+            ct,
+            auth_tag,
+        }
+    }
+
+    pub fn rekey_respond_authenticated(
+        &mut self,
+        my_code_sk: &CodeSecretKey,
+        pkt: &AuthenticatedRekeyPacket,
+    ) -> Result<(), &'static str> {
+        if pkt.epoch != self.epoch {
+            return Err("Ratchet rekey epoch mismatch");
+        }
+        let ct_bytes = pkt.ct.to_bytes();
+        let expected_tag = bastion_hash_512_chunks(
+            b"BASTION-RATCHET-REKEY-MAC-v95",
+            &[&self.root_key, &self.epoch.to_le_bytes(), &ct_bytes],
+        );
+        if !ct_eq(&pkt.auth_tag, &expected_tag) {
+            return Err("Forged or tampered ratchet rekey packet rejected");
+        }
+        let mut fresh_ss = code_kem::decaps(my_code_sk, &pkt.ct);
+        self.apply_rekey(&fresh_ss, false);
+        zeroize_bytes(&mut fresh_ss);
+        Ok(())
     }
 
     fn apply_rekey(&mut self, fresh_ss: &[u8; 64], is_initiator: bool) {

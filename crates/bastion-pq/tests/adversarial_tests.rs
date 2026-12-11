@@ -983,3 +983,100 @@ fn adv_asi_longevity_multi_paradigm_vault_and_power_on_self_test() {
         Err(bastion_pq::easy::BastionError::InvalidHeader)
     );
 }
+
+#[test]
+fn adv_threshold_zero_one_bug_fixed_and_vss_tamper_rejected() {
+    let mut drbg = rng::BastionDrbg::from_seed([0x95u8; 64]);
+    let secret = drbg.next_64();
+
+    let bad_zero = [
+        threshold::KeyShare { index: 1, threshold: 0, data: [0x11u8; 64] },
+        threshold::KeyShare { index: 2, threshold: 0, data: [0x22u8; 64] },
+    ];
+    assert!(threshold::combine_secret_64(&bad_zero).is_err());
+
+    let bad_one = [
+        threshold::KeyShare { index: 1, threshold: 1, data: [0x11u8; 64] },
+        threshold::KeyShare { index: 2, threshold: 1, data: [0x22u8; 64] },
+    ];
+    assert!(threshold::combine_secret_64(&bad_one).is_err());
+
+    let mut vshares =
+        threshold::split_secret_64_verifiable_with_seed(&secret, 3, 5, drbg.next_64()).unwrap();
+    assert!(format!("{:?}", vshares[0]).contains("REDACTED"));
+    let rec = threshold::combine_secret_64_verifiable(&[
+        vshares[0].clone(),
+        vshares[2].clone(),
+        vshares[4].clone(),
+    ])
+    .unwrap();
+    assert_eq!(rec, secret);
+
+    vshares[2].share.data[17] ^= 0x01;
+    assert!(threshold::combine_secret_64_verifiable(&[
+        vshares[0].clone(),
+        vshares[2].clone(),
+        vshares[4].clone(),
+    ])
+    .is_err());
+}
+
+#[test]
+fn adv_aead_siv_nonce_misuse_resistance_and_tamper_rejection() {
+    let key = [0x6Au8; 64];
+    let reused_nonce = [0x3Bu8; 32];
+    let c1 = aead::encrypt_siv(&key, &reused_nonce, b"aad", b"message alpha 0001");
+    let c2 = aead::encrypt_siv(&key, &reused_nonce, b"aad", b"message alpha 0002");
+
+    assert_ne!(&c1[..14], &c2[..14]);
+    assert_eq!(
+        aead::decrypt_siv(&key, &reused_nonce, b"aad", &c1).unwrap(),
+        b"message alpha 0001"
+    );
+    assert_eq!(
+        aead::decrypt_siv(&key, &reused_nonce, b"aad", &c2).unwrap(),
+        b"message alpha 0002"
+    );
+
+    let mut bad = c1.clone();
+    bad[0] ^= 0x01;
+    assert!(aead::decrypt_siv(&key, &reused_nonce, b"aad", &bad).is_err());
+    assert!(aead::decrypt_siv(&key, &reused_nonce, b"wrong-aad", &c1).is_err());
+}
+
+#[test]
+fn adv_ratchet_authenticated_rekey_blocks_forged_dos_desync() {
+    let mut drbg = rng::BastionDrbg::from_seed([0x8Eu8; 64]);
+    let shared = drbg.next_64();
+    let (mut alice, mut bob) = ratchet::BastionRatchetSession::init_pair(&shared);
+    let (bob_code_pk, bob_code_sk) = code_kem::keygen_from_seed(drbg.next_64());
+
+    let pkt = alice.rekey_initiate_authenticated(&bob_code_pk, drbg.next_64());
+    let mut forged = pkt.clone();
+    forged.auth_tag[0] ^= 0xFF;
+    assert!(bob.rekey_respond_authenticated(&bob_code_sk, &forged).is_err());
+    assert_eq!(bob.epoch(), 0);
+
+    let mut forged_ct = pkt.clone();
+    forged_ct.ct.u_bytes[0] ^= 0x01;
+    assert!(bob.rekey_respond_authenticated(&bob_code_sk, &forged_ct).is_err());
+    assert_eq!(bob.epoch(), 0);
+
+    bob.rekey_respond_authenticated(&bob_code_sk, &pkt).unwrap();
+    assert_eq!(bob.epoch(), 1);
+    assert_eq!(alice.epoch(), 1);
+
+    let m = alice.encrypt_next(b"post-rekey", b"authenticated epoch 1");
+    assert_eq!(bob.decrypt_next(b"post-rekey", &m).unwrap(), b"authenticated epoch 1");
+}
+
+#[test]
+fn adv_drbg_reseed_and_redacted_debug() {
+    let mut d1 = rng::BastionDrbg::from_seed([0x55u8; 64]);
+    let mut d2 = rng::BastionDrbg::from_seed([0x55u8; 64]);
+    assert!(format!("{:?}", d1).contains("REDACTED"));
+    d1.reseed(b"fork-entropy-a");
+    d2.reseed(b"fork-entropy-b");
+    assert_ne!(d1.next_64(), d2.next_64());
+    assert!(d1.reseed_from_os().is_ok());
+}

@@ -1,5 +1,15 @@
 # Changelog
 
+## [9.5.0] - 2026-12-11
+
+### Forensic Protocol & Implementation Hardening: Verifiable Secret Sharing, Nonce-Misuse-Resistant SIV AEAD, Authenticated PQ Ratchet Rekey, DRBG Reseed, BIKE Karatsuba Zeroization, & CLI Security
+- **Fixed `threshold < 2` Shamir Bug & Added Verifiable Secret Sharing (`crates/bastion-pq/src/threshold.rs`):** Enforced `2 <= t < 255` in `combine_secret_64` (fixing silent acceptance of `threshold = 0` or `1`) and added `VerifiableKeyShare`, `split_secret_64_verifiable`, and `combine_secret_64_verifiable` with 512-bit dual-hash share and secret commitments defeating Tompa-Woll share corruption attacks.
+- **Added Nonce-Misuse-Resistant SIV Mode (`crates/bastion-pq/src/aead.rs`):** Implemented `aead::encrypt_siv` / `aead::decrypt_siv` deriving a 512-bit synthetic IV over `(mac_key, nonce, aad, plaintext)` so even catastrophic nonce reuse (VM snapshot rollback / RNG failure) leaks zero plaintext bits beyond exact-message equality.
+- **Added Authenticated PQ Ratchet Rekeying (`crates/bastion-pq/src/ratchet.rs`):** Added `AuthenticatedRekeyPacket`, `rekey_initiate_authenticated`, and `rekey_respond_authenticated` verifying a 512-bit MAC over `(root_key, epoch, ct_bytes)` in constant time before mutating session state, preventing unauthenticated forged-rekey DoS/session-bricking attacks.
+- **Zeroized BIKE Karatsuba/Inversion Intermediates & Hardened DRBG (`mdpc_kem.rs`, `rng.rs`):** Zeroized all Karatsuba (`z0`, `z1`, `z2`, `a_sum`, `b_sum`, `prod`) and Itoh-Tsujii inversion (`shifted`, `sq`, `f`) buffers during `BastionBIKE-512` keygen, and added `BastionDrbg::reseed` / `reseed_from_os` plus `[REDACTED]` `Debug`.
+- **Hardened CLI Secret Handling & Added `bastion post` (`crates/bastion-cli/src/main.rs`):** Enforced non-clobber `create_new` (`0o600` on Unix) for `.sec` key files, zeroized CLI key/seed/nonce/plaintext buffers after use, and exposed `bastion post` for FIPS 140-3 style power-on self-testing.
+- **Expanded Verification:** **128/128 Rust tests** (67 Hybrid + 61 ZeroLattice), `bastion post` + `self-test`, 33/33 Lean 4 jobs + bit-for-bit Rust cross-check (`9.5.0`), refreshed KATs, and all C99 ABI binaries.
+
 ## [9.4.0] - 2026-12-11
 
 ### ASI-Longevity Hardening: Cache-Oblivious Cyclic Barrel Rotators, Hash-Core Sponge Zeroization, Oblivious KeyGen/FORS, Multi-Paradigm `seal_vault`, & Power-On Self-Test
