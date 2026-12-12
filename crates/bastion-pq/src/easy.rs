@@ -133,10 +133,15 @@ pub fn verify_tiny_framed(pk: &MqPublicKey, framed: &[u8]) -> Result<Vec<u8>, Ba
     Ok(msg.to_vec())
 }
 
-fn build_bound_aad(recipient_pk_commit: &[u8; 64], aad: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(8 + 64 + 8 + aad.len());
+fn build_bound_aad(
+    recipient_pk_commit: &[u8; 64],
+    sender_pk_commit: &[u8; 64],
+    aad: &[u8],
+) -> Vec<u8> {
+    let mut out = Vec::with_capacity(8 + 64 + 64 + 8 + aad.len());
     out.extend_from_slice(b"BPQ9-AAD");
     out.extend_from_slice(recipient_pk_commit);
+    out.extend_from_slice(sender_pk_commit);
     out.extend_from_slice(&(aad.len() as u64).to_le_bytes());
     out.extend_from_slice(aad);
     out
@@ -156,7 +161,8 @@ pub fn seal_box(
     let sig_rand = SecretBytes::<64>::random()?;
 
     let recip_commit = recipient_pk.compact_commitment();
-    let bound_aad = build_bound_aad(&recip_commit, aad);
+    let sender_commit = sender_sk.pk.compact_commitment();
+    let bound_aad = build_bound_aad(&recip_commit, &sender_commit, aad);
 
     let (kem_ct, mut ss) = mdpc_kem::encaps_from_seed(recipient_pk, *m_seed.as_bytes());
     let kem_ct_bytes = kem_ct.to_bytes();
@@ -170,7 +176,8 @@ pub fn seal_box(
     out.extend_from_slice(nonce_sec.as_bytes());
     out.extend_from_slice(&aead_ct);
 
-    let mut sig_input = Vec::with_capacity(out.len() + bound_aad.len());
+    let mut sig_input = Vec::with_capacity(8 + out.len() + bound_aad.len());
+    sig_input.extend_from_slice(&(out.len() as u64).to_le_bytes());
     sig_input.extend_from_slice(&out);
     sig_input.extend_from_slice(&bound_aad);
     let sig = mq_sig::sign_hedged(sender_sk, &sig_input, sig_rand.as_bytes());
@@ -200,9 +207,11 @@ pub fn open_box(
     let sig = &sealed[sig_start..];
 
     let recip_commit = recipient_sk.pk.compact_commitment();
-    let bound_aad = build_bound_aad(&recip_commit, aad);
+    let sender_commit = sender_pk.compact_commitment();
+    let bound_aad = build_bound_aad(&recip_commit, &sender_commit, aad);
 
-    let mut sig_input = Vec::with_capacity(body.len() + bound_aad.len());
+    let mut sig_input = Vec::with_capacity(8 + body.len() + bound_aad.len());
+    sig_input.extend_from_slice(&(body.len() as u64).to_le_bytes());
     sig_input.extend_from_slice(body);
     sig_input.extend_from_slice(&bound_aad);
     if !mq_sig::verify(sender_pk, &sig_input, sig) {
@@ -234,10 +243,15 @@ pub fn generate_vault_signing_keypair(
     Ok(hybrid_sig::keygen_from_seed(*seed.as_bytes()))
 }
 
-fn build_vault_aad(recipient_pk_commit: &[u8; 64], aad: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(8 + 64 + 8 + aad.len());
+fn build_vault_aad(
+    recipient_pk_commit: &[u8; 64],
+    sender_pk_commit: &[u8; 64],
+    aad: &[u8],
+) -> Vec<u8> {
+    let mut out = Vec::with_capacity(8 + 64 + 64 + 8 + aad.len());
     out.extend_from_slice(b"BPV9-AAD");
     out.extend_from_slice(recipient_pk_commit);
+    out.extend_from_slice(sender_pk_commit);
     out.extend_from_slice(&(aad.len() as u64).to_le_bytes());
     out.extend_from_slice(aad);
     out
@@ -254,7 +268,12 @@ pub fn seal_vault(
     let sig_rand = SecretBytes::<64>::random()?;
 
     let recip_commit = recipient_pk.compact_commitment();
-    let bound_aad = build_vault_aad(&recip_commit, aad);
+    let sender_pk = BastionSigPublicKey {
+        slh_pk: sender_sk.slh_sk.pk.clone(),
+        zkp_pk: sender_sk.zkp_sk.pk.clone(),
+    };
+    let sender_commit = hybrid_sig::CompactSigPublicKey::from_full(&sender_pk).to_bytes();
+    let bound_aad = build_vault_aad(&recip_commit, &sender_commit, aad);
 
     let (kem_ct, mut ss) = dual_code_kem::encaps_from_seed(recipient_pk, *m_seed.as_bytes());
     let kem_ct_bytes = kem_ct.to_bytes();
@@ -293,7 +312,8 @@ pub fn open_vault(
 
     let sig = BastionSignature::from_bytes(sig_bytes).map_err(|_| BastionError::SignatureInvalid)?;
     let recip_commit = recipient_sk.pk.compact_commitment();
-    let bound_aad = build_vault_aad(&recip_commit, aad);
+    let sender_commit = hybrid_sig::CompactSigPublicKey::from_full(sender_pk).to_bytes();
+    let bound_aad = build_vault_aad(&recip_commit, &sender_commit, aad);
     if !hybrid_sig::verify(sender_pk, &bound_aad, body, &sig) {
         return Err(BastionError::SignatureInvalid);
     }
@@ -325,10 +345,15 @@ pub fn generate_fortress_signing_keypair() -> Result<(BastionSigPublicKey, Basti
 }
 
 #[cfg(feature = "plain-lwe")]
-fn build_fortress_aad(recipient_pk_commit: &[u8; 64], aad: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(8 + 64 + 8 + aad.len());
+fn build_fortress_aad(
+    recipient_pk_commit: &[u8; 64],
+    sender_pk_commit: &[u8; 64],
+    aad: &[u8],
+) -> Vec<u8> {
+    let mut out = Vec::with_capacity(8 + 64 + 64 + 8 + aad.len());
     out.extend_from_slice(b"BPF9-AAD");
     out.extend_from_slice(recipient_pk_commit);
+    out.extend_from_slice(sender_pk_commit);
     out.extend_from_slice(&(aad.len() as u64).to_le_bytes());
     out.extend_from_slice(aad);
     out
@@ -346,7 +371,12 @@ pub fn seal_fortress(
     let sig_rand = SecretBytes::<64>::random()?;
 
     let recip_commit = recipient_pk.compact_commitment();
-    let bound_aad = build_fortress_aad(&recip_commit, aad);
+    let sender_pk = BastionSigPublicKey {
+        slh_pk: sender_sk.slh_sk.pk.clone(),
+        zkp_pk: sender_sk.zkp_sk.pk.clone(),
+    };
+    let sender_commit = hybrid_sig::CompactSigPublicKey::from_full(&sender_pk).to_bytes();
+    let bound_aad = build_fortress_aad(&recip_commit, &sender_commit, aad);
 
     let (kem_ct, mut ss) = tri_kem::encaps_from_seed(recipient_pk, *m_seed.as_bytes());
     let kem_ct_bytes = kem_ct.to_bytes();
@@ -386,7 +416,8 @@ pub fn open_fortress(
 
     let sig = BastionSignature::from_bytes(sig_bytes).map_err(|_| BastionError::SignatureInvalid)?;
     let recip_commit = recipient_sk.pk.compact_commitment();
-    let bound_aad = build_fortress_aad(&recip_commit, aad);
+    let sender_commit = hybrid_sig::CompactSigPublicKey::from_full(sender_pk).to_bytes();
+    let bound_aad = build_fortress_aad(&recip_commit, &sender_commit, aad);
     if !hybrid_sig::verify(sender_pk, &bound_aad, body, &sig) {
         return Err(BastionError::SignatureInvalid);
     }

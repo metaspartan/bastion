@@ -29,9 +29,9 @@ pub struct AuthenticatedRekeyPacket {
 
 impl BastionRatchetSession {
     pub fn init_pair(shared_secret: &[u8; 64]) -> (Self, Self) {
-        let root_key = hkdf_extract(b"BASTION-RATCHET-ROOT-v3", shared_secret);
-        let chain_a2b = hkdf_extract(b"BASTION-RATCHET-A2B-v3", &root_key);
-        let chain_b2a = hkdf_extract(b"BASTION-RATCHET-B2A-v3", &root_key);
+        let mut root_key = hkdf_extract(b"BASTION-RATCHET-ROOT-v3", shared_secret);
+        let mut chain_a2b = hkdf_extract(b"BASTION-RATCHET-A2B-v3", &root_key);
+        let mut chain_b2a = hkdf_extract(b"BASTION-RATCHET-B2A-v3", &root_key);
         let initiator = Self {
             root_key,
             send_chain: chain_a2b,
@@ -48,6 +48,9 @@ impl BastionRatchetSession {
             send_counter: 0,
             recv_counter: 0,
         };
+        zeroize_bytes(&mut root_key);
+        zeroize_bytes(&mut chain_a2b);
+        zeroize_bytes(&mut chain_b2a);
         (initiator, responder)
     }
 
@@ -111,9 +114,17 @@ impl BastionRatchetSession {
         let res = aead::decrypt(&msg_key, &nonce, &full_aad, &pkt.ciphertext_and_tag);
         zeroize_bytes(&mut msg_key);
         if res.is_ok() {
+            let next_cnt = match self.recv_counter.checked_add(1) {
+                Some(v) => v,
+                None => {
+                    zeroize_bytes(&mut next_chain);
+                    return Err("Ratchet receive counter exhausted");
+                }
+            };
             zeroize_bytes(&mut self.recv_chain);
             self.recv_chain = next_chain;
-            self.recv_counter = self.recv_counter.checked_add(1).unwrap();
+            zeroize_bytes(&mut next_chain);
+            self.recv_counter = next_cnt;
         } else {
             zeroize_bytes(&mut next_chain);
         }
@@ -123,9 +134,10 @@ impl BastionRatchetSession {
     pub fn rekey_initiate(
         &mut self,
         peer_code_pk: &CodePublicKey,
-        seed: [u8; 64],
+        mut seed: [u8; 64],
     ) -> CodeCiphertext {
         let (ct, mut fresh_ss) = code_kem::encaps_from_seed(peer_code_pk, seed);
+        zeroize_bytes(&mut seed);
         self.apply_rekey(&fresh_ss, true);
         zeroize_bytes(&mut fresh_ss);
         ct
@@ -140,10 +152,11 @@ impl BastionRatchetSession {
     pub fn rekey_initiate_authenticated(
         &mut self,
         peer_code_pk: &CodePublicKey,
-        seed: [u8; 64],
+        mut seed: [u8; 64],
     ) -> AuthenticatedRekeyPacket {
         let cur_epoch = self.epoch;
         let (ct, mut fresh_ss) = code_kem::encaps_from_seed(peer_code_pk, seed);
+        zeroize_bytes(&mut seed);
         let ct_bytes = ct.to_bytes();
         let peer_pk_bytes = peer_code_pk.to_bytes();
         let auth_tag = bastion_hash_512_chunks(
@@ -167,6 +180,9 @@ impl BastionRatchetSession {
         if pkt.epoch != self.epoch {
             return Err("Ratchet rekey epoch mismatch");
         }
+        if self.epoch == u64::MAX {
+            return Err("Ratchet epoch counter exhausted");
+        }
         let ct_bytes = pkt.ct.to_bytes();
         let my_pk_bytes = my_code_sk.pk.to_bytes();
         let mut expected_tag = bastion_hash_512_chunks(
@@ -185,12 +201,12 @@ impl BastionRatchetSession {
     }
 
     fn apply_rekey(&mut self, fresh_ss: &[u8; 64], is_initiator: bool) {
-        let next_root = bastion_hash_512_chunks(
+        let mut next_root = bastion_hash_512_chunks(
             b"BASTION-RATCHET-REKEY-v3",
             &[&self.root_key, fresh_ss, &self.epoch.to_le_bytes()],
         );
-        let chain_a2b = hkdf_extract(b"BASTION-RATCHET-A2B-v3", &next_root);
-        let chain_b2a = hkdf_extract(b"BASTION-RATCHET-B2A-v3", &next_root);
+        let mut chain_a2b = hkdf_extract(b"BASTION-RATCHET-A2B-v3", &next_root);
+        let mut chain_b2a = hkdf_extract(b"BASTION-RATCHET-B2A-v3", &next_root);
         zeroize_bytes(&mut self.root_key);
         zeroize_bytes(&mut self.send_chain);
         zeroize_bytes(&mut self.recv_chain);
@@ -202,6 +218,9 @@ impl BastionRatchetSession {
             self.send_chain = chain_b2a;
             self.recv_chain = chain_a2b;
         }
+        zeroize_bytes(&mut next_root);
+        zeroize_bytes(&mut chain_a2b);
+        zeroize_bytes(&mut chain_b2a);
         self.epoch = self.epoch.checked_add(1).unwrap();
         self.send_counter = 0;
         self.recv_counter = 0;

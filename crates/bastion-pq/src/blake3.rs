@@ -46,6 +46,7 @@ fn permute(m: &mut [u32; 16]) {
         permuted[i] = m[MSG_PERMUTATION[i]];
     }
     *m = permuted;
+    zeroize_u32(&mut permuted);
 }
 
 fn compress(
@@ -370,8 +371,11 @@ impl Blake3Hasher {
 }
 
 pub fn blake3_xof_chunks(chunks: &[&[u8]], out: &mut [u8]) {
-    let total_len: usize = chunks.iter().map(|c| c.len()).sum();
-    if total_len <= CHUNK_LEN {
+    let single_chunk = chunks
+        .iter()
+        .try_fold(0usize, |acc, c| acc.checked_add(c.len()))
+        .is_some_and(|total| total <= CHUNK_LEN);
+    if single_chunk {
         let mut cs = ChunkState::new(IV, 0, 0);
         for c in chunks {
             cs.update(c);
@@ -387,8 +391,11 @@ pub fn blake3_xof_chunks(chunks: &[&[u8]], out: &mut [u8]) {
 }
 
 pub fn blake3_xof_chunks_xor(chunks: &[&[u8]], out: &mut [u8]) {
-    let total_len: usize = chunks.iter().map(|c| c.len()).sum();
-    if total_len <= CHUNK_LEN {
+    let single_chunk = chunks
+        .iter()
+        .try_fold(0usize, |acc, c| acc.checked_add(c.len()))
+        .is_some_and(|total| total <= CHUNK_LEN);
+    if single_chunk {
         let mut cs = ChunkState::new(IV, 0, 0);
         for c in chunks {
             cs.update(c);

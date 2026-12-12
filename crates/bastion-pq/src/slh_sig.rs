@@ -83,13 +83,13 @@ fn prf_node(pk_seed: &[u8; SLH_N], sk_seed: &[u8; SLH_N], adrs: &Adrs) -> [u8; S
 }
 
 fn wots_chain(
-    x: [u8; SLH_N],
+    x: &[u8; SLH_N],
     start: usize,
     steps: usize,
     pk_seed: &[u8; SLH_N],
     adrs: &mut Adrs,
 ) -> [u8; SLH_N] {
-    let mut tmp = x;
+    let mut tmp = *x;
     for i in start..(start + steps) {
         adrs.set_hash_or_index(i as u32);
         tmp = tweak_hash(pk_seed, adrs, &tmp);
@@ -161,7 +161,7 @@ fn wots_pk_gen(sk_seed: &[u8; SLH_N], pk_seed: &[u8; SLH_N], base_adrs: &Adrs) -
         prf_adrs.set_hash_or_index(0);
         let mut sk_i = prf_node(pk_seed, sk_seed, &prf_adrs);
         chain_adrs.set_chain_or_height(i as u32);
-        let pk_i = wots_chain(sk_i, 0, SLH_W - 1, pk_seed, &mut chain_adrs);
+        let pk_i = wots_chain(&sk_i, 0, SLH_W - 1, pk_seed, &mut chain_adrs);
         zeroize_bytes(&mut sk_i);
         tmp.extend_from_slice(&pk_i);
     }
@@ -193,7 +193,7 @@ fn wots_sign(
         prf_adrs.set_hash_or_index(0);
         let mut sk_i = prf_node(pk_seed, sk_seed, &prf_adrs);
         chain_adrs.set_chain_or_height(i as u32);
-        let node = wots_chain(sk_i, 0, digits[i], pk_seed, &mut chain_adrs);
+        let node = wots_chain(&sk_i, 0, digits[i], pk_seed, &mut chain_adrs);
         zeroize_bytes(&mut sk_i);
         sig.extend_from_slice(&node);
     }
@@ -222,7 +222,7 @@ fn wots_pk_from_sig(
         let mut node = [0u8; SLH_N];
         node.copy_from_slice(&sig[i * SLH_N..(i + 1) * SLH_N]);
         chain_adrs.set_chain_or_height(i as u32);
-        let pk_i = wots_chain(node, digits[i], SLH_W - 1 - digits[i], pk_seed, &mut chain_adrs);
+        let pk_i = wots_chain(&node, digits[i], SLH_W - 1 - digits[i], pk_seed, &mut chain_adrs);
         tmp.extend_from_slice(&pk_i);
     }
 
@@ -561,10 +561,11 @@ impl core::fmt::Debug for SlhSecretKey {
     }
 }
 
-pub fn keygen_from_seed(seed: [u8; 64]) -> (SlhPublicKey, SlhSecretKey) {
+pub fn keygen_from_seed(mut seed: [u8; 64]) -> (SlhPublicKey, SlhSecretKey) {
     let sk_seed = bastion_hash_512_chunks(b"BASTION-SLH-SKSEED-v6", &[&seed]);
     let sk_prf = bastion_hash_512_chunks(b"BASTION-SLH-SKPRF-v6", &[&seed]);
     let pk_seed = bastion_hash_512_chunks(b"BASTION-SLH-PKSEED-v6", &[&seed]);
+    zeroize_bytes(&mut seed);
 
     let top_nodes = xmss_subtree(&sk_seed, &pk_seed, (SLH_D - 1) as u32, 0);
     let pk = SlhPublicKey {

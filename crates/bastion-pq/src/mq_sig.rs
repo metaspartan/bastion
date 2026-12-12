@@ -437,15 +437,7 @@ impl Drop for MqSecretKey {
         zeroize_bytes(&mut self.seed);
         zeroize_bytes(&mut self.prf_key);
         zeroize_bytes(&mut self.o_mat);
-        for v in &mut self.l_mat {
-            for w in v.iter_mut() {
-                for x in w.iter_mut() {
-                    unsafe {
-                        core::ptr::write_volatile(x, 0);
-                    }
-                }
-            }
-        }
+        zeroize_bs_slice(&mut self.l_mat);
     }
 }
 
@@ -941,7 +933,7 @@ pub fn sign_hedged(sk: &MqSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<u8>
 
 pub fn verify(pk: &MqPublicKey, msg: &[u8], sig: &[u8]) -> bool {
     let spec = spec_for(pk.variant);
-    if sig.len() != spec.sig_bytes() {
+    if sig.len() != spec.sig_bytes() || pk.p3_bytes.len() != spec.p3_terms() * spec.m_bytes() {
         return false;
     }
     let mut salt = [0u8; 64];
@@ -1061,10 +1053,10 @@ pub fn verify(pk: &MqPublicKey, msg: &[u8], sig: &[u8]) -> bool {
 }
 
 pub fn verify_batch(pk: &MqPublicKey, items: &[(&[u8], &[u8])]) -> bool {
-    if items.is_empty() {
-        return true;
-    }
     let spec = spec_for(pk.variant);
+    if items.is_empty() || pk.p3_bytes.len() != spec.p3_terms() * spec.m_bytes() {
+        return false;
+    }
     let batch = items.len();
     let v_dim = spec.v;
     let o_dim = spec.o;

@@ -126,6 +126,24 @@ int main(void) {
     siv_ct[0] ^= 0x01;
     if (bastion_aead_siv_decrypt(siv_pt, &siv_ptlen, tri_ss1, zkp_seed, msg, 4, siv_ct, siv_ctlen) == 0) return 49;
 
+    unsigned char kdf_overlap[64];
+    unsigned char kdf_ref[64];
+    memcpy(kdf_overlap, "overlap-info-seed", 17);
+    if (bastion_kdf_expand(kdf_ref, 64, tri_ss1, kdf_overlap, 17) != 0) return 50;
+    if (bastion_kdf_expand(kdf_overlap, 64, tri_ss1, kdf_overlap, 17) != 0) return 51;
+    if (memcmp(kdf_overlap, kdf_ref, 64) != 0) return 52;
+    if (bastion_kdf_expand(NULL, 0, tri_ss1, msg, 4) != 0) return 53;
+
+    unsigned char empty_ct[64];
+    unsigned long long empty_ctlen = 0, empty_ptlen = 99;
+    if (bastion_aead_encrypt(empty_ct, &empty_ctlen, tri_ss1, zkp_seed, msg, 4, NULL, 0) != 0) return 54;
+    if (empty_ctlen != 64) return 55;
+    if (bastion_aead_decrypt(NULL, &empty_ptlen, tri_ss1, zkp_seed, msg, 4, empty_ct, empty_ctlen) != 0) return 56;
+    if (empty_ptlen != 0) return 57;
+
+    tri_ct[BASTION_TRIKEM_CIPHERTEXTBYTES - 65] |= 0x80;
+    if (bastion_trikem512_dec(tri_ss2, tri_ct, tri_sk) == 0) return 58;
+
     free(tri_pk);
     free(tri_ct);
     free(pk);

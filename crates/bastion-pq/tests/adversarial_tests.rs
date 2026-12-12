@@ -1403,3 +1403,177 @@ fn adv_ct_bit_u64_exact_all_indices_and_bgf_barrett_exact() {
         assert_eq!(barrett, exact);
     }
 }
+
+#[test]
+fn adv_signcryption_strip_and_resign_forwarding_blocked() {
+    let mut drbg = rng::BastionDrbg::from_seed([0xA9u8; 64]);
+    let (bob_pk, bob_sk) = bastion_pq::mdpc_kem::keygen_from_seed(drbg.next_64());
+    let (alice_pk, alice_sk) = bastion_pq::mq_sig::keygen_tiny_from_seed(drbg.next_64());
+    let (mallory_pk, mallory_sk) = bastion_pq::mq_sig::keygen_tiny_from_seed(drbg.next_64());
+
+    let aad = b"wire-transfer-order";
+    let pt = b"pay 1000 BTC to Alice";
+    let sealed = bastion_pq::easy::seal_box(&bob_pk, &alice_sk, aad, pt).unwrap();
+    assert_eq!(
+        bastion_pq::easy::open_box(&bob_sk, &alice_pk, aad, &sealed).unwrap(),
+        pt
+    );
+
+    let sig_start = sealed.len() - bastion_pq::mq_sig::MQ_TINY_SIG_BYTES;
+    let body = &sealed[..sig_start];
+    let bob_commit = bob_pk.compact_commitment();
+    let mallory_commit = mallory_pk.compact_commitment();
+    let mut mallory_bound_aad = Vec::new();
+    mallory_bound_aad.extend_from_slice(b"BPQ9-AAD");
+    mallory_bound_aad.extend_from_slice(&bob_commit);
+    mallory_bound_aad.extend_from_slice(&mallory_commit);
+    mallory_bound_aad.extend_from_slice(&(aad.len() as u64).to_le_bytes());
+    mallory_bound_aad.extend_from_slice(aad);
+    let mut mallory_sig_in = Vec::new();
+    mallory_sig_in.extend_from_slice(&(body.len() as u64).to_le_bytes());
+    mallory_sig_in.extend_from_slice(body);
+    mallory_sig_in.extend_from_slice(&mallory_bound_aad);
+    let mallory_sig = bastion_pq::mq_sig::sign_hedged(&mallory_sk, &mallory_sig_in, &drbg.next_64());
+    let mut forged = body.to_vec();
+    forged.extend_from_slice(&mallory_sig);
+
+    assert_eq!(
+        bastion_pq::easy::open_box(&bob_sk, &mallory_pk, aad, &forged),
+        Err(bastion_pq::easy::BastionError::DecryptionFailed)
+    );
+
+    let (vbob_pk, vbob_sk) = bastion_pq::dual_code_kem::keygen_from_seed(drbg.next_64());
+    let (valice_pk, valice_sk) = hybrid_sig::keygen_from_seed(drbg.next_64());
+    let (vmallory_pk, vmallory_sk) = hybrid_sig::keygen_from_seed(drbg.next_64());
+    let vsealed = bastion_pq::easy::seal_vault(&vbob_pk, &valice_sk, aad, pt).unwrap();
+    assert_eq!(
+        bastion_pq::easy::open_vault(&vbob_sk, &valice_pk, aad, &vsealed).unwrap(),
+        pt
+    );
+    let vsig_start = vsealed.len() - hybrid_sig::HYBRID_SIG_BYTES;
+    let vbody = &vsealed[..vsig_start];
+    let mut vm_aad = Vec::new();
+    vm_aad.extend_from_slice(b"BPV9-AAD");
+    vm_aad.extend_from_slice(&vbob_pk.compact_commitment());
+    vm_aad.extend_from_slice(&hybrid_sig::CompactSigPublicKey::from_full(&vmallory_pk).to_bytes());
+    vm_aad.extend_from_slice(&(aad.len() as u64).to_le_bytes());
+    vm_aad.extend_from_slice(aad);
+    let vm_sig = hybrid_sig::sign_hedged(&vmallory_sk, &vm_aad, vbody, &drbg.next_64());
+    let mut vforged = vbody.to_vec();
+    vforged.extend_from_slice(&vm_sig.to_bytes());
+    assert_eq!(
+        bastion_pq::easy::open_vault(&vbob_sk, &vmallory_pk, aad, &vforged),
+        Err(bastion_pq::easy::BastionError::DecryptionFailed)
+    );
+}
+
+#[cfg(feature = "plain-lwe")]
+#[test]
+fn adv_fortress_strip_and_resign_forwarding_blocked() {
+    let mut drbg = rng::BastionDrbg::from_seed([0xAAu8; 64]);
+    let (bob_pk, bob_sk) = bastion_pq::tri_kem::keygen_from_seed(drbg.next_64());
+    let (alice_pk, alice_sk) = hybrid_sig::keygen_from_seed(drbg.next_64());
+    let (mallory_pk, mallory_sk) = hybrid_sig::keygen_from_seed(drbg.next_64());
+    let aad = b"fortress-doc";
+    let pt = b"confidential signed payload";
+    let sealed = bastion_pq::easy::seal_fortress(&bob_pk, &alice_sk, aad, pt).unwrap();
+    assert_eq!(
+        bastion_pq::easy::open_fortress(&bob_sk, &alice_pk, aad, &sealed).unwrap(),
+        pt
+    );
+    let sig_start = sealed.len() - hybrid_sig::HYBRID_SIG_BYTES;
+    let body = &sealed[..sig_start];
+    let mut m_aad = Vec::new();
+    m_aad.extend_from_slice(b"BPF9-AAD");
+    m_aad.extend_from_slice(&bob_pk.compact_commitment());
+    m_aad.extend_from_slice(&hybrid_sig::CompactSigPublicKey::from_full(&mallory_pk).to_bytes());
+    m_aad.extend_from_slice(&(aad.len() as u64).to_le_bytes());
+    m_aad.extend_from_slice(aad);
+    let m_sig = hybrid_sig::sign_hedged(&mallory_sk, &m_aad, body, &drbg.next_64());
+    let mut forged = body.to_vec();
+    forged.extend_from_slice(&m_sig.to_bytes());
+    assert_eq!(
+        bastion_pq::easy::open_fortress(&bob_sk, &mallory_pk, aad, &forged),
+        Err(bastion_pq::easy::BastionError::DecryptionFailed)
+    );
+}
+
+#[test]
+fn adv_mq_verify_batch_empty_and_malformed_pk_no_panic() {
+    let mut drbg = rng::BastionDrbg::from_seed([0xB4u8; 64]);
+    let (pk, sk) = bastion_pq::mq_sig::keygen_tiny_from_seed(drbg.next_64());
+    let sig = bastion_pq::mq_sig::sign_hedged(&sk, b"msg", &drbg.next_64());
+    assert!(!bastion_pq::mq_sig::verify_batch(&pk, &[]));
+
+    let mut bad_pk = pk.clone();
+    bad_pk.p3_bytes.truncate(10);
+    assert!(!bastion_pq::mq_sig::verify(&bad_pk, b"msg", &sig));
+    assert!(!bastion_pq::mq_sig::verify_batch(&bad_pk, &[(b"msg".as_slice(), sig.as_slice())]));
+}
+
+#[test]
+fn adv_cert_chain_verification_depth_and_ca_enforcement() {
+    let mut drbg = rng::BastionDrbg::from_seed([0xC7u8; 64]);
+    let (root_pk, root_sk) = hybrid_sig::keygen_from_seed(drbg.next_64());
+    let root_cpk = hybrid_sig::CompactSigPublicKey::from_full(&root_pk);
+    let (inter_pk, inter_sk) = hybrid_sig::keygen_from_seed(drbg.next_64());
+    let inter_cpk = hybrid_sig::CompactSigPublicKey::from_full(&inter_pk);
+    let (leaf_pk, _) = hybrid_sig::keygen_from_seed(drbg.next_64());
+    let leaf_cpk = hybrid_sig::CompactSigPublicKey::from_full(&leaf_pk);
+
+    let root_cert = cert::BastionCertificate::issue_hedged(
+        &root_sk,
+        1,
+        1_000,
+        5_000,
+        cert::CAP_CA | cert::CAP_SIGN,
+        "root.bastion",
+        root_cpk,
+        [0x11u8; 64],
+        &drbg.next_64(),
+    );
+    let inter_cert = cert::BastionCertificate::issue_hedged(
+        &root_sk,
+        2,
+        1_000,
+        4_000,
+        cert::CAP_CA | cert::CAP_SIGN,
+        "inter.bastion",
+        inter_cpk,
+        [0x22u8; 64],
+        &drbg.next_64(),
+    );
+    let leaf_cert = cert::BastionCertificate::issue_hedged(
+        &inter_sk,
+        3,
+        1_000,
+        3_000,
+        cert::CAP_SIGN,
+        "leaf.bastion",
+        leaf_cpk,
+        [0x33u8; 64],
+        &drbg.next_64(),
+    );
+
+    assert!(!cert::BastionCertificate::verify_chain(&[], &root_cpk, 2_000));
+    assert!(cert::BastionCertificate::verify_chain(
+        &[root_cert.clone(), inter_cert.clone(), leaf_cert.clone()],
+        &root_cpk,
+        2_000
+    ));
+    assert!(!cert::BastionCertificate::verify_chain(
+        &[root_cert.clone(), inter_cert.clone(), leaf_cert.clone()],
+        &root_cpk,
+        3_500
+    ));
+
+    let mut non_ca_inter = inter_cert.clone();
+    non_ca_inter.capabilities = cert::CAP_SIGN;
+    assert!(!leaf_cert.verify_issued_by(&non_ca_inter, 2_000));
+
+    let mut oversized_chain = Vec::with_capacity(cert::MAX_CERT_CHAIN_DEPTH + 1);
+    for _ in 0..=cert::MAX_CERT_CHAIN_DEPTH {
+        oversized_chain.push(root_cert.clone());
+    }
+    assert!(!cert::BastionCertificate::verify_chain(&oversized_chain, &root_cpk, 2_000));
+}

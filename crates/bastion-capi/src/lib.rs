@@ -322,7 +322,7 @@ pub unsafe extern "C" fn crypto_sign_open(
     pk: *const u8,
 ) -> i32 {
     ffi_guard(|| {
-        if m.is_null() || mlen.is_null() || sm.is_null() || pk.is_null() {
+        if mlen.is_null() || sm.is_null() || pk.is_null() {
             return -1;
         }
         let min_hdr = 4 + hybrid_sig::HYBRID_SIG_PK_BYTES;
@@ -358,6 +358,10 @@ pub unsafe extern "C" fn crypto_sign_open(
             return -1;
         }
         if !msg_owned.is_empty() {
+            if m.is_null() {
+                zeroize_bytes(&mut msg_owned);
+                return -1;
+            }
             slice::from_raw_parts_mut(m, msg_owned.len()).copy_from_slice(&msg_owned);
         }
         *mlen = msg_owned.len() as u64;
@@ -378,7 +382,12 @@ pub unsafe extern "C" fn bastion_aead_encrypt(
     ptlen: u64,
 ) -> i32 {
     ffi_guard(|| {
-        if ct.is_null() || ctlen.is_null() || key.is_null() || nonce.is_null() {
+        if ct.is_null()
+            || ctlen.is_null()
+            || key.is_null()
+            || nonce.is_null()
+            || ptlen > (isize::MAX as u64) - (aead::AEAD_TAG_BYTES as u64)
+        {
             return -1;
         }
         let aad_s = match opt_slice(aad, aadlen) {
@@ -414,7 +423,7 @@ pub unsafe extern "C" fn bastion_aead_decrypt(
     ctlen: u64,
 ) -> i32 {
     ffi_guard(|| {
-        if pt.is_null() || ptlen.is_null() || key.is_null() || nonce.is_null() || ct.is_null() {
+        if ptlen.is_null() || key.is_null() || nonce.is_null() || ct.is_null() {
             return -1;
         }
         let aad_s = match opt_slice(aad, aadlen) {
@@ -435,6 +444,10 @@ pub unsafe extern "C" fn bastion_aead_decrypt(
         match res {
             Ok(mut plain) => {
                 if !plain.is_empty() {
+                    if pt.is_null() {
+                        zeroize_bytes(&mut plain);
+                        return -1;
+                    }
                     slice::from_raw_parts_mut(pt, plain.len()).copy_from_slice(&plain);
                 }
                 *ptlen = plain.len() as u64;
@@ -482,17 +495,22 @@ pub unsafe extern "C" fn bastion_kdf_expand(
     infolen: u64,
 ) -> i32 {
     ffi_guard(|| {
-        if out.is_null() || prk.is_null() || outlen > (isize::MAX as u64) {
+        if prk.is_null() || outlen > (isize::MAX as u64) || (outlen > 0 && out.is_null()) {
             return -1;
         }
-        let inf = match opt_slice(info, infolen) {
-            Ok(v) => v,
+        let mut inf_owned = match opt_slice(info, infolen) {
+            Ok(v) => v.to_vec(),
             Err(e) => return e,
         };
         let mut p = [0u8; 64];
         p.copy_from_slice(slice::from_raw_parts(prk, 64));
-        let dst = slice::from_raw_parts_mut(out, outlen as usize);
-        kdf::hkdf_expand(&p, inf, dst);
+        if outlen > 0 {
+            let mut tmp = vec![0u8; outlen as usize];
+            kdf::hkdf_expand(&p, &inf_owned, &mut tmp);
+            slice::from_raw_parts_mut(out, tmp.len()).copy_from_slice(&tmp);
+            zeroize_bytes(&mut tmp);
+        }
+        zeroize_bytes(&mut inf_owned);
         zeroize_bytes(&mut p);
         0
     })
@@ -1184,10 +1202,6 @@ pub unsafe extern "C" fn bastion_trikem512_dec(
         if ss.is_null() || ct.is_null() || sk.is_null() {
             return -1;
         }
-        let mut s = [0u8; 64];
-        s.copy_from_slice(slice::from_raw_parts(sk, 64));
-        let (_, sec_k) = tri_kem::keygen_from_seed(s);
-        zeroize_bytes(&mut s);
         let c = match tri_kem::TriKemCiphertext::from_bytes(slice::from_raw_parts(
             ct,
             tri_kem::TRI_KEM_CT_BYTES,
@@ -1195,6 +1209,10 @@ pub unsafe extern "C" fn bastion_trikem512_dec(
             Ok(v) => v,
             Err(_) => return -1,
         };
+        let mut s = [0u8; 64];
+        s.copy_from_slice(slice::from_raw_parts(sk, 64));
+        let (_, sec_k) = tri_kem::keygen_from_seed(s);
+        zeroize_bytes(&mut s);
         let mut shared = tri_kem::decaps(&sec_k, &c);
         slice::from_raw_parts_mut(ss, 64).copy_from_slice(&shared);
         zeroize_bytes(&mut shared);
@@ -1214,7 +1232,12 @@ pub unsafe extern "C" fn bastion_aead_siv_encrypt(
     ptlen: u64,
 ) -> i32 {
     ffi_guard(|| {
-        if ct.is_null() || ctlen.is_null() || key.is_null() || nonce.is_null() {
+        if ct.is_null()
+            || ctlen.is_null()
+            || key.is_null()
+            || nonce.is_null()
+            || ptlen > (isize::MAX as u64) - (aead::AEAD_TAG_BYTES as u64)
+        {
             return -1;
         }
         let aad_slice = match opt_slice(aad, aadlen) {

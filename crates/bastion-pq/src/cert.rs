@@ -9,6 +9,7 @@ pub const CAP_KEY_EXCHANGE: u32 = 1 << 1;
 pub const CAP_CA: u32 = 1 << 2;
 pub const CAP_ALLOWED_MASK: u32 = CAP_SIGN | CAP_KEY_EXCHANGE | CAP_CA;
 pub const CERT_MAX_SUBJECT_BYTES: usize = 4096;
+pub const MAX_CERT_CHAIN_DEPTH: usize = 16;
 
 #[derive(Clone)]
 pub struct BastionCertificate {
@@ -119,14 +120,40 @@ impl BastionCertificate {
         current_unix_time: u64,
     ) -> bool {
         if (issuer_cert.capabilities & CAP_CA) == 0
+            || (issuer_cert.capabilities & !CAP_ALLOWED_MASK) != 0
             || issuer_cert.version != 3
             || issuer_cert.not_before_unix > issuer_cert.not_after_unix
             || current_unix_time < issuer_cert.not_before_unix
             || current_unix_time > issuer_cert.not_after_unix
+            || issuer_cert.subject.is_empty()
+            || issuer_cert.subject.len() > CERT_MAX_SUBJECT_BYTES
+            || issuer_cert.subject.as_bytes().contains(&0)
         {
             return false;
         }
         self.verify_at(&issuer_cert.subject_sig_pk, current_unix_time)
+    }
+
+    pub fn verify_chain(
+        chain_root_to_leaf: &[BastionCertificate],
+        trusted_root_pk: &CompactSigPublicKey,
+        current_unix_time: u64,
+    ) -> bool {
+        if chain_root_to_leaf.is_empty() || chain_root_to_leaf.len() > MAX_CERT_CHAIN_DEPTH {
+            return false;
+        }
+        if !chain_root_to_leaf[0].verify_at(trusted_root_pk, current_unix_time) {
+            return false;
+        }
+        if chain_root_to_leaf.len() > 1 && (chain_root_to_leaf[0].capabilities & CAP_CA) == 0 {
+            return false;
+        }
+        for i in 1..chain_root_to_leaf.len() {
+            if !chain_root_to_leaf[i].verify_issued_by(&chain_root_to_leaf[i - 1], current_unix_time) {
+                return false;
+            }
+        }
+        true
     }
 
     pub fn to_bytes(&self) -> Vec<u8> {

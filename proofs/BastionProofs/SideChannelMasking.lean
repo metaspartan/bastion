@@ -108,4 +108,22 @@ theorem bgf_barrett_100k_exact_boundaries :
     bgfBarrett100kSpec 148013 = 141 + (148013 * 16) / 100000 := by
   decide
 
+def signcryptionAadTuple
+    (tag : List UInt8)
+    (recipCommit : BitVec 512)
+    (senderCommit : BitVec 512)
+    (aad : List UInt8) :
+    List UInt8 × BitVec 512 × BitVec 512 × Nat × List UInt8 :=
+  (tag, recipCommit, senderCommit, aad.length, aad)
+
+theorem signcryption_aad_binds_sender_and_recipient
+    (tag : List UInt8)
+    (r1 r2 s1 s2 : BitVec 512)
+    (a1 a2 : List UInt8) :
+    signcryptionAadTuple tag r1 s1 a1 = signcryptionAadTuple tag r2 s2 a2 →
+    r1 = r2 ∧ s1 = s2 ∧ a1 = a2 := by
+  intro h
+  simp [signcryptionAadTuple] at h
+  exact ⟨h.1, h.2.1, h.2.2.2⟩
+
 end BastionProofs.SideChannelMasking

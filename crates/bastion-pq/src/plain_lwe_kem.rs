@@ -116,7 +116,7 @@ impl PlainLwePublicKey {
 
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, &'static str> {
         if bytes.len() != PLWE_PK_BYTES {
-            return Err("Invalid BastionPlainLWE-1920 public key length");
+            return Err("Invalid BastionPlainLWE-1856 public key length");
         }
         let mut seed_a = [0u8; 64];
         seed_a.copy_from_slice(&bytes[..64]);
@@ -161,7 +161,7 @@ impl PlainLweCiphertext {
 
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, &'static str> {
         if bytes.len() != PLWE_CT_BYTES {
-            return Err("Invalid BastionPlainLWE-1920 ciphertext length");
+            return Err("Invalid BastionPlainLWE-1856 ciphertext length");
         }
         let bp_mat = unpack_14bit(&bytes[..PLWE_BP_PACKED_BYTES]);
         let mut c_mat = [0u8; PLWE_MBAR * PLWE_NBAR];
@@ -170,10 +170,11 @@ impl PlainLweCiphertext {
     }
 }
 
-pub fn keygen_from_seed(seed: [u8; 64]) -> (PlainLwePublicKey, PlainLweSecretKey) {
+pub fn keygen_from_seed(mut seed: [u8; 64]) -> (PlainLwePublicKey, PlainLweSecretKey) {
     let seed_a = bastion_hash_512_chunks(b"BASTION-PLWE-SEEDA-v6", &[&seed]);
     let mut seed_se = bastion_hash_512_chunks(b"BASTION-PLWE-SEEDSE-v6", &[&seed]);
     let z_implicit = bastion_hash_512_chunks(b"BASTION-PLWE-SEEDZ-v6", &[&seed]);
+    zeroize_bytes(&mut seed);
 
     let s_mat = sample_cbd_eta2(b"BASTION-PLWE-S-v6", &seed_se, PLWE_N * PLWE_NBAR);
     let mut b_mat = sample_cbd_eta2(b"BASTION-PLWE-E-v6", &seed_se, PLWE_N * PLWE_NBAR);
@@ -313,14 +314,17 @@ fn pke_decrypt(sk: &PlainLweSecretKey, ct: &PlainLweCiphertext) -> [u8; 64] {
     zeroize_bytes(&mut raw_mask);
 
     let mut m_mat = [0u16; PLWE_MBAR * PLWE_NBAR];
+    let bp_ok = ct.bp_mat.len() == PLWE_MBAR * PLWE_N;
     for i in 0..PLWE_MBAR {
         for j in 0..PLWE_NBAR {
             let mut acc0 = 0u16;
             let mut acc1 = 0u16;
-            for k in 0..PLWE_N {
-                let bp = ct.bp_mat[i * PLWE_N + k];
-                acc0 = acc0.wrapping_add(bp.wrapping_mul(s0[k * PLWE_NBAR + j]));
-                acc1 = acc1.wrapping_add(bp.wrapping_mul(s1[k * PLWE_NBAR + j]));
+            if bp_ok {
+                for k in 0..PLWE_N {
+                    let bp = ct.bp_mat[i * PLWE_N + k];
+                    acc0 = acc0.wrapping_add(bp.wrapping_mul(s0[k * PLWE_NBAR + j]));
+                    acc1 = acc1.wrapping_add(bp.wrapping_mul(s1[k * PLWE_NBAR + j]));
+                }
             }
             let c_val = decompress_c8(ct.c_mat[i * PLWE_NBAR + j]);
             m_mat[i * PLWE_NBAR + j] = c_val.wrapping_sub(acc0).wrapping_sub(acc1);

@@ -80,7 +80,8 @@ fn poly_to_bytes(a: &[u64]) -> Vec<u8> {
 #[inline]
 fn bytes_to_poly(bytes: &[u8]) -> Vec<u64> {
     let mut out = vec![0u64; BIKE_WORDS];
-    for i in 0..BIKE_R_BYTES {
+    let lim = BIKE_R_BYTES.min(bytes.len());
+    for i in 0..lim {
         let w = i >> 3;
         let b = (i & 7) << 3;
         out[w] |= (bytes[i] as u64) << b;

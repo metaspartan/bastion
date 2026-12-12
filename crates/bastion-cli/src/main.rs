@@ -582,10 +582,12 @@ fn cmd_keygen_kem(prefix: &str) -> Result<(), String> {
 
 fn cmd_sign_file(sk_path: &str, in_path: &str, out_path: &str) -> Result<(), String> {
     let mut sk_pem = fs::read_to_string(sk_path).map_err(|e| e.to_string())?;
-    let mut sk_raw = armor::decode_pem("BASTION-512 SIG SECRET KEY", &sk_pem).map_err(|e| e.to_string())?;
+    let decode_res = armor::decode_pem("BASTION-512 SIG SECRET KEY", &sk_pem);
     unsafe { ct::zeroize_bytes(sk_pem.as_bytes_mut()); }
-    let compact_sk = hybrid_sig::CompactSigSecretKey::from_bytes(&sk_raw).map_err(|e| e.to_string())?;
+    let mut sk_raw = decode_res.map_err(|e| e.to_string())?;
+    let key_res = hybrid_sig::CompactSigSecretKey::from_bytes(&sk_raw);
     ct::zeroize_bytes(&mut sk_raw);
+    let compact_sk = key_res.map_err(|e| e.to_string())?;
     let (_, full_sk) = compact_sk.expand();
     let data = fs::read(in_path).map_err(|e| e.to_string())?;
     let mut drbg = rng::BastionDrbg::from_os().map_err(|e| e.to_string())?;
@@ -624,20 +626,41 @@ fn cmd_verify_file(pk_path: &str, in_path: &str, sig_path: &str) -> Result<(), S
     }
 }
 
+fn file_enc_aad(pk_bytes: &[u8], kem_ct_bytes: &[u8]) -> [u8; 64] {
+    hash::bastion_hash_512_chunks(b"BASTION-FILE-ENC-AAD-v910", &[pk_bytes, kem_ct_bytes])
+}
+
 fn cmd_encrypt_file(pk_path: &str, in_path: &str, out_path: &str) -> Result<(), String> {
     let pk_pem = fs::read_to_string(pk_path).map_err(|e| e.to_string())?;
     let pk_raw = armor::decode_pem("BASTION-512 KEM PUBLIC KEY", &pk_pem).map_err(|e| e.to_string())?;
     let pk = hybrid_kem::BastionKemPublicKey::from_bytes(&pk_raw).map_err(|e| e.to_string())?;
     let mut plaintext = fs::read(in_path).map_err(|e| e.to_string())?;
-    let (kem_ct, mut ss) = hybrid_kem::encaps(&pk).map_err(|e| e.to_string())?;
-    let mut drbg = rng::BastionDrbg::from_os().map_err(|e| e.to_string())?;
+    let encaps_res = hybrid_kem::encaps(&pk);
+    let (kem_ct, mut ss) = match encaps_res {
+        Ok(v) => v,
+        Err(e) => {
+            ct::zeroize_bytes(&mut plaintext);
+            return Err(e.to_string());
+        }
+    };
+    let drbg_res = rng::BastionDrbg::from_os();
+    let mut drbg = match drbg_res {
+        Ok(d) => d,
+        Err(e) => {
+            ct::zeroize_bytes(&mut ss);
+            ct::zeroize_bytes(&mut plaintext);
+            return Err(e.to_string());
+        }
+    };
     let mut nonce = [0u8; 32];
     drbg.fill_bytes(&mut nonce);
-    let aead_ct = aead::encrypt(&ss, &nonce, b"BASTION-FILE-ENC-v3", &plaintext);
+    let kem_ct_bytes = kem_ct.to_bytes();
+    let aad = file_enc_aad(&pk_raw, &kem_ct_bytes);
+    let aead_ct = aead::encrypt_siv(&ss, &nonce, &aad, &plaintext);
     ct::zeroize_bytes(&mut ss);
     ct::zeroize_bytes(&mut plaintext);
     let mut out = Vec::with_capacity(hybrid_kem::HYBRID_KEM_CT_BYTES + 32 + aead_ct.len());
-    out.extend_from_slice(&kem_ct.to_bytes());
+    out.extend_from_slice(&kem_ct_bytes);
     out.extend_from_slice(&nonce);
     out.extend_from_slice(&aead_ct);
     ct::zeroize_bytes(&mut nonce);
@@ -648,25 +671,30 @@ fn cmd_encrypt_file(pk_path: &str, in_path: &str, out_path: &str) -> Result<(), 
 
 fn cmd_decrypt_file(sk_path: &str, in_path: &str, out_path: &str) -> Result<(), String> {
     let mut sk_pem = fs::read_to_string(sk_path).map_err(|e| e.to_string())?;
-    let mut sk_raw = armor::decode_pem("BASTION-512 KEM SECRET KEY", &sk_pem).map_err(|e| e.to_string())?;
+    let decode_res = armor::decode_pem("BASTION-512 KEM SECRET KEY", &sk_pem);
     unsafe { ct::zeroize_bytes(sk_pem.as_bytes_mut()); }
-    let compact_sk = hybrid_kem::CompactKemSecretKey::from_bytes(&sk_raw).map_err(|e| e.to_string())?;
+    let mut sk_raw = decode_res.map_err(|e| e.to_string())?;
+    let key_res = hybrid_kem::CompactKemSecretKey::from_bytes(&sk_raw);
     ct::zeroize_bytes(&mut sk_raw);
-    let (_, full_sk) = compact_sk.expand();
+    let compact_sk = key_res.map_err(|e| e.to_string())?;
     let raw = fs::read(in_path).map_err(|e| e.to_string())?;
     let hdr = hybrid_kem::HYBRID_KEM_CT_BYTES + 32;
     if raw.len() < hdr + aead::AEAD_TAG_BYTES {
         return Err("Encrypted file truncated".to_string());
     }
-    let kem_ct = hybrid_kem::BastionKemCiphertext::from_bytes(&raw[..hybrid_kem::HYBRID_KEM_CT_BYTES])
+    let kem_ct_slice = &raw[..hybrid_kem::HYBRID_KEM_CT_BYTES];
+    let kem_ct = hybrid_kem::BastionKemCiphertext::from_bytes(kem_ct_slice)
         .map_err(|e| e.to_string())?;
+    let (pk, full_sk) = compact_sk.expand();
+    let pk_bytes = pk.to_bytes();
     let mut ss = hybrid_kem::decaps(&full_sk, &kem_ct);
     let mut nonce = [0u8; 32];
     nonce.copy_from_slice(&raw[hybrid_kem::HYBRID_KEM_CT_BYTES..hdr]);
-    let mut pt = aead::decrypt(&ss, &nonce, b"BASTION-FILE-ENC-v3", &raw[hdr..])
-        .map_err(|e| e.to_string())?;
+    let aad = file_enc_aad(&pk_bytes, kem_ct_slice);
+    let dec_res = aead::decrypt_siv(&ss, &nonce, &aad, &raw[hdr..]);
     ct::zeroize_bytes(&mut ss);
     ct::zeroize_bytes(&mut nonce);
+    let mut pt = dec_res.map_err(|e| e.to_string())?;
     let write_res = fs::write(out_path, &pt).map_err(|e| e.to_string());
     let pt_len = pt.len();
     ct::zeroize_bytes(&mut pt);

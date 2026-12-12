@@ -578,10 +578,11 @@ impl CodeCiphertext {
     }
 }
 
-pub fn keygen_from_seed(seed: [u8; 64]) -> (CodePublicKey, CodeSecretKey) {
+pub fn keygen_from_seed(mut seed: [u8; 64]) -> (CodePublicKey, CodeSecretKey) {
     let seed_h = bastion_hash_512_chunks(b"BASTION-CODE-SEED-H-v1", &[&seed]);
     let seed_sk = bastion_hash_512_chunks(b"BASTION-CODE-SEED-SK-v1", &[&seed]);
     let z_implicit = bastion_hash_512_chunks(b"BASTION-CODE-SEED-Z-v1", &[&seed]);
+    zeroize_bytes(&mut seed);
 
     let h = expand_dense(b"BASTION-CODE-POLY-H-v1", &seed_h);
     let mut x_pos = sample_fixed_weight(b"BASTION-CODE-VEC-X-v1", &seed_sk, PARAM_OMEGA);

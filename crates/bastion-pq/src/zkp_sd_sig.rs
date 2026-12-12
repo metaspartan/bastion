@@ -255,6 +255,16 @@ fn mat_mul_systematic(h_tilde: &[u8], v: &[u8; ZKP_N]) -> [u8; ZKP_M] {
     out
 }
 
+const ZKP_MOD_MU: [u64; ZKP_BLOCK_N + 1] = {
+    let mut tbl = [0u64; ZKP_BLOCK_N + 1];
+    let mut m = 1usize;
+    while m <= ZKP_BLOCK_N {
+        tbl[m] = ((1u128 << 64) / (m as u128)) as u64;
+        m += 1;
+    }
+    tbl
+};
+
 #[inline]
 fn read_byte_oblivious(raw: &[u8], base: usize, delta: usize, max_delta: usize) -> u8 {
     let mut out = 0u8;
@@ -293,7 +303,7 @@ fn sample_secret_vector(seed_s: &[u8; 64]) -> [u8; ZKP_N] {
             local_off += 2;
             let r = u16::from_le_bytes([b0, b1]) as u32;
             let m = (i + 1) as u32;
-            let mu = ((1u128 << 64) / (m as u128)) as u64;
+            let mu = ZKP_MOD_MU[i + 1];
             let j = ct_mod_u32(r, m, mu) as usize;
             let pi = perm[i];
             let mut pj = 0usize;
@@ -676,10 +686,11 @@ impl core::fmt::Debug for ZkpSdSecretKey {
     }
 }
 
-pub fn keygen_from_seed(seed: [u8; 64]) -> (ZkpSdPublicKey, ZkpSdSecretKey) {
+pub fn keygen_from_seed(mut seed: [u8; 64]) -> (ZkpSdPublicKey, ZkpSdSecretKey) {
     let seed_h = bastion_hash_512_chunks(b"BASTION-ZKPSD-SEEDH-v6", &[&seed]);
     let mut seed_s = bastion_hash_512_chunks(b"BASTION-ZKPSD-SEEDS-v6", &[&seed]);
     let prf_key = bastion_hash_512_chunks(b"BASTION-ZKPSD-PRF-v6", &[&seed]);
+    zeroize_bytes(&mut seed);
 
     let h_tilde = expand_h_tilde(&seed_h);
     let secret_s = sample_secret_vector(&seed_s);
@@ -869,6 +880,19 @@ fn sign_generic<F: ExtField>(
         zeroize_bytes(&mut witness);
         zeroize_bytes(&mut u0);
         zeroize_bytes(&mut master_root);
+        zeroize_bytes(a0_acc.as_mut_slice());
+        zeroize_bytes(a1_acc.as_mut_slice());
+        for col in &mut v_cols {
+            zeroize_bytes(col);
+        }
+        for tag in &mut m_tags {
+            zeroize_bytes(tag.as_mut_slice());
+        }
+        for nodes in &mut tree_nodes {
+            for n in nodes.iter_mut() {
+                zeroize_bytes(n);
+            }
+        }
         panic!("BastionZKP-SD-512 signing fault-injection check failed");
     }
 
