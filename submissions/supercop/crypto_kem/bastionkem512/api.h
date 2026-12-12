@@ -6,7 +6,7 @@
 #define CRYPTO_CIPHERTEXTBYTES 71242
 #define CRYPTO_BYTES 64
 #define CRYPTO_ALGNAME "BastionKEM-512"
-#define CRYPTO_VERSION "9.11.0"
+#define CRYPTO_VERSION "9.12.0"
 
 int crypto_kem_keypair(unsigned char *pk, unsigned char *sk);
 int crypto_kem_enc(unsigned char *ct, unsigned char *ss, const unsigned char *pk);

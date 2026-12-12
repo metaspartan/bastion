@@ -430,7 +430,7 @@ def live_toy_break_validation():
         "toy_plain_lwe_dim": n_toy,
         "toy_secret_recovered_exact": recovered_s == s_secret,
         "exhaustive_attempts": attempts,
-        "full_bastion_plain_lwe_1920_search_space_log2": round(1920 * 2.0306, 1),
+        "full_bastion_plain_lwe_1856_search_space_log2": round(1856 * 2.0306, 1),
     }
 
 
@@ -443,7 +443,7 @@ def scrutiny_structural_collapse_and_side_channel_matrix():
             "survives_total_lattice_and_ring_and_uov_and_qc_collapse": True,
         },
         "kem_structural_attack_surface": {
-            "pillar_1_plain_lwe_1920": "Unstructured dense 1920x1920 Plain LWE mod 2^16: ZERO ring/ideal/module/QC structure (491b Q / 541b C)",
+            "pillar_1_plain_lwe_1856": "Unstructured dense 1856x1856 Plain LWE mod 2^16: ZERO ring/ideal/module/QC structure (>= 256.3b paranoid 0.2075-beta)",
             "pillar_2_code_512": "Zero-lattice HQC syndrome decoding (RS+RM, no trapdoor): 265b Q / 530b C",
             "pillar_3_bike_512": "Zero-lattice QC-MDPC BGF decoding: 265b Q / 530b C",
             "survives_total_qc_ring_collapse_via_unstructured_lwe": True,
@@ -455,6 +455,7 @@ def scrutiny_structural_collapse_and_side_channel_matrix():
             "fixed_iteration_fo_rejection_samplers": True,
             "first_order_boolean_and_arithmetic_dpa_masking": True,
             "nonce_misuse_resistant_siv_aead": True,
+            "x86_64_release_asm_zero_secret_div_varshift_gate": True,
             "dudect_audited_primitives": 19,
             "lean4_masking_and_tri_combiner_modules": 13,
         },
@@ -464,7 +465,7 @@ def scrutiny_structural_collapse_and_side_channel_matrix():
 def main():
     report = {
         "suite": "BastionPQ-512",
-        "version": "9.7.0",
+        "version": "9.12.0",
         "scrutiny_1_algebraic_xl_and_minrank_on_zkp": scrutiny_algebraic_xl_on_zkp_sd(),
         "scrutiny_2_albrecht_lattice_suite_on_plain_lwe": scrutiny_albrecht_lattice_suite(),
         "scrutiny_3_qc_sd_doom_bjmm_bothmay_gjs": scrutiny_code_kem_attacks(),

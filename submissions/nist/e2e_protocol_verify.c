@@ -13,34 +13,47 @@ int main(void) {
 
     unsigned char *server_kem_pk = (unsigned char *)malloc(BASTION_KEM_PUBLICKEYBYTES);
     unsigned char server_kem_sk[BASTION_KEM_SECRETKEYBYTES];
-    if (crypto_kem_keypair(server_kem_pk, server_kem_sk) != 0) {
+    if (!server_kem_pk || crypto_kem_keypair(server_kem_pk, server_kem_sk) != 0) {
         fprintf(stderr, "Server ephemeral KEM keygen failed\n");
+        free(server_kem_pk);
         return 2;
     }
 
     unsigned char *signed_ephem = (unsigned char *)malloc(BASTION_SIGN_MAX_BYTES + BASTION_KEM_PUBLICKEYBYTES);
     unsigned long long signed_len = 0;
-    if (crypto_sign(signed_ephem, &signed_len, server_kem_pk, BASTION_KEM_PUBLICKEYBYTES, server_sig_sk) != 0) {
+    if (!signed_ephem || crypto_sign(signed_ephem, &signed_len, server_kem_pk, BASTION_KEM_PUBLICKEYBYTES, server_sig_sk) != 0) {
         fprintf(stderr, "Server signing ephemeral KEM PK failed\n");
+        free(server_kem_pk);
+        free(signed_ephem);
         return 3;
     }
 
     unsigned char *verified_kem_pk = (unsigned char *)malloc(BASTION_KEM_PUBLICKEYBYTES);
     unsigned long long verified_len = 0;
-    if (crypto_sign_open(verified_kem_pk, &verified_len, signed_ephem, signed_len, server_sig_pk) != 0) {
+    if (!verified_kem_pk || crypto_sign_open(verified_kem_pk, &verified_len, signed_ephem, signed_len, server_sig_pk) != 0) {
         fprintf(stderr, "Client failed to authenticate Server ephemeral key against 64-byte compact PK\n");
+        free(server_kem_pk);
+        free(signed_ephem);
+        free(verified_kem_pk);
         return 4;
     }
     if (verified_len != BASTION_KEM_PUBLICKEYBYTES ||
         memcmp(verified_kem_pk, server_kem_pk, BASTION_KEM_PUBLICKEYBYTES) != 0) {
         fprintf(stderr, "Authenticated KEM PK mismatch\n");
+        free(server_kem_pk);
+        free(signed_ephem);
+        free(verified_kem_pk);
         return 5;
     }
 
     unsigned char *kem_ct = (unsigned char *)malloc(BASTION_KEM_CIPHERTEXTBYTES);
     unsigned char client_ss[BASTION_KEM_BYTES];
-    if (crypto_kem_enc(kem_ct, client_ss, verified_kem_pk) != 0) {
+    if (!kem_ct || crypto_kem_enc(kem_ct, client_ss, verified_kem_pk) != 0) {
         fprintf(stderr, "Client KEM encapsulation failed\n");
+        free(server_kem_pk);
+        free(signed_ephem);
+        free(verified_kem_pk);
+        free(kem_ct);
         return 6;
     }
 

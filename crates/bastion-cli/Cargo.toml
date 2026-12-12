@@ -1,6 +1,6 @@
 [package]
 name = "bastion-cli"
-version = "9.11.0"
+version = "9.12.0"
 edition = "2021"
 authors = ["Carsen Klock"]
 license = "MIT"

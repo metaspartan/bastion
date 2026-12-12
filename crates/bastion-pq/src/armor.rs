@@ -136,6 +136,13 @@ pub fn base64_decode(input: &str) -> Result<Vec<u8>, &'static str> {
     Ok(out)
 }
 
+pub fn try_encode_pem(label: &str, payload: &[u8]) -> Result<String, &'static str> {
+    if !valid_pem_label(label) {
+        return Err("Invalid PEM label");
+    }
+    Ok(encode_pem(label, payload))
+}
+
 pub fn encode_pem(label: &str, payload: &[u8]) -> String {
     let label_len = (label.len() as u64).to_le_bytes();
     let checksum = bastion_hash_512_chunks(

@@ -1,5 +1,13 @@
 # Changelog
 
+## [9.12.0] - 2026-12-12
+
+### 10th Final Convergence Pass: Zero-Warning `clippy` Correctness/Suspicious, XOR+Hash `ZeroLatticeKEM` Combiner, Safe `try_encode_pem`, C99 `malloc` NULL Guards, & Full Parameter/Doc Synchronization
+- **Upgraded `BastionZeroLatticeKEM-512` to Dual XOR + Hash Combiner (`dual_code_kem.rs`):** Updated `combine_dual_code_ss` to `xor_ss ^ H(...)` matching `hybrid_kem.rs`, `tri_kem.rs`, and the Lean 4 `Combiners.lean` dual-XOR+hash proof, preserving IND-CPA secrecy even under total hash collapse.
+- **Added Validated `armor::try_encode_pem` & Zero `clippy::correctness`/`suspicious` Warnings (`armor.rs`, `threshold.rs`):** Added `try_encode_pem` rejecting invalid PEM labels (empty, control chars, or `"-----"`), and fixed `bytes[1] >= 255` -> `bytes[1] == 255` in `KeyShare::from_bytes` so `cargo clippy --workspace --all-targets -- -A clippy::all -W clippy::correctness -W clippy::suspicious` reports **0 warnings**.
+- **Hardened All C99 NIST Submission Binaries (`submissions/nist/*.c`):** Added `malloc` NULL checks and clean resource teardown across `e2e_protocol_verify.c`, `PQCgenKAT_kem.c`, and `PQCgenKAT_sign.c`.
+- **Synchronized All Analysis Scripts, Metadata, & Documentation (`analysis/attack_simulations.py`, `analysis/cryptanalysis_scrutiny.py`, `submissions/oqs/META.yml`, `crates/bastion-cli/src/main.rs`, `docs/BENCHMARKS.md`, `docs/COMPARISON.md`, `docs/FORMAL_PROOFS.md`):** Updated every remaining pre-v9.7 `BastionPlainLWE-1920` / old wire-size reference to exact verified `v9.12.0` parameters (`BastionPlainLWE-1856`, `PK=52,032 B`, `CT=26,112 B`, `BastionKEM-512` `145,871 B`, `BastionTriKEM-512` `182,939 B`, `BastionZKP-SD-512` `69,212 B`, `BastionSLH-512` `83,440 B`, `BastionSig-512` `152,660 B`, 13 Lean 4 modules / 35 jobs, 19 `dudect` primitives + `-O3` ASM gate).
+
 ## [9.11.0] - 2026-12-12
 
 ### 9th Deep Audit (Clean-Sweep Convergence): PEM Header-Overlap Crash Fix, SUPERCOP 4-Byte Buffer Overflow Fix, Shamir/VSS Extra-Share Lagrange Consistency, C99 Output-Overlap Guards, & Fuzz Torture Suite

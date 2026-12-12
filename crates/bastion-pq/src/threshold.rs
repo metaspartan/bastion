@@ -19,7 +19,7 @@ impl KeyShare {
     }
 
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, &'static str> {
-        if bytes.len() != 66 || bytes[0] == 0 || bytes[1] < 2 || bytes[1] >= 255 {
+        if bytes.len() != 66 || bytes[0] == 0 || bytes[1] < 2 || bytes[1] == 255 {
             return Err("Invalid Shamir key share");
         }
         let mut data = [0u8; 64];

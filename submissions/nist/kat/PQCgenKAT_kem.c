@@ -30,6 +30,14 @@ int main(void) {
     unsigned char *pk = (unsigned char *)malloc(BASTION_KEM_PUBLICKEYBYTES);
     unsigned char *sk = (unsigned char *)malloc(BASTION_KEM_SECRETKEYBYTES);
     unsigned char *ct = (unsigned char *)malloc(BASTION_KEM_CIPHERTEXTBYTES);
+    if (!pk || !sk || !ct) {
+        free(pk);
+        free(sk);
+        free(ct);
+        fclose(fp_req);
+        fclose(fp_rsp);
+        return 8;
+    }
     unsigned char ss[BASTION_KEM_BYTES];
     unsigned char ss_dec[BASTION_KEM_BYTES];
     unsigned char seed_kg[64];

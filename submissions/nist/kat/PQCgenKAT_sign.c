@@ -31,6 +31,13 @@ int main(void) {
     unsigned char sk[BASTION_SIGN_SECRETKEYBYTES];
     unsigned char *sm = (unsigned char *)malloc(BASTION_SIGN_MAX_BYTES + 256);
     unsigned char *m_out = (unsigned char *)malloc(256);
+    if (!sm || !m_out) {
+        free(sm);
+        free(m_out);
+        fclose(fp_req);
+        fclose(fp_rsp);
+        return 7;
+    }
     unsigned char seed_kg[64];
     unsigned char opt_rand[64];
 

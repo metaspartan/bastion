@@ -410,7 +410,7 @@ fn run_benchmark() {
         code_kem::CODE_PK_BYTES + code_kem::CODE_CT_BYTES
     );
     println!(
-        "  BastionPlainLWE-1920 v6:    keygen={:?}, encaps={:?}, decaps={:?} (pk={} B, ct={} B, wire={} B)",
+        "  BastionPlainLWE-1856 v6:    keygen={:?}, encaps={:?}, decaps={:?} (pk={} B, ct={} B, wire={} B)",
         t_plwe_kg,
         t_plwe_enc,
         t_plwe_dec,

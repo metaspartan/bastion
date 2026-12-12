@@ -115,18 +115,18 @@ def sim_lll_lattice_scaling():
         })
     return {
         "toy_lll_benchmarks": results,
-        "bastion_plain_lwe_v6_dimension": 1920,
+        "bastion_plain_lwe_v6_dimension": 1856,
         "eta": 2,
         "pk_bits": 14,
         "ct_bits": 14,
         "is_unstructured_lattice_problem": True,
         "uses_structured_ring": False,
-        "required_bkz_blocksize_beta": 1322,
-        "primal_classical_0292_bits": 386.02,
-        "primal_quantum_0265_bits": 350.33,
-        "primal_paranoid_02075_bits": 274.31,
-        "dual_classical_0292_bits": 371.42,
-        "dual_paranoid_02075_bits": 272.88,
+        "required_bkz_blocksize_beta": 1271,
+        "primal_classical_0292_bits": 371.13,
+        "primal_quantum_0265_bits": 336.82,
+        "primal_paranoid_02075_bits": 263.73,
+        "dual_classical_0292_bits": 356.92,
+        "dual_paranoid_02075_bits": 262.30,
     }
 
 
@@ -235,7 +235,7 @@ def sim_zkp_cheating_prover():
 def sim_monte_carlo_dfr():
     rng = random.Random(20261211)
 
-    n_plwe = 1920
+    n_plwe = 1856
     samples_plwe = 5000
     max_abs_noise = 0
     failures_plwe = 0
@@ -267,13 +267,13 @@ def sim_monte_carlo_dfr():
             rm_block_failures += 1
 
     return {
-        "plain_lwe_1920_v6_monte_carlo": {
+        "plain_lwe_1856_v6_monte_carlo": {
             "samples": samples_plwe,
             "max_observed_abs_noise": max_abs_noise,
             "lean4_proven_safe_threshold": 2047,
             "safety_headroom_ratio": round(2047.0 / max(1, max_abs_noise), 2),
             "observed_failures": failures_plwe,
-            "theoretical_dfr_log2": -271.71,
+            "theoretical_dfr_log2": -274.60,
         },
         "code_512_v6_rm_monte_carlo": {
             "rm_block_trials": rm_trials,
@@ -320,7 +320,7 @@ def sim_live_binary_entropy():
 
 def main():
     report = {
-        "suite_version": "6.0.0",
+        "suite_version": "9.12.0",
         "simulation_1_kardashev_ii_solar_dyson_bounds": sim_kardashev_ii_solar_dyson_bounds(),
         "simulation_2_empirical_lll_lattice_scaling": sim_lll_lattice_scaling(),
         "simulation_3_empirical_prange_isd_scaling": sim_prange_isd_empirical(),
@@ -334,7 +334,7 @@ def main():
         m["clears_solar_dyson_ml_and_landauer"]
         for m in report["simulation_1_kardashev_ii_solar_dyson_bounds"]["milestones"]
     )
-    assert report["simulation_5_monte_carlo_dfr_stress_test"]["plain_lwe_1920_v6_monte_carlo"]["observed_failures"] == 0
+    assert report["simulation_5_monte_carlo_dfr_stress_test"]["plain_lwe_1856_v6_monte_carlo"]["observed_failures"] == 0
     assert report["simulation_5_monte_carlo_dfr_stress_test"]["code_512_v6_rm_monte_carlo"]["observed_rm_block_failures"] == 0
     assert report["simulation_6_live_rust_binary_entropy"]["passed_statistical_randomness"]
 

@@ -91,11 +91,16 @@ fn combine_dual_code_ss(
     for i in 0..64 {
         xor_ss[i] = ss_bike[i] ^ ss_code[i];
     }
-    let combined = bastion_hash_512_chunks(
+    let mut kdf_part = bastion_hash_512_chunks(
         b"BASTION-ZLKEM-COMBINER-v9",
         &[&xor_ss, ss_bike, ss_code, pk_commit, ct_bytes],
     );
+    let mut combined = [0u8; 64];
+    for i in 0..64 {
+        combined[i] = xor_ss[i] ^ kdf_part[i];
+    }
     zeroize_bytes(&mut xor_ss);
+    zeroize_bytes(&mut kdf_part);
     combined
 }
 

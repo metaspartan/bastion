@@ -1588,6 +1588,10 @@ fn adv_armor_pem_overlapping_header_crash_and_label_injection_blocked() {
     assert!(bastion_pq::armor::decode_pem("BAD\nLABEL", overlap_crash).is_err());
     assert!(bastion_pq::armor::decode_pem("BAD-----LABEL", overlap_crash).is_err());
     assert!(bastion_pq::armor::decode_pem("BAD\0LABEL", overlap_crash).is_err());
+    assert!(bastion_pq::armor::try_encode_pem("BAD\nLABEL", b"hi").is_err());
+    assert!(bastion_pq::armor::try_encode_pem("BAD-----LABEL", b"hi").is_err());
+    let ok_pem = bastion_pq::armor::try_encode_pem("VALID KEY", b"payload").unwrap();
+    assert_eq!(bastion_pq::armor::decode_pem("VALID KEY", &ok_pem).unwrap(), b"payload");
 
     let mut drbg = rng::BastionDrbg::from_seed([0xD1u8; 64]);
     for len in 0usize..128 {

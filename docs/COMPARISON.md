@@ -55,7 +55,8 @@ All figures below are generated and asserted by [`analysis/security_estimator.py
 | **`BastionBIKE-512`** | **100% Lattice-Free (QC-MDPC BGF)** | 540.0b / 270.0b | **516.6b / 258.3b** *(DOOM+BJMM)* | **18,502 B** | 64 B | **`18,566 B`** | **`37,068 B`** *(smaller than FrodoKEM-1344!)* | 64 B |
 | **`BastionCode-512`** | **100% Lattice-Free (QC-SD)** | 538.6b / 269.3b | **517.9b / 258.9b** *(DOOM+BJMM)* | 22,597 B | 64 B | 45,130 B | **67,727 B** | 64 B |
 | **`BastionZeroLatticeKEM-512`** | **100% Lattice-Free Dual (BIKE+HQC)** | 538.6b+ / 269.3b+ | **516.6b / 258.3b** *(Both legs!)* | 41,099 B | 64 B | 63,696 B | **104,795 B** | 64 B |
-| **`BastionKEM-512`** | Zero-Ring Hybrid *(Code + 14b/14b Plain-LWE-1920)* | Code 538.6b / LWE 386.0b | Code **517.9b / 258.9b** + LWE **272.9b** *(Dual `0.2075β`)* | **76,421 B** | 64 B | **72,138 B** | **148,559 B** | 64 B |
+| **`BastionKEM-512`** | Zero-Ring Hybrid *(Code + 14b/14b Plain-LWE-1856)* | Code 538.6b / LWE 371.1b | Code **517.9b / 258.9b** + LWE **256.3b+** *(Paranoid `0.2075β`)* | **74,629 B** | 64 B | **71,242 B** | **145,871 B** | 64 B |
+| **`BastionTriKEM-512`** | Zero-SPOF 3-Pillar *(PlainLWE-1856 + HQC + BIKE)* | 538.6b+ / 269.3b+ | **256.3b+** *(All 3 pillars independently)* | **93,131 B** | 64 B | **89,808 B** | **182,939 B** | 64 B |
 
 ---
 
@@ -75,23 +76,23 @@ All figures below are generated and asserted by [`analysis/security_estimator.py
 | **`BastionMQ-512-Short`** | **100% Lattice-Free** *(v=m=244)* | 632.2b / 422.0b | **512.9b / 372.7b** *(Direct TW)*; 844b KS | 64 B commit *(68,506 B full)* | 64 B | **`1,172 B`** *(< Falcon-1024 & 3.95× < ML-DSA-87)* | **69,678 B** |
 | **`BastionMQ-512`** *(Balanced)* | **100% Lattice-Free** *(v=m=272)* | 589.8b / 424.9b | **556.0b / 401.1b** *(Direct TW)*; 1016b KS | 64 B commit *(23,320 B full)* | 64 B | **`2,384 B`** *(1.94× smaller than ML-DSA-87)* | **25,704 B** |
 | **`BastionMQ-512-Compact`** | **100% Lattice-Free** *(v=m=260)* | 634.7b / 496.0b | **514.6b / 374.5b** *(Direct TW)*; 992b KS | 64 B commit *(10,204 B full)* | 64 B | **`3,192 B`** *(1.45× smaller than ML-DSA-87)* | **`13,396 B`** *(3.73× smaller wire than SLH-DSA-256f!)* |
-| **`BastionZKP-SD-512`** *(v9.1 Default)* | **100% Lattice-Free** *(VOLEitH $\mathbb{F}_{2^{520}}$)* | 562.8b ISD / 518b FS | **518.0b C / 259.0b QROM** *(FS)*; **529b/264.5b** *(ISD)* | 637 B | 64 B | **73,637 B** | **74,274 B** |
-| **`BastionDualMQ-512`** | **100% Lattice-Free Dual** *(MQ-Tiny + VOLEitH)* | 562.8b+ / 259.0b+ | **516.6b / 259.0b** *(Both legs!)* | 64 B commit *(449,621 B full)* | 64 B | **74,190 B** | **523,811 B** |
-| **`BastionSLH-512`** | **100% Lattice-Free** *(WOTS+C / FORS+C)* | 512–516.0b / 256–258.0b | **512.0b / 256.0b** | 128 B | 64 B | **89,840 B** | **89,968 B** |
-| **`BastionSig-512`** | **100% Lattice-Free Dual** *(SLH+VOLE)* | >512b / >256b | **512.0b / 256.0b** *(Both legs!)* | 64 B commit *(765 B full)* | 64 B | **163,485 B** | **164,250 B** *(self-contained)* |
+| **`BastionZKP-SD-512`** *(v9.7+ Default)* | **100% Lattice-Free** *(VOLEitH $\mathbb{F}_{2^{520}}$)* | 562.8b ISD / 519b FS | **519.0b C / 259.5b QROM** *(FS)*; **526.9b/263.4b** *(ISD)* | **612 B** | 64 B | **69,212 B** | **69,824 B** |
+| **`BastionDualMQ-512`** | **100% Lattice-Free Dual** *(MQ-Tiny + VOLEitH)* | 562.8b+ / 259.5b+ | **516.6b / 259.5b** *(Both legs!)* | 64 B commit *(449,596 B full)* | 64 B | **69,765 B** | **519,361 B** |
+| **`BastionSLH-512`** | **100% Lattice-Free** *(WOTS+C w=256 / FORS+C)* | 512–516.0b / 256–258.0b | **512.0b / 256.0b** | 128 B | 64 B | **83,440 B** | **83,568 B** |
+| **`BastionSig-512`** | **100% Lattice-Free Dual** *(SLH+VOLE)* | >512b / >256b | **512.0b / 256.0b** *(Both legs!)* | 64 B commit *(740 B full)* | 64 B | **152,660 B** | **153,400 B** *(self-contained)* |
 
 ---
 
 ## 4. Full-Stack Component Mapping (Non-PQ & Post-Quantum)
 
-| Traditional / NIST Primitive | BastionPQ-512 `v9.1.0` Drop-In Component | Profile Availability |
+| Traditional / NIST Primitive | BastionPQ-512 `v9.12.0` Drop-In Component | Profile Availability |
 | :--- | :--- | :--- |
-| RSA-OAEP / DH / ECDH / X25519 / X448 / ML-KEM / BIKE / HQC / FrodoKEM / McEliece | `BastionBIKE-512` (`37.1 KB` wire), `BastionCode-512`, `BastionZeroLatticeKEM-512` (Dual Code), or `BastionKEM-512` (Hybrid) | `ZeroLattice` / `HybridDefenseInDepth` |
-| RSA-PSS / DSA / ECDSA / Ed25519 / Ed448 / Schnorr / BLS12-381 / ML-DSA / Falcon / MAYO / FAEST / SLH-DSA / LMS / XMSS | `BastionMQ-512-Tiny` (`553 B`), `Short` (`1,172 B`), `Balanced` (`2,384 B`), `Compact` (`13.4 KB` wire), `BastionZKP-SD-512` (`73.6 KB`, `259b` QROM), `BastionDualMQ-512`, `BastionSLH-512`, or `BastionSig-512` | `ZeroLattice` (100% Lattice-Free) |
-| DES / 3DES / AES-128/192/256 (CBC/CTR/GCM/SIV) / ChaCha20-Poly1305 / Camellia / Serpent | `BastionAEAD-512` (64 B key, 32 B nonce, 64 B tag, 256b quantum) | `ZeroLattice` |
+| RSA-OAEP / DH / ECDH / X25519 / X448 / ML-KEM / BIKE / HQC / FrodoKEM / McEliece | `BastionBIKE-512` (`37.1 KB` wire), `BastionCode-512`, `BastionZeroLatticeKEM-512` (Dual Code), `BastionKEM-512` (Hybrid), or `BastionTriKEM-512` (3-Pillar Zero-SPOF) | `ZeroLattice` / `HybridDefenseInDepth` |
+| RSA-PSS / DSA / ECDSA / Ed25519 / Ed448 / Schnorr / BLS12-381 / ML-DSA / Falcon / MAYO / FAEST / SLH-DSA / LMS / XMSS | `BastionMQ-512-Tiny` (`553 B`), `Short` (`1,172 B`), `Balanced` (`2,384 B`), `Compact` (`13.4 KB` wire), `BastionZKP-SD-512` (`69.2 KB`, `259.5b` QROM), `BastionDualMQ-512`, `BastionSLH-512`, or `BastionSig-512` | `ZeroLattice` (100% Lattice-Free) |
+| DES / 3DES / AES-128/192/256 (CBC/CTR/GCM/SIV) / ChaCha20-Poly1305 / Camellia / Serpent | `BastionAEAD-512` & `BastionAEAD-512-SIV` (64 B key, 32 B nonce, 64 B tag, 256b quantum) | `ZeroLattice` |
 | MD5 / SHA-1 / SHA-256/384/512 / SHA-3 / BLAKE2 / BLAKE3 / RIPEMD-160 | `BastionHash-512` / `BastionHash-1024` (SHA3-512 + BLAKE3 dual combiner) | `ZeroLattice` |
 | HMAC / Poly1305 / CMAC / HKDF / PBKDF2 / scrypt / bcrypt / Argon2id | `BastionMac-512` / `BastionKDF-512` / `BastionPwkdf-512` | `ZeroLattice` |
-| NaCl `crypto_box` / PGP / GPG / Age / TLS Record Framing | `easy::seal_box` / `easy::open_box` (`"BPQ9"`) & `easy::sign_tiny_framed` (`"BMQ9"`) | `ZeroLattice` |
+| NaCl `crypto_box` / PGP / GPG / Age / TLS Record Framing | `easy::seal_box` (`"BPQ9"`), `easy::seal_vault` (`"BPV9"`), `easy::seal_fortress` (`"BPF9"`), & `easy::sign_tiny_framed` (`"BMQ9"`) | `ZeroLattice` / `HybridDefenseInDepth` |
 | Signal Double Ratchet / Noise / WireGuard Re-Keying | `BastionRatchet-512` (forward secrecy + `BastionCode-512` re-key) | `ZeroLattice` |
 | X.509 / OpenSSH Certs / JWT-EdDSA / PEM | `BastionCertificate` (64-bit Unix timestamps, Y2038/Y9999-safe) + PEM Armor | `ZeroLattice` |
 | HSM Custody / Key Backups | `threshold` (Shamir $t$-of-$n$ over branchless CT $\mathbb{F}_{2^8}$) | `ZeroLattice` |
