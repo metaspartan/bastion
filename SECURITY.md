@@ -4,8 +4,8 @@
 
 Security researchers, cryptanalysts, and formal verification engineers are strongly encouraged to audit **BastionPQ-512**, including:
 
-- Mathematical attacks against `BastionCode-512`, `BastionPlainLWE-2048`, `BastionZKP-SD-512`, `BastionSLH-512`, `BastionHash-512`, or `BastionAEAD-512`.
-- Side-channel, timing, cache-leakage, or fault-injection flaws in `crates/bastion-pq`.
+- Mathematical attacks against `BastionCode-512`, `BastionBIKE-512`, `BastionPlainLWE-1856`, `BastionKEM-512`, `BastionTriKEM-512`, `BastionZKP-SD-512`, `BastionSLH-512`, `BastionMQ-512`, `BastionHash-512`, or `BastionAEAD-512` (standard and SIV).
+- Side-channel, timing, cache-leakage, or fault-injection flaws in `crates/bastion-pq` or `crates/bastion-capi`.
 - Any gap between the Lean 4 formal proofs in `proofs/` and the Rust implementation in `crates/bastion-pq`.
 
 ### Disclosure Process
@@ -18,4 +18,4 @@ Security researchers, cryptanalysts, and formal verification engineers are stron
 
 | Version | Status |
 | :--- | :--- |
-| `1.0.x` | Supported |
+| `9.14.x` | Supported |

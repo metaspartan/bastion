@@ -9,7 +9,8 @@ To encourage independent third-party cryptanalysis by human researchers and auto
 | `SD-L1-TOY-32b` | Regular $B$-Block $\mathbb{F}_{2^8}$ SD | $B=2, b_n=16, b_w=4, n=32, k=14, m=18, w=8$ | ~32 bits (solvable on laptop) |
 | `SD-L2-REDUCED-64b` | Regular $B$-Block $\mathbb{F}_{2^8}$ SD | $B=3, b_n=28, b_w=8, n=84, k=38, m=46, w=24$ | ~64 bits (GPU / cluster target) |
 | `SD-L3-MID-128b` | Regular $B$-Block $\mathbb{F}_{2^8}$ SD | $B=4, b_n=52, b_w=18, n=208, k=96, m=112, w=72$ | ~128 bits (frontier research) |
-| `SD-L4-FULL-529b` | Full `BastionZKP-SD-512` v6 Instance | $B=5, b_n=212, b_w=87, n=1060, k=487, m=573, w=435$ | 529b C / 264.5b Q (Regular-BJMM) |
+| `SD-L4-FULL-529b` | Full `BastionZKP-SD-512` v6 Instance | $B=5, b_n=212, b_w=87, n=1060, k=487, m=573, w=435$ | 529b C / 264.5b Q (Regular-BJMM, v6) |
+| `SD-L5-FULL-V9-518b` | Full `BastionZKP-SD-512` v9 Instance | $B=4, b_n=254, b_w=106, n=1016, k=468, m=548, w=424$ | 518b C / 259b Q (Regular-BJMM, v9) |
 | `LWE-L1-TOY-32b` | Unstructured Plain-LWE ($\eta=2, q=2^{16}$) | $n=48$ | ~32 bits (BKZ toy target) |
 | `LWE-L2-REDUCED-80b` | Unstructured Plain-LWE ($\eta=2, q=2^{16}$) | $n=256$ | ~80 bits (BKZ research target) |
 | `LWE-L3-MID-128b` | Unstructured Plain-LWE ($\eta=2, q=2^{16}$) | $n=512$ | ~128 bits (frontier BKZ target) |

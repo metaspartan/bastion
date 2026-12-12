@@ -149,7 +149,7 @@ SLH-DSA-256f \cite{nist2024fips205} & 0\% Lattice & 256.0b / 128.0b & 64 / 128 B
 
 \section{Public Cryptanalytic Challenges and Artifact Reproducibility}
 
-To encourage independent scrutiny, the repository publishes a 14-level verifiable cryptanalytic challenge ladder (\texttt{challenges/challenges.json}) spanning $32$-bit laptop-solvable targets up to the full $518$-bit 4-block $\mathbb{F}_{2^8}$ SD, $556$-bit/$516.6$-bit Whipped-UOV, $516.6$-bit QC-MDPC, and reduced-dimension unstructured LWE instances, each with a SHA3-512 commitment to the exact secret. Every benchmark, KAT, Lean 4 proof, Lean-to-Rust differential cross-check, \texttt{dudect} audit, compiled \texttt{-O3} assembly side-channel gate, C99 adversarial FFI harness, and estimator script is reproducible via the repository's automated CI pipeline (\texttt{.github/workflows/ci.yml}).
+To encourage independent scrutiny, the repository publishes a 15-level verifiable cryptanalytic challenge ladder (\texttt{challenges/challenges.json}) spanning $32$-bit laptop-solvable targets up to the full $518$-bit 4-block $\mathbb{F}_{2^8}$ SD, $556$-bit/$516.6$-bit Whipped-UOV, $516.6$-bit QC-MDPC, and reduced-dimension unstructured LWE instances, each with a SHA3-512 commitment to the exact secret. Every benchmark, KAT, Lean 4 proof, Lean-to-Rust differential cross-check, \texttt{dudect} audit, compiled \texttt{-O3} assembly side-channel gate, C99 adversarial FFI harness, and estimator script is reproducible via the repository's automated CI pipeline (\texttt{.github/workflows/ci.yml}).
 
 \bibliographystyle{plain}
 \bibliography{references}

@@ -121,45 +121,59 @@ def gf16_mul(a: int, b: int) -> int:
     return acc
 
 
+GF16_MUL = [[gf16_mul(a, b) for b in range(16)] for a in range(16)]
+
+
 def generate_mq_challenge(level: str, m: int, v: int, o: int, k: int, target_bits: str, seed_tag: bytes):
     n = v + o
     seed_pk = hashlib.sha3_512(b"CHALLENGE-MQ-PK|" + seed_tag).digest()
     seed_oil = hashlib.sha3_512(b"CHALLENGE-MQ-OIL|" + seed_tag).digest()
     o_raw = xof_bytes(b"BASTION-CHALLENGE-MQ-O", seed_oil, v * o)
     o_mat = [b & 0x0F for b in o_raw]
+    o_rows = [o_mat[i * o:(i + 1) * o] for i in range(v)]
     num_p1 = (v * (v + 1)) // 2
     num_p2 = v * o
     p12_bytes = xof_bytes(b"BASTION-CHALLENGE-MQ-P12", seed_pk, m * (num_p1 + num_p2))
     num_p3 = (o * (o + 1)) // 2
     p3_sample = []
     sample_eqs = min(m, 4)
+    mul_tbl = GF16_MUL
     for eq in range(sample_eqs):
         base = eq * (num_p1 + num_p2)
         p1 = [x & 0x0F for x in p12_bytes[base:base + num_p1]]
         p2 = [x & 0x0F for x in p12_bytes[base + num_p1:base + num_p1 + num_p2]]
-        mat_c = [[0] * o for _ in range(o)]
+        temp = [[0] * o for _ in range(v)]
         idx = 0
         for i in range(v):
+            ti = temp[i]
             for j in range(i, v):
                 val = p1[idx]
                 idx += 1
                 if val:
-                    for a in range(o):
-                        oi = o_mat[i * o + a]
-                        if oi:
-                            t = gf16_mul(val, oi)
-                            for b in range(o):
-                                oj = o_mat[j * o + b]
-                                if oj:
-                                    mat_c[a][b] ^= gf16_mul(t, oj)
-        for i in range(v):
-            for a in range(o):
-                val = p2[i * o + a]
-                if val:
+                    mul_v = mul_tbl[val]
+                    oj_row = o_rows[j]
                     for b in range(o):
-                        oi = o_mat[i * o + b]
-                        if oi:
-                            mat_c[b][a] ^= gf16_mul(val, oi)
+                        oj = oj_row[b]
+                        if oj:
+                            ti[b] ^= mul_v[oj]
+        for i in range(v):
+            ti = temp[i]
+            p2_base = i * o
+            for b in range(o):
+                ti[b] ^= p2[p2_base + b]
+        mat_c = [[0] * o for _ in range(o)]
+        for i in range(v):
+            oi_row = o_rows[i]
+            ti = temp[i]
+            for a in range(o):
+                oi = oi_row[a]
+                if oi:
+                    mul_oi = mul_tbl[oi]
+                    ca = mat_c[a]
+                    for b in range(o):
+                        tb = ti[b]
+                        if tb:
+                            ca[b] ^= mul_oi[tb]
         eq_p3 = []
         for a in range(o):
             eq_p3.append(mat_c[a][a])
@@ -219,6 +233,7 @@ def main():
         generate_sd_challenge("SD-L2-REDUCED-64b", 3, 28, 8, 38, "~64b (GPU/cluster target)", b"SD-L2"),
         generate_sd_challenge("SD-L3-MID-128b", 4, 52, 18, 96, "~128b (frontier research)", b"SD-L3"),
         generate_sd_challenge("SD-L4-FULL-529b", 5, 212, 87, 487, "529b C / 264.5b Q (Full BastionZKP-SD-512 v6)", b"SD-L4"),
+        generate_sd_challenge("SD-L5-FULL-V9-518b", 4, 254, 106, 468, "518b C / 259b Q (Full BastionZKP-SD-512 v9)", b"SD-L5-V9"),
         generate_lwe_challenge("LWE-L1-TOY-32b", 48, 65536, 2, "~32b (BKZ toy target)", b"LWE-L1"),
         generate_lwe_challenge("LWE-L2-REDUCED-80b", 256, 65536, 2, "~80b (BKZ research target)", b"LWE-L2"),
         generate_lwe_challenge("LWE-L3-MID-128b", 512, 65536, 2, "~128b (frontier BKZ target)", b"LWE-L3"),
@@ -237,7 +252,7 @@ def main():
         json.dump(
             {
                 "suite": "BastionPQ-512",
-                "version": "8.1.0",
+                "version": "9.14.0",
                 "challenge_count": len(challenges),
                 "verification_rule": "Submit the recovered secret vector s (or oil matrix O / QC-MDPC support h0,h1) such that SHA3-512(prefix || secret) matches solution_sha3_512_commitment.",
                 "challenges": challenges,
