@@ -292,10 +292,26 @@ pub unsafe extern "C" fn crypto_sign_derand(
         if sm.is_null() || smlen.is_null() || sk.is_null() || opt_rand.is_null() {
             return -1;
         }
-        let mut msg_owned = match opt_slice(m, mlen) {
-            Ok(v) => v.to_vec(),
+        let msg_slice = match opt_slice(m, mlen) {
+            Ok(v) => v,
             Err(e) => return e,
         };
+        let total = match 4usize
+            .checked_add(hybrid_sig::HYBRID_SIG_PK_BYTES)
+            .and_then(|v| v.checked_add(hybrid_sig::HYBRID_SIG_BYTES))
+            .and_then(|v| v.checked_add(msg_slice.len()))
+        {
+            Some(v) if v <= (isize::MAX as usize) => v,
+            _ => return -1,
+        };
+        if ranges_overlap(sm, total, smlen as *const u8, core::mem::size_of::<u64>()) {
+            return -1;
+        }
+        let mut msg_owned = Vec::new();
+        if msg_owned.try_reserve_exact(msg_slice.len()).is_err() {
+            return -1;
+        }
+        msg_owned.extend_from_slice(msg_slice);
         let sk_slice = slice::from_raw_parts(sk, hybrid_sig::COMPACT_SIG_SK_BYTES);
         let compact_sk = match hybrid_sig::CompactSigSecretKey::from_bytes(sk_slice) {
             Ok(k) => k,
@@ -312,21 +328,6 @@ pub unsafe extern "C" fn crypto_sign_derand(
         let full_pk_bytes = env.full_pk.to_bytes();
         let sig_bytes = env.sig.to_bytes();
         let sig_len = sig_bytes.len() as u32;
-        let total = match 4usize
-            .checked_add(full_pk_bytes.len())
-            .and_then(|v| v.checked_add(sig_bytes.len()))
-            .and_then(|v| v.checked_add(msg_owned.len()))
-        {
-            Some(v) if v <= (isize::MAX as usize) => v,
-            _ => {
-                zeroize_bytes(&mut msg_owned);
-                return -1;
-            }
-        };
-        if ranges_overlap(sm, total, smlen as *const u8, core::mem::size_of::<u64>()) {
-            zeroize_bytes(&mut msg_owned);
-            return -1;
-        }
         let out = slice::from_raw_parts_mut(sm, total);
         out[0..4].copy_from_slice(&sig_len.to_le_bytes());
         let p1 = 4 + full_pk_bytes.len();
@@ -374,6 +375,7 @@ pub unsafe extern "C" fn crypto_sign_open(
         }
         let min_hdr = 4 + hybrid_sig::HYBRID_SIG_PK_BYTES;
         if smlen > (isize::MAX as u64) || (smlen as usize) < min_hdr {
+            *mlen = 0;
             return -1;
         }
         let sm_slice = slice::from_raw_parts(sm, smlen as usize);
@@ -381,42 +383,59 @@ pub unsafe extern "C" fn crypto_sign_open(
         let sig_start = min_hdr;
         let msg_start = match sig_start.checked_add(sig_len) {
             Some(v) if v <= sm_slice.len() => v,
-            _ => return -1,
+            _ => {
+                *mlen = 0;
+                return -1;
+            }
         };
         let full_pk = match hybrid_sig::BastionSigPublicKey::from_bytes(&sm_slice[4..sig_start]) {
             Ok(k) => k,
-            Err(_) => return -1,
+            Err(_) => {
+                *mlen = 0;
+                return -1;
+            }
         };
         let sig = match hybrid_sig::BastionSignature::from_bytes(&sm_slice[sig_start..msg_start]) {
             Ok(s) => s,
-            Err(_) => return -1,
+            Err(_) => {
+                *mlen = 0;
+                return -1;
+            }
         };
         let compact_pk = match hybrid_sig::CompactSigPublicKey::from_bytes(slice::from_raw_parts(
             pk,
             hybrid_sig::COMPACT_SIG_PK_BYTES,
         )) {
             Ok(k) => k,
-            Err(_) => return -1,
-        };
-        let mut msg_owned = sm_slice[msg_start..].to_vec();
-        let env = hybrid_sig::SelfContainedSignature { full_pk, sig };
-        if !hybrid_sig::verify_compact(&compact_pk, CTX_NIST_SIGN, &msg_owned, &env) {
-            zeroize_bytes(&mut msg_owned);
-            *mlen = 0;
-            return -1;
-        }
-        if !msg_owned.is_empty() {
-            if m.is_null()
-                || ranges_overlap(m, msg_owned.len(), mlen as *const u8, core::mem::size_of::<u64>())
-            {
-                zeroize_bytes(&mut msg_owned);
+            Err(_) => {
                 *mlen = 0;
                 return -1;
             }
-            slice::from_raw_parts_mut(m, msg_owned.len()).copy_from_slice(&msg_owned);
+        };
+        let msg_slice = &sm_slice[msg_start..];
+        let env = hybrid_sig::SelfContainedSignature { full_pk, sig };
+        if !hybrid_sig::verify_compact(&compact_pk, CTX_NIST_SIGN, msg_slice, &env) {
+            *mlen = 0;
+            return -1;
         }
-        *mlen = msg_owned.len() as u64;
-        zeroize_bytes(&mut msg_owned);
+        let msg_len = msg_slice.len();
+        if msg_len > 0 {
+            if m.is_null()
+                || ranges_overlap(m, msg_len, mlen as *const u8, core::mem::size_of::<u64>())
+            {
+                *mlen = 0;
+                return -1;
+            }
+            let mut msg_owned = Vec::new();
+            if msg_owned.try_reserve_exact(msg_len).is_err() {
+                *mlen = 0;
+                return -1;
+            }
+            msg_owned.extend_from_slice(msg_slice);
+            slice::from_raw_parts_mut(m, msg_len).copy_from_slice(&msg_owned);
+            zeroize_bytes(&mut msg_owned);
+        }
+        *mlen = msg_len as u64;
         0
     })
 }
@@ -485,11 +504,17 @@ pub unsafe extern "C" fn bastion_aead_decrypt(
         }
         let aad_s = match opt_slice(aad, aadlen) {
             Ok(v) => v,
-            Err(e) => return e,
+            Err(e) => {
+                *ptlen = 0;
+                return e;
+            }
         };
         let ct_s = match opt_slice(ct, ctlen) {
             Ok(v) => v,
-            Err(e) => return e,
+            Err(e) => {
+                *ptlen = 0;
+                return e;
+            }
         };
         let mut k = [0u8; 64];
         let mut n = [0u8; 32];
@@ -1453,11 +1478,17 @@ pub unsafe extern "C" fn bastion_aead_siv_decrypt(
         }
         let aad_slice = match opt_slice(aad, aadlen) {
             Ok(v) => v,
-            Err(e) => return e,
+            Err(e) => {
+                *ptlen = 0;
+                return e;
+            }
         };
         let ct_slice = match opt_slice(ct, ctlen) {
             Ok(v) => v,
-            Err(e) => return e,
+            Err(e) => {
+                *ptlen = 0;
+                return e;
+            }
         };
         let mut k = [0u8; 64];
         let mut n = [0u8; 32];

@@ -259,7 +259,7 @@ def main():
 
     report = {
         "suite": "BastionPQ-512",
-        "version": "9.7.0",
+        "version": "9.14.0",
         "maturity": "experimental-research-prototype",
         "kardashev_ii_solar_dyson_10000y_physics": {
             "solar_luminosity_watts": l_sun,

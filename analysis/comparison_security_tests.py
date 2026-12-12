@@ -611,7 +611,7 @@ def main() -> int:
     }
 
     report = {
-        "suite_version": "9.7.0",
+        "suite_version": "9.14.0",
         "caveat": "BastionPQ-512 is an experimental research prototype awaiting independent peer review. The 10,000-year Solar Dyson Sphere Margolus-Levitin bound (2^238.72 quantum ops) applies strictly to unstructured/generic search; structural cryptanalysis remains the primary real-world risk.",
         "total_algorithms_evaluated": len(scored),
         "design_criteria": ASSUMPTION_KEYS,

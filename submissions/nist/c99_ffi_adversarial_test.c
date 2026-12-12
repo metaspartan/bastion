@@ -68,6 +68,8 @@ int main(void) {
     ct_buf[0] ^= 1;
     ptlen = 777;
     CHECK(bastion_aead_decrypt(pt_buf, &ptlen, key, nonce, (const unsigned char *)"aad", 3, ct_buf, ctlen) == -1 && ptlen == 0, "aead decrypt tamper zeroes ptlen");
+    ptlen = 555;
+    CHECK(bastion_aead_decrypt(pt_buf, &ptlen, key, nonce, NULL, 1, ct_buf, ctlen) == -1 && ptlen == 0, "aead decrypt bad aad zeroes ptlen");
 
     memcpy(ct_buf, msg, sizeof(msg));
     CHECK(bastion_aead_siv_encrypt(ct_buf, &ctlen, key, nonce, NULL, 0, ct_buf, sizeof(msg)) == 0, "siv in-place encrypt");
@@ -115,17 +117,20 @@ int main(void) {
     CHECK(crypto_sign_derand(sm, &smlen, NULL, 0, sig_sk, rand64) == 0, "sig empty msg");
     CHECK(crypto_sign_open(NULL, &mlen, sm, smlen, sig_pk) == 0 && mlen == 0, "sig open empty with null m");
     CHECK(crypto_sign_derand((unsigned char *)&smlen, &smlen, NULL, 0, sig_sk, rand64) == -1, "sig sm overlaps smlen");
-    CHECK(crypto_sign_open(opened, &mlen, sm, 10, sig_pk) == -1, "sig open truncated");
-    CHECK(crypto_sign_open(opened, &mlen, sm, UINT64_MAX, sig_pk) == -1, "sig open UINT64_MAX");
+    mlen = 444;
+    CHECK(crypto_sign_open(opened, &mlen, sm, 10, sig_pk) == -1 && mlen == 0, "sig open truncated zeroes mlen");
+    CHECK(crypto_sign_open(opened, &mlen, sm, UINT64_MAX, sig_pk) == -1 && mlen == 0, "sig open UINT64_MAX zeroes mlen");
     sm[smlen - 1] ^= 1;
     mlen = 999;
     CHECK(crypto_sign_open(opened, &mlen, sm, smlen, sig_pk) == -1 && mlen == 0, "sig open tamper zeroes mlen");
+    CHECK(crypto_sign_derand(sm, &smlen, msg, sizeof(msg), sig_sk, rand64) == 0, "sig non-empty msg");
+    CHECK(crypto_sign_open(sm, &mlen, sm, smlen, sig_pk) == 0 && mlen == sizeof(msg) && memcmp(sm, msg, sizeof(msg)) == 0, "sig open in-place m==sm");
 
     free(kem_pk);
     free(kem_ct);
     free(mqt_pk);
     free(sm);
     free(opened);
-    printf("C99 ADVERSARIAL FFI TORTURE SUITE PASSED (42/42 checks)\n");
+    printf("C99 ADVERSARIAL FFI TORTURE SUITE PASSED (45/45 checks)\n");
     return 0;
 }

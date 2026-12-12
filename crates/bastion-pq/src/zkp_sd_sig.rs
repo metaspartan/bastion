@@ -282,7 +282,7 @@ fn sample_secret_vector(seed_s: &[u8; 64]) -> [u8; ZKP_N] {
     bastion_xof_chunks(b"BASTION-ZKPSD-SEC-v6", &[seed_s], &mut raw);
     let mut s = [0u8; ZKP_N];
     let mut total_zeros = 0usize;
-    let max_zero_slack = 16usize;
+    let max_zero_slack = 24usize;
     let perm_bytes = 2 * (ZKP_BLOCK_N - 1);
     let block_min_stride = perm_bytes + ZKP_BLOCK_W;
     let fixed_val_steps = ZKP_BLOCK_W + max_zero_slack;
