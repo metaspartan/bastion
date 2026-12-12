@@ -180,6 +180,27 @@ fn prop_hash_sha3_blake3_chunk_boundaries_0_to_2200() {
         hash::bastion_xof_chunks(b"XOF-BOUNDARY", &[&buf], &mut xof_a);
         hash::bastion_xof_chunks(b"XOF-BOUNDARY", &[&buf[..split], &buf[split..]], &mut xof_b);
         assert_eq!(xof_a, xof_b);
+
+        let step = (len / 12).max(1);
+        let mut many_chunks: Vec<&[u8]> = Vec::new();
+        let mut pos = 0usize;
+        while many_chunks.len() < 11 && pos < len {
+            let next = (pos + step).min(len);
+            many_chunks.push(&buf[pos..next]);
+            pos = next;
+        }
+        many_chunks.push(&buf[pos..]);
+        while many_chunks.len() < 12 {
+            many_chunks.push(&[]);
+        }
+        let h_many = hash::bastion_hash_512_chunks(b"BOUNDARY-TEST", &many_chunks);
+        assert_eq!(h_dual, h_many);
+        let h1024_one = hash::bastion_hash_1024(b"BOUNDARY-TEST", &buf);
+        let h1024_many = hash::bastion_hash_1024_chunks(b"BOUNDARY-TEST", &many_chunks);
+        assert_eq!(h1024_one, h1024_many);
+        let mut xof_many = vec![0u8; 257];
+        hash::bastion_xof_chunks(b"XOF-BOUNDARY", &many_chunks, &mut xof_many);
+        assert_eq!(xof_a, xof_many);
     }
 }
 
