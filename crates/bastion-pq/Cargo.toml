@@ -1,10 +1,10 @@
 [package]
 name = "bastion-pq"
-version = "9.13.0"
+version = "9.14.0"
 edition = "2021"
 authors = ["Carsen Klock"]
 license = "MIT"
-description = "Experimental zero-structured-ring post-quantum cryptographic research suite with 100% lattice-free and lattice-hedged profiles, 5-block F256 Hypercube-MPCitH ZKP signatures, and Lean 4 formal proofs"
+description = "Experimental zero-structured-ring post-quantum cryptographic research suite with 100% lattice-free and lattice-hedged profiles, 4-block F256 VOLE-in-the-Head + QuickSilver ZKP signatures, and Lean 4 formal proofs"
 repository = "https://github.com/metaspartan/bastion"
 keywords = ["cryptography", "post-quantum", "kem", "signatures", "pqc"]
 categories = ["cryptography"]

@@ -1,5 +1,12 @@
 # Changelog
 
+## [9.14.0] - 2026-12-12
+### 12th Deep Security Audit: C99 FFI Torture Gate, Lean 4 Proof Sync, & Zero-OOM Hardening
+- **Permanent 39-Check Adversarial C99 FFI Torture Suite (`submissions/nist/c99_ffi_adversarial_test.c`, `.github/workflows/ci.yml`):** Added an automated C99 adversarial FFI harness testing NULL pointers, `len=0` NULL pointers, overlapping input/output buffers, in-place AEAD/SIV/KDF/MAC, overlapping payload/`*len` pointers, `UINT64_MAX` lengths, and truncated buffers, wired directly into CI alongside a `clippy::correctness`/`clippy::suspicious` lint gate and `-std=c99 -Wall -Wextra` on all 5 C99 binaries.
+- **Zero-OOM Direct Output in `bastion_kdf_expand` (`crates/bastion-capi/src/lib.rs`):** Eliminated unnecessary `outlen`-sized temporary heap allocation and added `try_reserve_exact` on `info` copy to prevent OOM abort on large caller-supplied lengths while preserving aliasing safety.
+- **Bounded Grinding Counters & Strict CLI Arity (`slh_sig.rs`, `zkp_sd_sig.rs`, `bastion-cli/src/main.rs`):** Replaced unbounded `wrapping_add`/`+=` in `wots_c_grind`, `grind_fors_c`, and `grind_h2` with `checked_add` fault termination, and enforced exact CLI argument counts (`== 3`, `== 5`) instead of ignoring trailing arguments.
+- **Lean 4 Proof & LaTeX Paper Synchronization (`LatticeAlgebra.lean`, `HypercubeMpc.lean`, `paper/bastionpq512.tex`, `docs/USAGE.md`, `docs/FORMAL_PROOFS.md`, `crates/bastion-pq/Cargo.toml`):** Updated `nPlainLwe` to `1856`, added `split_weight_4block_total_bound` and `bastion_voleith_v9_params_and_wots256` proving the exact 4-block `F256` VOLEitH + WOTS-256+C parameters, and synchronized `paper/bastionpq512.tex` and `docs/USAGE.md` to exact `v9.14.0` wire sizes, 13 Lean 4 modules, 19 `dudect` primitives, and `-O3` ASM verification.
+
 ## [9.13.0] - 2026-12-12
 ### 11th Deep Security Audit & Final Hardening Convergence
 - **Cross-Reboot DPA Mask Randomization (`ct::fresh_mask_seed`):** Mixed 32 bytes of fresh OS CSPRNG entropy (`rng::fill_os_random`) into `fresh_mask_seed` alongside the atomic counter, key tag, and input tag (with stack zeroization and graceful fallback), preventing power-trace mask repetition across process restarts while preserving 100% deterministic algebraic outputs across `code_kem`, `plain_lwe_kem`, `mdpc_kem`, and `mq_sig`.

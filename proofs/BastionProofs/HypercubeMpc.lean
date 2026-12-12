@@ -249,6 +249,27 @@ theorem quicksilver_vole_soundness {F : Type} [Char2Field F]
     · exact False.elim (hdelta hd)
   · exact hsq
 
+theorem split_weight_4block_total_bound {F : Type} [Char2Field F] [DecidableEq F]
+    (s0 s1 s2 s3 : List F) (bw : Nat)
+    (h0 : countPred (fun v => decide (v ≠ Char2Field.zero)) s0 ≤ bw)
+    (h1 : countPred (fun v => decide (v ≠ Char2Field.zero)) s1 ≤ bw)
+    (h2 : countPred (fun v => decide (v ≠ Char2Field.zero)) s2 ≤ bw)
+    (h3 : countPred (fun v => decide (v ≠ Char2Field.zero)) s3 ≤ bw) :
+    countPred (fun v => decide (v ≠ Char2Field.zero)) (s0 ++ s1 ++ s2 ++ s3) ≤ 4 * bw := by
+  rw [countPred_append, countPred_append, countPred_append]
+  omega
+
+set_option exponentiation.threshold 512 in
+theorem bastion_voleith_v9_params_and_wots256 :
+    4 * 254 = 1016 ∧
+    4 * 106 = 424 ∧
+    254 < 256 ∧
+    36 * 14 = 504 ∧
+    36 * 14 + 16 = 520 ∧
+    16384 ^ 36 = 2 ^ 504 ∧
+    (64 * 255) / 2 = 8160 := by
+  decide
+
 set_option exponentiation.threshold 512 in
 theorem bastion_voleith_v5_params_and_wots128 :
     5 * 212 = 1060 ∧

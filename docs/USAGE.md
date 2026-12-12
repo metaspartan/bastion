@@ -10,7 +10,7 @@ cargo test -p bastion-pq --no-default-features --tests --lib
 ```
 
 - **`--no-default-features` (`ZeroLattice` Profile):** **100% lattice-free**. Exposes `code_kem` (`BastionCode-512`), `slh_sig`, `zkp_sd_sig`, `hybrid_sig` (`BastionSig-512`), `aead`, `hash`, `kdf`, `ratchet`, `threshold`, `armor`, and `cert`. Neither `plain_lwe_kem` nor `hybrid_kem` is compiled.
-- **Default (`HybridDefenseInDepth` Profile):** Zero structured rings; adds unstructured `plain_lwe_kem` (`BastionPlainLWE-2048`) and dual-pillar `hybrid_kem` (`BastionKEM-512`).
+- **Default (`HybridDefenseInDepth` Profile):** Zero structured rings; adds unstructured `plain_lwe_kem` (`BastionPlainLWE-1856`) and dual-pillar `hybrid_kem` (`BastionKEM-512`) plus `tri_kem` (`BastionTriKEM-512`).
 
 ---
 

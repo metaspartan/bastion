@@ -557,17 +557,20 @@ pub unsafe extern "C" fn bastion_kdf_expand(
         if prk.is_null() || outlen > (isize::MAX as u64) || (outlen > 0 && out.is_null()) {
             return -1;
         }
-        let mut inf_owned = match opt_slice(info, infolen) {
-            Ok(v) => v.to_vec(),
+        let inf_slice = match opt_slice(info, infolen) {
+            Ok(v) => v,
             Err(e) => return e,
         };
+        let mut inf_owned = Vec::new();
+        if inf_owned.try_reserve_exact(inf_slice.len()).is_err() {
+            return -1;
+        }
+        inf_owned.extend_from_slice(inf_slice);
         let mut p = [0u8; 64];
         p.copy_from_slice(slice::from_raw_parts(prk, 64));
         if outlen > 0 {
-            let mut tmp = vec![0u8; outlen as usize];
-            kdf::hkdf_expand(&p, &inf_owned, &mut tmp);
-            slice::from_raw_parts_mut(out, tmp.len()).copy_from_slice(&tmp);
-            zeroize_bytes(&mut tmp);
+            let out_slice = slice::from_raw_parts_mut(out, outlen as usize);
+            kdf::hkdf_expand(&p, &inf_owned, out_slice);
         }
         zeroize_bytes(&mut inf_owned);
         zeroize_bytes(&mut p);

@@ -1227,7 +1227,7 @@ fn main() {
             Ok(())
         }
         "timing-audit" => run_timing_audit(),
-        "hash" if args.len() >= 3 => {
+        "hash" if args.len() == 3 => {
             let data = fs::read(&args[2]).map_err(|e| e.to_string());
             match data {
                 Ok(d) => {
@@ -1237,17 +1237,17 @@ fn main() {
                 Err(e) => Err(e),
             }
         }
-        "verify-hex" if args.len() >= 3 => {
+        "verify-hex" if args.len() == 3 => {
             from_hex(&args[2]).map(|bytes| {
                 println!("{}", to_hex(&hash::bastion_hash_512(b"BASTION-HEX-v1", &bytes)));
             })
         }
-        "keygen-sig" if args.len() >= 3 => cmd_keygen_sig(&args[2]),
-        "keygen-kem" if args.len() >= 3 => cmd_keygen_kem(&args[2]),
-        "sign" if args.len() >= 5 => cmd_sign_file(&args[2], &args[3], &args[4]),
-        "verify" if args.len() >= 5 => cmd_verify_file(&args[2], &args[3], &args[4]),
-        "encrypt" if args.len() >= 5 => cmd_encrypt_file(&args[2], &args[3], &args[4]),
-        "decrypt" if args.len() >= 5 => cmd_decrypt_file(&args[2], &args[3], &args[4]),
+        "keygen-sig" if args.len() == 3 => cmd_keygen_sig(&args[2]),
+        "keygen-kem" if args.len() == 3 => cmd_keygen_kem(&args[2]),
+        "sign" if args.len() == 5 => cmd_sign_file(&args[2], &args[3], &args[4]),
+        "verify" if args.len() == 5 => cmd_verify_file(&args[2], &args[3], &args[4]),
+        "encrypt" if args.len() == 5 => cmd_encrypt_file(&args[2], &args[3], &args[4]),
+        "decrypt" if args.len() == 5 => cmd_decrypt_file(&args[2], &args[3], &args[4]),
         other => Err(format!("Unknown command or missing arguments: {}", other)),
     };
     if let Err(e) = res {

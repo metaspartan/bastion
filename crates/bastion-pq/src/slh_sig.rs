@@ -142,7 +142,10 @@ fn wots_c_grind(
         if wots_c_digit_sum(&digits) == SLH_WOTS_TARGET_SUM {
             return (ctr, digits);
         }
-        ctr = ctr.wrapping_add(1);
+        ctr = match ctr.checked_add(1) {
+            Some(v) => v,
+            None => panic!("BastionSLH-512 WOTS+C grinding counter exhausted"),
+        };
     }
 }
 
@@ -639,7 +642,10 @@ fn grind_fors_c(
             let (md, _, tree_idx, leaf_idx) = hash_message_with_ctr(r, pk, msg, best_ctr);
             return (best_ctr, md, tree_idx, leaf_idx);
         }
-        base += (threads as u64) * batch_per_thread;
+        base = match base.checked_add((threads as u64) * batch_per_thread) {
+            Some(v) => v,
+            None => panic!("BastionSLH-512 FORS+C grinding counter exhausted"),
+        };
     }
 }
 

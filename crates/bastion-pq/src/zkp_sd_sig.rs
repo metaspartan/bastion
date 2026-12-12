@@ -528,7 +528,10 @@ fn grind_h2(
         if let Some(best) = found.into_iter().flatten().min_by_key(|x| x.0) {
             return best;
         }
-        base += (threads as u64) * batch_per_thread;
+        base = match base.checked_add((threads as u64) * batch_per_thread) {
+            Some(v) => v,
+            None => panic!("BastionZKP-SD-512 grinding counter exhausted"),
+        };
     }
 }
 

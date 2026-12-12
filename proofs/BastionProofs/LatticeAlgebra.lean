@@ -1,7 +1,7 @@
 namespace BastionProofs.LatticeAlgebra
 
 def qPlainLwe : Nat := 65536
-def nPlainLwe : Nat := 2048
+def nPlainLwe : Nat := 1856
 def mBar : Nat := 8
 def nBar : Nat := 16
 

@@ -1,6 +1,6 @@
 [package]
 name = "bastion-capi"
-version = "9.13.0"
+version = "9.14.0"
 edition = "2021"
 authors = ["Carsen Klock"]
 license = "MIT"
