@@ -76,6 +76,7 @@ pub fn f264_mul(a: &F264, b: &F264) -> F264 {
     }
     let mut out = [0u8; F264_BYTES];
     out.copy_from_slice(&prod[..F264_BYTES]);
+    zeroize_bytes(&mut prod);
     out
 }
 
@@ -94,6 +95,7 @@ pub fn f520_mul(a: &F520, b: &F520) -> F520 {
     }
     let mut out = [0u8; F520_BYTES];
     out.copy_from_slice(&prod[..F520_BYTES]);
+    zeroize_bytes(&mut prod);
     out
 }
 
@@ -758,9 +760,10 @@ fn sign_generic<F: ExtField>(
                 for local in 0..nodes_chunk.len() {
                     let t = start_t + local;
                     let t_bytes = (t as u32).to_le_bytes();
-                    let root_t = bastion_hash_512_chunks(dom.troot, &[master_ref, &t_bytes]);
+                    let mut root_t = bastion_hash_512_chunks(dom.troot, &[master_ref, &t_bytes]);
                     let nodes =
                         ggm_expand_tree(dom.ggml, dom.ggmr, parties, salt_ref, t as u32, &root_t);
+                    zeroize_bytes(&mut root_t);
                     let leaves = &nodes[parties..2 * parties];
 
                     let mut u_t = vec![0u8; vole_bytes];
@@ -866,14 +869,20 @@ fn sign_generic<F: ExtField>(
 
         fault_acc |= gf256_mul_ct(s_i, q_i);
 
-        let term0 = m_si.mul(&m_qi);
+        let mut term0 = m_si.mul(&m_qi);
         let mut term1 = m_si.mul_f8(q_i);
         term1.xor_mul_f8(&m_qi, s_i);
 
-        let w0 = chis[i].mul(&term0);
-        let w1 = chis[i].mul(&term1);
+        let mut w0 = chis[i].mul(&term0);
+        let mut w1 = chis[i].mul(&term1);
         a0_acc.xor_inplace(&w0);
         a1_acc.xor_inplace(&w1);
+        zeroize_bytes(m_si.as_mut_slice());
+        zeroize_bytes(m_qi.as_mut_slice());
+        zeroize_bytes(term0.as_mut_slice());
+        zeroize_bytes(term1.as_mut_slice());
+        zeroize_bytes(w0.as_mut_slice());
+        zeroize_bytes(w1.as_mut_slice());
     }
 
     if ct_barrier_u8(fault_acc) != 0 {
@@ -952,6 +961,7 @@ fn sign_generic<F: ExtField>(
     zeroize_bytes(&mut master_root);
     zeroize_bytes(a0_acc.as_mut_slice());
     zeroize_bytes(a1_acc.as_mut_slice());
+    zeroize_bytes(a0_tilde.as_mut_slice());
     zeroize_bytes(u_star.as_mut_slice());
     zeroize_bytes(v_star.as_mut_slice());
     for col in &mut v_cols {

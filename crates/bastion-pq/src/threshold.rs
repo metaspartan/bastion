@@ -2,12 +2,23 @@ use crate::ct::{ct_eq, gf256_inv_ct, gf256_mul_ct, zeroize_bytes};
 use crate::hash::bastion_hash_512_chunks;
 use crate::rng::BastionDrbg;
 
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone)]
 pub struct KeyShare {
     pub index: u8,
     pub threshold: u8,
     pub data: [u8; 64],
 }
+
+impl PartialEq for KeyShare {
+    fn eq(&self, other: &Self) -> bool {
+        let idx_eq = crate::ct::ct_eq_mask_u8(self.index, other.index) & 1;
+        let thr_eq = crate::ct::ct_eq_mask_u8(self.threshold, other.threshold) & 1;
+        let data_eq = ct_eq(&self.data, &other.data) as u8;
+        crate::ct::ct_barrier_u8(idx_eq & thr_eq & data_eq) == 1
+    }
+}
+
+impl Eq for KeyShare {}
 
 impl KeyShare {
     pub fn to_bytes(&self) -> [u8; 66] {
@@ -211,7 +222,13 @@ pub fn split_secret_64_verifiable_with_seed(
     let split_seed = drbg.next_64();
     let mut salt = [0u8; 32];
     drbg.fill_bytes(&mut salt);
-    let shares = split_secret_64_with_seed(secret, threshold, total_shares, split_seed)?;
+    let shares = match split_secret_64_with_seed(secret, threshold, total_shares, split_seed) {
+        Ok(s) => s,
+        Err(e) => {
+            zeroize_bytes(&mut salt);
+            return Err(e);
+        }
+    };
     let secret_commitment = commit_secret(&salt, threshold, secret);
     let mut out = Vec::with_capacity(shares.len());
     for share in shares {

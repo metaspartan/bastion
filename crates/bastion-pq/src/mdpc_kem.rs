@@ -572,12 +572,14 @@ fn ct_ge_u16(a: u16, b: u16) -> u64 {
 }
 
 fn update_syndrome(s_orig: &[u64], e0: &[u64], e1: &[u64], h0_pos: &[usize], h1_pos: &[usize]) -> Vec<u64> {
-    let p0 = poly_mul_sparse_mod(e0, h0_pos);
-    let p1 = poly_mul_sparse_mod(e1, h1_pos);
+    let mut p0 = poly_mul_sparse_mod(e0, h0_pos);
+    let mut p1 = poly_mul_sparse_mod(e1, h1_pos);
     let mut s = vec![0u64; BIKE_WORDS];
     for w in 0..BIKE_WORDS {
         s[w] = s_orig[w] ^ p0[w] ^ p1[w];
     }
+    zeroize_u64(&mut p0);
+    zeroize_u64(&mut p1);
     mask_tail(&mut s);
     s
 }
@@ -618,7 +620,9 @@ fn bgf_decode(s_orig: &[u64], h0_pos: &[usize], h1_pos: &[usize]) -> (Vec<u64>, 
         }
         zeroize_u16(&mut upc0);
         zeroize_u16(&mut upc1);
-        s = update_syndrome(s_orig, &e0, &e1, h0_pos, h1_pos);
+        let next_s = update_syndrome(s_orig, &e0, &e1, h0_pos, h1_pos);
+        zeroize_u64(&mut s);
+        s = next_s;
 
         if iter == 0 {
             let (mut upc0_b, mut upc1_b) = std::thread::scope(|sc| {
@@ -637,7 +641,9 @@ fn bgf_decode(s_orig: &[u64], h0_pos: &[usize], h1_pos: &[usize]) -> (Vec<u64>, 
             }
             zeroize_u16(&mut upc0_b);
             zeroize_u16(&mut upc1_b);
-            s = update_syndrome(s_orig, &e0, &e1, h0_pos, h1_pos);
+            let next_s_b = update_syndrome(s_orig, &e0, &e1, h0_pos, h1_pos);
+            zeroize_u64(&mut s);
+            s = next_s_b;
 
             let (mut upc0_g, mut upc1_g) = std::thread::scope(|sc| {
                 let t0 = sc.spawn(|| compute_upc_bitsliced(&s, h0_pos));
@@ -654,7 +660,9 @@ fn bgf_decode(s_orig: &[u64], h0_pos: &[usize], h1_pos: &[usize]) -> (Vec<u64>, 
             }
             zeroize_u16(&mut upc0_g);
             zeroize_u16(&mut upc1_g);
-            s = update_syndrome(s_orig, &e0, &e1, h0_pos, h1_pos);
+            let next_s_g = update_syndrome(s_orig, &e0, &e1, h0_pos, h1_pos);
+            zeroize_u64(&mut s);
+            s = next_s_g;
         }
         zeroize_u64(&mut black0);
         zeroize_u64(&mut black1);

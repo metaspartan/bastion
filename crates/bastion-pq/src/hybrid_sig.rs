@@ -226,7 +226,10 @@ pub fn sign(
     msg: &[u8],
 ) -> Result<BastionSignature, &'static str> {
     let mut drbg = BastionDrbg::from_os()?;
-    Ok(sign_hedged(sk, context, msg, &drbg.next_64()))
+    let mut opt_rand = drbg.next_64();
+    let sig = sign_hedged(sk, context, msg, &opt_rand);
+    crate::ct::zeroize_bytes(&mut opt_rand);
+    Ok(sig)
 }
 
 pub fn verify(pk: &BastionSigPublicKey, context: &[u8], msg: &[u8], sig: &BastionSignature) -> bool {

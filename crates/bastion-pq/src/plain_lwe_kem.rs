@@ -210,6 +210,7 @@ pub fn keygen_from_seed(mut seed: [u8; 64]) -> (PlainLwePublicKey, PlainLweSecre
                     for j in 0..PLWE_NBAR {
                         b_row[j] = round_14bit(acc[j]);
                     }
+                    zeroize_u16(&mut acc);
                 }
             });
         }

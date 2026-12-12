@@ -1685,3 +1685,138 @@ fn adv_untrusted_deserialization_fuzz_torture_zero_panics() {
         let _ = bike_pk.compact_commitment();
     }
 }
+
+#[test]
+fn adv_dpa_fresh_mask_seed_os_entropy_uniqueness() {
+    let m1 = ct::fresh_mask_seed(b"TEST-DPA-ENT", &[0x11u8; 64], &[0x22u8; 32]);
+    let m2 = ct::fresh_mask_seed(b"TEST-DPA-ENT", &[0x11u8; 64], &[0x22u8; 32]);
+    assert_ne!(m1, m2);
+}
+
+#[test]
+fn adv_keyshare_ct_partial_eq_and_vss_invalid_param_rejected() {
+    let a = threshold::KeyShare {
+        index: 1,
+        threshold: 3,
+        data: [0x5Au8; 64],
+    };
+    let b = a.clone();
+    assert_eq!(a, b);
+    let mut c = a.clone();
+    c.data[0] ^= 0x01;
+    assert_ne!(a, c);
+    let mut d = a.clone();
+    d.data[63] ^= 0x80;
+    assert_ne!(a, d);
+    let mut e = a.clone();
+    e.index = 2;
+    assert_ne!(a, e);
+    let mut f = a.clone();
+    f.threshold = 4;
+    assert_ne!(a, f);
+    assert!(threshold::split_secret_64_verifiable_with_seed(&[0x77u8; 64], 1, 3, [0x88u8; 64]).is_err());
+    assert!(threshold::split_secret_64_verifiable_with_seed(&[0x77u8; 64], 4, 3, [0x88u8; 64]).is_err());
+}
+
+#[test]
+fn adv_cert_chain_cycle_and_capability_escalation_blocked() {
+    let mut drbg = rng::BastionDrbg::from_seed([0xD4u8; 64]);
+    let (root_pk, root_sk) = hybrid_sig::keygen_from_seed(drbg.next_64());
+    let root_cpk = hybrid_sig::CompactSigPublicKey::from_full(&root_pk);
+    let (inter_pk, inter_sk) = hybrid_sig::keygen_from_seed(drbg.next_64());
+    let inter_cpk = hybrid_sig::CompactSigPublicKey::from_full(&inter_pk);
+    let (leaf_pk, _) = hybrid_sig::keygen_from_seed(drbg.next_64());
+    let leaf_cpk = hybrid_sig::CompactSigPublicKey::from_full(&leaf_pk);
+
+    let root_cert = cert::BastionCertificate::issue_hedged(
+        &root_sk,
+        1,
+        1_000,
+        5_000,
+        cert::CAP_CA | cert::CAP_SIGN,
+        "root-cap.bastion",
+        root_cpk,
+        [0x11u8; 64],
+        &drbg.next_64(),
+    );
+    let inter_cert = cert::BastionCertificate::issue_hedged(
+        &root_sk,
+        2,
+        1_000,
+        4_000,
+        cert::CAP_CA | cert::CAP_SIGN,
+        "inter-cap.bastion",
+        inter_cpk,
+        [0x22u8; 64],
+        &drbg.next_64(),
+    );
+    let escalated_leaf = cert::BastionCertificate::issue_hedged(
+        &inter_sk,
+        3,
+        1_000,
+        3_000,
+        cert::CAP_SIGN | cert::CAP_KEY_EXCHANGE,
+        "escalated.bastion",
+        leaf_cpk,
+        [0x33u8; 64],
+        &drbg.next_64(),
+    );
+    assert!(!escalated_leaf.verify_issued_by(&inter_cert, 2_000));
+    assert!(!cert::BastionCertificate::verify_chain(
+        &[root_cert.clone(), inter_cert.clone(), escalated_leaf],
+        &root_cpk,
+        2_000
+    ));
+
+    let valid_leaf = cert::BastionCertificate::issue_hedged(
+        &inter_sk,
+        4,
+        1_000,
+        3_000,
+        cert::CAP_SIGN,
+        "valid.bastion",
+        leaf_cpk,
+        [0x44u8; 64],
+        &drbg.next_64(),
+    );
+    assert!(!cert::BastionCertificate::verify_chain(
+        &[root_cert.clone(), root_cert.clone(), inter_cert.clone(), valid_leaf.clone()],
+        &root_cpk,
+        2_000
+    ));
+    assert!(cert::BastionCertificate::verify_chain(
+        &[root_cert, inter_cert, valid_leaf],
+        &root_cpk,
+        2_000
+    ));
+}
+
+#[test]
+fn adv_ratchet_fallible_try_apis_roundtrip() {
+    let mut drbg = rng::BastionDrbg::from_seed([0xB2u8; 64]);
+    let ss = drbg.next_64();
+    let (mut alice, mut bob) = ratchet::BastionRatchetSession::init_pair(&ss);
+    let pkt = alice.try_encrypt_next(b"aad", b"fallible-msg").unwrap();
+    assert_eq!(bob.decrypt_next(b"aad", &pkt).unwrap(), b"fallible-msg");
+    let (bob_pk, bob_sk) = code_kem::keygen_from_seed(drbg.next_64());
+    let rekey = alice
+        .try_rekey_initiate_authenticated(&bob_pk, drbg.next_64())
+        .unwrap();
+    bob.rekey_respond_authenticated(&bob_sk, &rekey).unwrap();
+    let pkt2 = alice.try_encrypt_next(b"aad2", b"epoch1-msg").unwrap();
+    assert_eq!(bob.decrypt_next(b"aad2", &pkt2).unwrap(), b"epoch1-msg");
+}
+
+#[test]
+fn adv_mq_sign_faulted_zero_key_terminates_without_infinite_loop() {
+    let mut drbg = rng::BastionDrbg::from_seed([0xA7u8; 64]);
+    let (_, mut sk) = bastion_pq::mq_sig::keygen_tiny_from_seed(drbg.next_64());
+    for v in &mut sk.l_mat {
+        *v = [[0u64; 4]; 5];
+    }
+    let rand = drbg.next_64();
+    let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        bastion_pq::mq_sig::sign_hedged(&sk, b"fault-test", &rand)
+    }));
+    assert!(res.is_err());
+}

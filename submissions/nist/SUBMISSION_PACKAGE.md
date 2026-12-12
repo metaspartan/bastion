@@ -1,9 +1,9 @@
-# NIST PQC / SUPERCOP / OQS Submission Package (`v9.12.0`)
+# NIST PQC / SUPERCOP / OQS Submission Package (`v9.13.0`)
 
 ## 1. NIST PQC Cover Sheet
 
 - **Name of Cryptosystem:** BastionPQ-512 (`BastionBIKE-512`, `BastionCode-512`, `BastionZeroLatticeKEM-512`, `BastionKEM-512`, `BastionTriKEM-512`, `BastionMQ-512` [Tiny/Short/Balanced/Compact], `BastionZKP-SD-512`, `BastionDualMQ-512`, `BastionSLH-512`, `BastionSig-512`, `BastionAEAD-512` / `SIV`)
-- **Version:** `9.12.0`
+- **Version:** `9.13.0`
 - **Target Security Category:** NIST Category 5+ ($\ge 512$-bit classical / $\ge 256$-bit quantum / QROM across 100% of suite primitives, exceeding the 10,000-year Solar Dyson Sphere Margolus-Levitin generic-search bound of $2^{238.72}$ quantum ops by $\ge 17.3$ bits)
 - **Principal Submitter & Author:** Carsen Klock
 - **Repository:** `https://github.com/metaspartan/bastion`

@@ -79,9 +79,17 @@ impl BastionRatchetSession {
         msg_key
     }
 
-    pub fn encrypt_next(&mut self, aad: &[u8], plaintext: &[u8]) -> RatchetPacket {
+    pub fn try_encrypt_next(
+        &mut self,
+        aad: &[u8],
+        plaintext: &[u8],
+    ) -> Result<RatchetPacket, &'static str> {
         let counter = self.send_counter;
-        self.send_counter = self.send_counter.checked_add(1).unwrap();
+        let next_cnt = self
+            .send_counter
+            .checked_add(1)
+            .ok_or("Ratchet send counter exhausted")?;
+        self.send_counter = next_cnt;
         let mut msg_key = Self::advance_chain(&mut self.send_chain, counter);
         let nonce = Self::derive_nonce(self.epoch, counter, b"DATA");
 
@@ -92,11 +100,16 @@ impl BastionRatchetSession {
 
         let ct = aead::encrypt(&msg_key, &nonce, &full_aad, plaintext);
         zeroize_bytes(&mut msg_key);
-        RatchetPacket {
+        Ok(RatchetPacket {
             epoch: self.epoch,
             counter,
             ciphertext_and_tag: ct,
-        }
+        })
+    }
+
+    pub fn encrypt_next(&mut self, aad: &[u8], plaintext: &[u8]) -> RatchetPacket {
+        self.try_encrypt_next(aad, plaintext)
+            .expect("Ratchet send counter exhausted")
     }
 
     pub fn decrypt_next(&mut self, aad: &[u8], pkt: &RatchetPacket) -> Result<Vec<u8>, &'static str> {
@@ -149,11 +162,15 @@ impl BastionRatchetSession {
         zeroize_bytes(&mut fresh_ss);
     }
 
-    pub fn rekey_initiate_authenticated(
+    pub fn try_rekey_initiate_authenticated(
         &mut self,
         peer_code_pk: &CodePublicKey,
         mut seed: [u8; 64],
-    ) -> AuthenticatedRekeyPacket {
+    ) -> Result<AuthenticatedRekeyPacket, &'static str> {
+        if self.epoch == u64::MAX {
+            zeroize_bytes(&mut seed);
+            return Err("Ratchet epoch counter exhausted");
+        }
         let cur_epoch = self.epoch;
         let (ct, mut fresh_ss) = code_kem::encaps_from_seed(peer_code_pk, seed);
         zeroize_bytes(&mut seed);
@@ -165,11 +182,20 @@ impl BastionRatchetSession {
         );
         self.apply_rekey(&fresh_ss, true);
         zeroize_bytes(&mut fresh_ss);
-        AuthenticatedRekeyPacket {
+        Ok(AuthenticatedRekeyPacket {
             epoch: cur_epoch,
             ct,
             auth_tag,
-        }
+        })
+    }
+
+    pub fn rekey_initiate_authenticated(
+        &mut self,
+        peer_code_pk: &CodePublicKey,
+        seed: [u8; 64],
+    ) -> AuthenticatedRekeyPacket {
+        self.try_rekey_initiate_authenticated(peer_code_pk, seed)
+            .expect("Ratchet epoch counter exhausted")
     }
 
     pub fn rekey_respond_authenticated(

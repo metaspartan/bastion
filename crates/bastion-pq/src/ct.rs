@@ -6,7 +6,11 @@ static MASK_EPOCH_CTR: AtomicU64 = AtomicU64::new(0x9E37_79B9_7F4A_7C15);
 
 pub fn fresh_mask_seed(domain: &[u8], key_tag: &[u8], input_tag: &[u8]) -> [u8; 64] {
     let ctr = MASK_EPOCH_CTR.fetch_add(1, Ordering::Relaxed).to_le_bytes();
-    crate::hash::bastion_hash_512_chunks(domain, &[key_tag, input_tag, &ctr])
+    let mut os_ent = [0u8; 32];
+    let _ = crate::rng::fill_os_random(&mut os_ent);
+    let out = crate::hash::bastion_hash_512_chunks(domain, &[key_tag, input_tag, &ctr, &os_ent]);
+    zeroize_bytes(&mut os_ent);
+    out
 }
 
 #[inline(never)]

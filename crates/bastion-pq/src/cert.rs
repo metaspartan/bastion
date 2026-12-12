@@ -122,6 +122,7 @@ impl BastionCertificate {
     ) -> bool {
         if (issuer_cert.capabilities & CAP_CA) == 0
             || (issuer_cert.capabilities & !CAP_ALLOWED_MASK) != 0
+            || (self.capabilities & !issuer_cert.capabilities) != 0
             || issuer_cert.version != 3
             || issuer_cert.not_before_unix > issuer_cert.not_after_unix
             || current_unix_time < issuer_cert.not_before_unix
@@ -148,6 +149,16 @@ impl BastionCertificate {
         }
         if chain_root_to_leaf.len() > 1 && (chain_root_to_leaf[0].capabilities & CAP_CA) == 0 {
             return false;
+        }
+        for i in 0..chain_root_to_leaf.len() {
+            for j in (i + 1)..chain_root_to_leaf.len() {
+                if crate::ct::ct_eq(
+                    &chain_root_to_leaf[i].subject_sig_pk.commitment,
+                    &chain_root_to_leaf[j].subject_sig_pk.commitment,
+                ) {
+                    return false;
+                }
+            }
         }
         for i in 1..chain_root_to_leaf.len() {
             if !chain_root_to_leaf[i].verify_issued_by(&chain_root_to_leaf[i - 1], current_unix_time) {

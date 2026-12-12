@@ -308,10 +308,11 @@ fn bs_to_nibbles(v: &BsVec, m: usize) -> Vec<u8> {
 }
 
 fn bs_to_bytes(v: &BsVec, m: usize, out: &mut [u8]) {
-    let nibs = bs_to_nibbles(v, m);
+    let mut nibs = bs_to_nibbles(v, m);
     for i in 0..(m / 2) {
         out[i] = (nibs[2 * i] & 0x0F) | ((nibs[2 * i + 1] & 0x0F) << 4);
     }
+    zeroize_bytes(&mut nibs);
 }
 
 fn reduce_mod_emulsifier(spec: &MqSpec, poly: &mut [u8]) -> Vec<u8> {
@@ -323,7 +324,9 @@ fn reduce_mod_emulsifier(spec: &MqSpec, poly: &mut [u8]) -> Vec<u8> {
         poly[i - m + spec.tap_b] ^= gf16_mul_ct(v, spec.coef_b);
         poly[i - m] ^= gf16_mul_ct(v, spec.coef_0);
     }
-    poly[..m].to_vec()
+    let out = poly[..m].to_vec();
+    zeroize_bytes(poly);
+    out
 }
 
 fn shift_reduce_single(spec: &MqSpec, vec: &[u8], shift: usize) -> Vec<u8> {
@@ -335,10 +338,11 @@ fn shift_reduce_single(spec: &MqSpec, vec: &[u8], shift: usize) -> Vec<u8> {
 fn reduce_shift_accumulators(spec: &MqSpec, acc: &[BsVec]) -> Vec<u8> {
     let mut poly = vec![0u8; spec.m + spec.shifts()];
     for ell in 0..spec.shifts() {
-        let nibs = bs_to_nibbles(&acc[ell], spec.m);
+        let mut nibs = bs_to_nibbles(&acc[ell], spec.m);
         for i in 0..spec.m {
             poly[ell + i] ^= nibs[i];
         }
+        zeroize_bytes(&mut nibs);
     }
     reduce_mod_emulsifier(spec, &mut poly)
 }
@@ -928,6 +932,9 @@ pub fn sign_hedged(sk: &MqSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<u8>
             zeroize_bytes(col);
         }
         attempt = attempt.wrapping_add(1);
+        if attempt >= 1024 {
+            panic!("BastionMQ-512 signing fault-injection check failed");
+        }
     }
 }
 

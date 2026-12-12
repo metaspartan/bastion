@@ -323,6 +323,10 @@ pub unsafe extern "C" fn crypto_sign_derand(
                 return -1;
             }
         };
+        if ranges_overlap(sm, total, smlen as *const u8, core::mem::size_of::<u64>()) {
+            zeroize_bytes(&mut msg_owned);
+            return -1;
+        }
         let out = slice::from_raw_parts_mut(sm, total);
         out[0..4].copy_from_slice(&sig_len.to_le_bytes());
         let p1 = 4 + full_pk_bytes.len();
@@ -401,7 +405,9 @@ pub unsafe extern "C" fn crypto_sign_open(
             return -1;
         }
         if !msg_owned.is_empty() {
-            if m.is_null() {
+            if m.is_null()
+                || ranges_overlap(m, msg_owned.len(), mlen as *const u8, core::mem::size_of::<u64>())
+            {
                 zeroize_bytes(&mut msg_owned);
                 return -1;
             }
@@ -448,6 +454,9 @@ pub unsafe extern "C" fn bastion_aead_encrypt(
         let out = aead::encrypt(&k, &n, aad_s, pt_s);
         zeroize_bytes(&mut k);
         zeroize_bytes(&mut n);
+        if ranges_overlap(ct, out.len(), ctlen as *const u8, core::mem::size_of::<u64>()) {
+            return -1;
+        }
         slice::from_raw_parts_mut(ct, out.len()).copy_from_slice(&out);
         *ctlen = out.len() as u64;
         0
@@ -487,7 +496,14 @@ pub unsafe extern "C" fn bastion_aead_decrypt(
         match res {
             Ok(mut plain) => {
                 if !plain.is_empty() {
-                    if pt.is_null() {
+                    if pt.is_null()
+                        || ranges_overlap(
+                            pt,
+                            plain.len(),
+                            ptlen as *const u8,
+                            core::mem::size_of::<u64>(),
+                        )
+                    {
                         zeroize_bytes(&mut plain);
                         return -1;
                     }
@@ -662,6 +678,9 @@ pub unsafe extern "C" fn bastion_zkpsd512_sign_derand(
         r.copy_from_slice(slice::from_raw_parts(opt_rand, 64));
         let out = zkp_sd_sig::sign_hedged(&full_sk, msg, &r);
         zeroize_bytes(&mut r);
+        if ranges_overlap(sig, out.len(), siglen as *const u8, core::mem::size_of::<u64>()) {
+            return -1;
+        }
         slice::from_raw_parts_mut(sig, out.len()).copy_from_slice(&out);
         *siglen = out.len() as u64;
         0
@@ -728,6 +747,9 @@ pub unsafe extern "C" fn bastion_zkpsd512_q256_sign_derand(
         r.copy_from_slice(slice::from_raw_parts(opt_rand, 64));
         let out = zkp_sd_sig::sign_q256_hedged(&full_sk, msg, &r);
         zeroize_bytes(&mut r);
+        if ranges_overlap(sig, out.len(), siglen as *const u8, core::mem::size_of::<u64>()) {
+            return -1;
+        }
         slice::from_raw_parts_mut(sig, out.len()).copy_from_slice(&out);
         *siglen = out.len() as u64;
         0
@@ -818,6 +840,9 @@ pub unsafe extern "C" fn bastion_mq512_sign_derand(
         r.copy_from_slice(slice::from_raw_parts(opt_rand, 64));
         let out = mq_sig::sign_hedged(&full_sk, msg, &r);
         zeroize_bytes(&mut r);
+        if ranges_overlap(sig, out.len(), siglen as *const u8, core::mem::size_of::<u64>()) {
+            return -1;
+        }
         slice::from_raw_parts_mut(sig, out.len()).copy_from_slice(&out);
         *siglen = out.len() as u64;
         0
@@ -906,6 +931,9 @@ pub unsafe extern "C" fn bastion_mq512_short_sign_derand(
         r.copy_from_slice(slice::from_raw_parts(opt_rand, 64));
         let out = mq_sig::sign_hedged(&full_sk, msg, &r);
         zeroize_bytes(&mut r);
+        if ranges_overlap(sig, out.len(), siglen as *const u8, core::mem::size_of::<u64>()) {
+            return -1;
+        }
         slice::from_raw_parts_mut(sig, out.len()).copy_from_slice(&out);
         *siglen = out.len() as u64;
         0
@@ -996,6 +1024,9 @@ pub unsafe extern "C" fn bastion_mq512_compact_sign_derand(
         r.copy_from_slice(slice::from_raw_parts(opt_rand, 64));
         let out = mq_sig::sign_hedged(&full_sk, msg, &r);
         zeroize_bytes(&mut r);
+        if ranges_overlap(sig, out.len(), siglen as *const u8, core::mem::size_of::<u64>()) {
+            return -1;
+        }
         slice::from_raw_parts_mut(sig, out.len()).copy_from_slice(&out);
         *siglen = out.len() as u64;
         0
@@ -1172,6 +1203,9 @@ pub unsafe extern "C" fn bastion_mq512_tiny_sign_derand(
         r.copy_from_slice(slice::from_raw_parts(opt_rand, 64));
         let out = mq_sig::sign_hedged(&full_sk, msg, &r);
         zeroize_bytes(&mut r);
+        if ranges_overlap(sig, out.len(), siglen as *const u8, core::mem::size_of::<u64>()) {
+            return -1;
+        }
         slice::from_raw_parts_mut(sig, out.len()).copy_from_slice(&out);
         *siglen = out.len() as u64;
         0
@@ -1336,6 +1370,9 @@ pub unsafe extern "C" fn bastion_aead_siv_encrypt(
         let out = aead::encrypt_siv(&k, &n, aad_slice, pt_slice);
         zeroize_bytes(&mut k);
         zeroize_bytes(&mut n);
+        if ranges_overlap(ct, out.len(), ctlen as *const u8, core::mem::size_of::<u64>()) {
+            return -1;
+        }
         slice::from_raw_parts_mut(ct, out.len()).copy_from_slice(&out);
         *ctlen = out.len() as u64;
         0
@@ -1375,7 +1412,14 @@ pub unsafe extern "C" fn bastion_aead_siv_decrypt(
         match res {
             Ok(mut plain) => {
                 if !plain.is_empty() {
-                    if pt.is_null() {
+                    if pt.is_null()
+                        || ranges_overlap(
+                            pt,
+                            plain.len(),
+                            ptlen as *const u8,
+                            core::mem::size_of::<u64>(),
+                        )
+                    {
                         zeroize_bytes(&mut plain);
                         return -1;
                     }

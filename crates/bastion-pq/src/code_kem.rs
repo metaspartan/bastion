@@ -259,14 +259,17 @@ fn encode_message(msg: &[u8; 64]) -> Vec<u64> {
 fn decode_message(words: &[u64]) -> [u8; 64] {
     let mut rs_rec = [0u8; RS_N];
     let mut w_idx = 0usize;
+    let mut blocks = [[0u64; 2]; RM_REP];
     for i in 0..RS_N {
-        let mut blocks = [[0u64; 2]; RM_REP];
         for r in 0..RM_REP {
             blocks[r][0] = words[w_idx];
             blocks[r][1] = words[w_idx + 1];
             w_idx += 2;
         }
         rs_rec[i] = rm17_decode_soft(&blocks);
+    }
+    for blk in &mut blocks {
+        zeroize_u64(blk);
     }
     let msg = rs_decode_block_ct(&rs_rec);
     zeroize_bytes(&mut rs_rec);

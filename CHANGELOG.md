@@ -1,5 +1,14 @@
 # Changelog
 
+## [9.13.0] - 2026-12-12
+### 11th Deep Security Audit & Final Hardening Convergence
+- **Cross-Reboot DPA Mask Randomization (`ct::fresh_mask_seed`):** Mixed 32 bytes of fresh OS CSPRNG entropy (`rng::fill_os_random`) into `fresh_mask_seed` alongside the atomic counter, key tag, and input tag (with stack zeroization and graceful fallback), preventing power-trace mask repetition across process restarts while preserving 100% deterministic algebraic outputs across `code_kem`, `plain_lwe_kem`, `mdpc_kem`, and `mq_sig`.
+- **Certificate Chain Capability Escalation & Cycle Blocking (`cert.rs`):** Enforced `(self.capabilities & !issuer_cert.capabilities) == 0` in `verify_issued_by` so an intermediate CA cannot delegate capabilities it does not hold, and added duplicate `subject_sig_pk` cycle detection in `verify_chain`.
+- **Constant-Time `KeyShare` Equality & VSS Error Zeroization (`threshold.rs`):** Replaced derived variable-time `PartialEq` on `KeyShare` with constant-time `ct_eq` comparison, and guaranteed `salt` zeroization on error returns in `split_secret_64_verifiable_with_seed`.
+- **Bounded Fault Termination & Complete Secret Intermediate Zeroization (`mq_sig.rs`, `mdpc_kem.rs`, `zkp_sd_sig.rs`, `code_kem.rs`, `plain_lwe_kem.rs`, `hybrid_sig.rs`):** Bounded `mq_sig::sign_hedged` retry attempts at 1,024 to eliminate infinite-loop DoS on faulted/zeroed secret keys; added volatile zeroization for `poly`/`nibs` in `mq_sig`, `p0`/`p1`/old `s` in `mdpc_kem::bgf_decode`, `prod`/`root_t`/`m_si`/`m_qi`/`term0`/`term1`/`w0`/`w1`/`a0_tilde` in `zkp_sd_sig`, stack `blocks` in `code_kem::decode_message`, pre-rounded `acc` in `plain_lwe_kem::keygen_from_seed`, and stack `opt_rand` in `hybrid_sig::sign`.
+- **Fallible Ratchet APIs & C99 Output-Length Overlap Guards (`ratchet.rs`, `bastion-capi/src/lib.rs`):** Added non-panicking `try_encrypt_next` and `try_rekey_initiate_authenticated` checking `u64::MAX` exhaustion before state mutation, and added `ranges_overlap` guards between output payload and `*len` pointers across all 12 C99 signing/AEAD/open entry points.
+- **Mathematical Field & Overflow Verification:** Verified irreducibility of all 4 `BastionMQ-512` GF(16) emulsifier polynomials plus `F264`/`F520` over GF(256), confirmed `BIKE_R = 148013` and `HQC_PARAM_P = 180259` are primes with `2` primitive modulo `p`, passed the full test suite under `-C overflow-checks=on` with zero overflows, and added 5 new adversarial regression tests.
+
 ## [9.12.0] - 2026-12-12
 
 ### 10th Final Convergence Pass: Zero-Warning `clippy` Correctness/Suspicious, XOR+Hash `ZeroLatticeKEM` Combiner, Safe `try_encode_pem`, C99 `malloc` NULL Guards, & Full Parameter/Doc Synchronization
