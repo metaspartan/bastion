@@ -99,6 +99,8 @@ pub fn sign_tiny_framed(sk: &MqSecretKey, msg: &[u8]) -> Result<Vec<u8>, Bastion
     if sk.variant != MqVariant::Tiny240 {
         return Err(BastionError::KeyParseError);
     }
+    MqPublicKey::from_bytes_variant(MqVariant::Tiny240, &sk.pk.to_bytes())
+        .map_err(|_| BastionError::KeyParseError)?;
     let rand = SecretBytes::<64>::random()?;
     let mut transcript = Vec::with_capacity(4 + msg.len());
     transcript.extend_from_slice(&SIGNED_MSG_MAGIC);

@@ -16,7 +16,7 @@ jobs:
         with:
           python-version: "3.11"
       - name: Run Clippy correctness and suspicious lint gate
-        run: cargo clippy --workspace --all-targets -- -A clippy::all -W clippy::correctness -W clippy::suspicious
+        run: cargo clippy --workspace --all-targets -- -A clippy::all -D clippy::correctness -D clippy::suspicious
       - name: Run HybridDefenseInDepth Rust test suite (release)
         run: cargo test --release --workspace --tests --bins --lib
       - name: Run ZeroLattice Rust test suite (release)
@@ -71,7 +71,7 @@ jobs:
         run: |
           cd proofs
           lake build
-          ! grep -rnE '\b(sorry|axiom|native_decide)\b' BastionProofs/ BastionProofs.lean BastionLeanVerify.lean
+          ! grep -rnE '\b(sorry|axiom|admit|native_decide)\b' BastionProofs/ BastionProofs.lean BastionLeanVerify.lean
       - name: Run live Lean 4 to Rust differential cross-verification
         run: |
           cargo build --release -p bastion-cli

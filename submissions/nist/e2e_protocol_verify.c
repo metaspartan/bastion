@@ -91,7 +91,9 @@ int main(void) {
     }
 
     aead_ct[aead_ct_len - 1] ^= 0x80;
-    if (bastion_aead_decrypt(decrypted, &dec_len, server_ss, nonce, aad, sizeof(aad) - 1, aead_ct, aead_ct_len) == 0) {
+    unsigned long long tamper_len = 999;
+    if (bastion_aead_decrypt(decrypted, &tamper_len, server_ss, nonce, aad, sizeof(aad) - 1, aead_ct, aead_ct_len) == 0 ||
+        tamper_len != 0) {
         fprintf(stderr, "Active MitM AEAD tag tamper was not rejected\n");
         return 12;
     }

@@ -253,3 +253,28 @@ fn prop_plain_lwe_1920_30_trial_empirical_dfr_stress() {
         assert_eq!(ss1, ss2);
     }
 }
+
+#[test]
+fn prop_ct_sort_usize_all_lengths_0_to_65_duplicates_and_max() {
+    let mut state = 0x1234_5678_9ABC_DEF0u64;
+    for len in 0..=65usize {
+        let mut v = Vec::with_capacity(len);
+        for i in 0..len {
+            state = state
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            let val = if i % 11 == 0 {
+                usize::MAX
+            } else if i % 7 == 0 {
+                0
+            } else {
+                (state >> 48) as usize % 32
+            };
+            v.push(val);
+        }
+        let mut expected = v.clone();
+        expected.sort_unstable();
+        bastion_pq::ct::ct_sort_usize(&mut v);
+        assert_eq!(v, expected, "ct_sort_usize mismatch at len={}", len);
+    }
+}

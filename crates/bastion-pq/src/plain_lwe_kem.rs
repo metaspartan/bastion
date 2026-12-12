@@ -1,4 +1,4 @@
-use crate::ct::{ct_eq, ct_select, fresh_mask_seed, zeroize_bytes, zeroize_u16};
+use crate::ct::{ct_barrier_u16, ct_barrier_u8, ct_eq, ct_select, fresh_mask_seed, zeroize_bytes, zeroize_u16};
 use crate::hash::{bastion_hash_512_chunks, bastion_xof_chunks};
 
 pub const PLWE_N: usize = 1856;
@@ -365,7 +365,13 @@ pub fn decaps(sk: &PlainLweSecretKey, ct: &PlainLweCiphertext) -> [u8; 64] {
 
     let ct_bytes = ct.to_bytes();
     let mut ct_prime_bytes = ct_prime.to_bytes();
-    let valid = ct_eq(&ct_bytes, &ct_prime_bytes);
+    let mut low_bits = 0u16;
+    for &x in &ct.bp_mat {
+        low_bits |= x & 3;
+    }
+    let canon_ok = (ct_barrier_u16(low_bits) == 0) as u8;
+    let eq_ok = ct_eq(&ct_bytes, &ct_prime_bytes) as u8;
+    let valid = ct_barrier_u8(eq_ok & canon_ok) == 1;
 
     let mut ss_real = bastion_hash_512_chunks(b"BASTION-PLWE-SS-v6", &[&m_prime, &ct_bytes, &pk_hash]);
     let mut ss_rej = bastion_hash_512_chunks(

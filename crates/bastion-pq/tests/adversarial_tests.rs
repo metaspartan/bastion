@@ -1984,3 +1984,20 @@ fn adv_ratchet_fallible_rekey_try_initiate_and_try_respond() {
     let pkt = alice.try_encrypt_next(b"rekey-try", b"ok").unwrap();
     assert_eq!(bob.decrypt_next(b"rekey-try", &pkt).unwrap(), b"ok");
 }
+
+#[cfg(feature = "plain-lwe")]
+#[test]
+fn adv_plain_lwe_in_memory_noncanonical_low_bits_implicitly_rejected() {
+    let (pk, sk) = bastion_pq::plain_lwe_kem::keygen_from_seed([0x61u8; 64]);
+    let (ct, ss_ok) = bastion_pq::plain_lwe_kem::encaps_from_seed(&pk, [0x62u8; 64]);
+    assert_eq!(bastion_pq::plain_lwe_kem::decaps(&sk, &ct), ss_ok);
+
+    let mut non_canon = ct.clone();
+    non_canon.bp_mat[0] |= 1;
+    assert_ne!(bastion_pq::plain_lwe_kem::decaps(&sk, &non_canon), ss_ok);
+
+    let mut non_canon2 = ct.clone();
+    let last = non_canon2.bp_mat.len() - 1;
+    non_canon2.bp_mat[last] |= 2;
+    assert_ne!(bastion_pq::plain_lwe_kem::decaps(&sk, &non_canon2), ss_ok);
+}
