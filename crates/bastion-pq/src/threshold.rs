@@ -170,6 +170,33 @@ pub fn combine_secret_64(shares: &[KeyShare]) -> Result<[u8; 64], &'static str> 
             secret[byte_pos] ^= gf256_mul_ct(active[i].data[byte_pos], lagrange);
         }
     }
+
+    for extra in &shares[t..] {
+        let x_eval = extra.index;
+        let mut expected = [0u8; 64];
+        for i in 0..t {
+            let xi = active[i].index;
+            let mut num = 1u8;
+            let mut den = 1u8;
+            for j in 0..t {
+                if i != j {
+                    let xj = active[j].index;
+                    num = gf256_mul_ct(num, x_eval ^ xj);
+                    den = gf256_mul_ct(den, xi ^ xj);
+                }
+            }
+            let lagrange = gf256_mul_ct(num, gf256_inv_ct(den));
+            for byte_pos in 0..64 {
+                expected[byte_pos] ^= gf256_mul_ct(active[i].data[byte_pos], lagrange);
+            }
+        }
+        let consistent = ct_eq(&expected, &extra.data);
+        zeroize_bytes(&mut expected);
+        if !consistent {
+            zeroize_bytes(&mut secret);
+            return Err("Inconsistent share does not lie on threshold polynomial");
+        }
+    }
     Ok(secret)
 }
 

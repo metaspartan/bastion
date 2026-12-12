@@ -21,6 +21,17 @@ unsafe fn opt_slice<'a>(ptr: *const u8, len: u64) -> Result<&'a [u8], i32> {
     Ok(slice::from_raw_parts(ptr, len as usize))
 }
 
+fn ranges_overlap(a: *const u8, a_len: usize, b: *const u8, b_len: usize) -> bool {
+    if a_len == 0 || b_len == 0 {
+        return false;
+    }
+    let a0 = a as usize;
+    let b0 = b as usize;
+    let a1 = a0.saturating_add(a_len);
+    let b1 = b0.saturating_add(b_len);
+    a0 < b1 && b0 < a1
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn crypto_kem_keypair_derand(
     pk: *mut u8,
@@ -28,7 +39,16 @@ pub unsafe extern "C" fn crypto_kem_keypair_derand(
     seed: *const u8,
 ) -> i32 {
     ffi_guard(|| {
-        if pk.is_null() || sk.is_null() || seed.is_null() {
+        if pk.is_null()
+            || sk.is_null()
+            || seed.is_null()
+            || ranges_overlap(
+                pk,
+                hybrid_kem::HYBRID_KEM_PK_BYTES,
+                sk,
+                hybrid_kem::COMPACT_KEM_SK_BYTES,
+            )
+        {
             return -1;
         }
         let mut s = [0u8; 64];
@@ -64,7 +84,12 @@ pub unsafe extern "C" fn crypto_kem_enc_derand(
     seed: *const u8,
 ) -> i32 {
     ffi_guard(|| {
-        if ct.is_null() || ss.is_null() || pk.is_null() || seed.is_null() {
+        if ct.is_null()
+            || ss.is_null()
+            || pk.is_null()
+            || seed.is_null()
+            || ranges_overlap(ct, hybrid_kem::HYBRID_KEM_CT_BYTES, ss, 64)
+        {
             return -1;
         }
         let pk_slice = slice::from_raw_parts(pk, hybrid_kem::HYBRID_KEM_PK_BYTES);
@@ -129,7 +154,11 @@ pub unsafe extern "C" fn bastion_code512_kem_keypair_derand(
     seed: *const u8,
 ) -> i32 {
     ffi_guard(|| {
-        if pk.is_null() || sk.is_null() || seed.is_null() {
+        if pk.is_null()
+            || sk.is_null()
+            || seed.is_null()
+            || ranges_overlap(pk, code_kem::CODE_PK_BYTES, sk, 64)
+        {
             return -1;
         }
         let mut s = [0u8; 64];
@@ -150,7 +179,12 @@ pub unsafe extern "C" fn bastion_code512_kem_enc_derand(
     seed: *const u8,
 ) -> i32 {
     ffi_guard(|| {
-        if ct.is_null() || ss.is_null() || pk.is_null() || seed.is_null() {
+        if ct.is_null()
+            || ss.is_null()
+            || pk.is_null()
+            || seed.is_null()
+            || ranges_overlap(ct, code_kem::CODE_CT_BYTES, ss, 64)
+        {
             return -1;
         }
         let pub_k = match code_kem::CodePublicKey::from_bytes(slice::from_raw_parts(
@@ -207,7 +241,16 @@ pub unsafe extern "C" fn crypto_sign_keypair_derand(
     seed: *const u8,
 ) -> i32 {
     ffi_guard(|| {
-        if pk.is_null() || sk.is_null() || seed.is_null() {
+        if pk.is_null()
+            || sk.is_null()
+            || seed.is_null()
+            || ranges_overlap(
+                pk,
+                hybrid_sig::COMPACT_SIG_PK_BYTES,
+                sk,
+                hybrid_sig::COMPACT_SIG_SK_BYTES,
+            )
+        {
             return -1;
         }
         let mut s = [0u8; 64];
@@ -274,8 +317,8 @@ pub unsafe extern "C" fn crypto_sign_derand(
             .and_then(|v| v.checked_add(sig_bytes.len()))
             .and_then(|v| v.checked_add(msg_owned.len()))
         {
-            Some(v) => v,
-            None => {
+            Some(v) if v <= (isize::MAX as usize) => v,
+            _ => {
                 zeroize_bytes(&mut msg_owned);
                 return -1;
             }
@@ -577,7 +620,11 @@ pub unsafe extern "C" fn bastion_zkpsd512_keypair_derand(
     seed: *const u8,
 ) -> i32 {
     ffi_guard(|| {
-        if pk.is_null() || sk.is_null() || seed.is_null() {
+        if pk.is_null()
+            || sk.is_null()
+            || seed.is_null()
+            || ranges_overlap(pk, zkp_sd_sig::ZKP_PK_BYTES, sk, 64)
+        {
             return -1;
         }
         let mut s = [0u8; 64];
@@ -729,7 +776,11 @@ pub unsafe extern "C" fn bastion_mq512_keypair_derand(
     seed: *const u8,
 ) -> i32 {
     ffi_guard(|| {
-        if pk.is_null() || sk.is_null() || seed.is_null() {
+        if pk.is_null()
+            || sk.is_null()
+            || seed.is_null()
+            || ranges_overlap(pk, mq_sig::MQ_PK_BYTES, sk, mq_sig::MQ_SK_BYTES)
+        {
             return -1;
         }
         let mut s = [0u8; 64];
@@ -813,7 +864,11 @@ pub unsafe extern "C" fn bastion_mq512_short_keypair_derand(
     seed: *const u8,
 ) -> i32 {
     ffi_guard(|| {
-        if pk.is_null() || sk.is_null() || seed.is_null() {
+        if pk.is_null()
+            || sk.is_null()
+            || seed.is_null()
+            || ranges_overlap(pk, mq_sig::MQ_SHORT_PK_BYTES, sk, mq_sig::MQ_SK_BYTES)
+        {
             return -1;
         }
         let mut s = [0u8; 64];
@@ -899,7 +954,11 @@ pub unsafe extern "C" fn bastion_mq512_compact_keypair_derand(
     seed: *const u8,
 ) -> i32 {
     ffi_guard(|| {
-        if pk.is_null() || sk.is_null() || seed.is_null() {
+        if pk.is_null()
+            || sk.is_null()
+            || seed.is_null()
+            || ranges_overlap(pk, mq_sig::MQ_WIRE_PK_BYTES, sk, mq_sig::MQ_SK_BYTES)
+        {
             return -1;
         }
         let mut s = [0u8; 64];
@@ -985,7 +1044,11 @@ pub unsafe extern "C" fn bastion_bike512_keypair_derand(
     seed: *const u8,
 ) -> i32 {
     ffi_guard(|| {
-        if pk.is_null() || sk.is_null() || seed.is_null() {
+        if pk.is_null()
+            || sk.is_null()
+            || seed.is_null()
+            || ranges_overlap(pk, mdpc_kem::BIKE_PK_BYTES, sk, mdpc_kem::BIKE_SK_BYTES)
+        {
             return -1;
         }
         let mut s = [0u8; 64];
@@ -1006,7 +1069,12 @@ pub unsafe extern "C" fn bastion_bike512_enc_derand(
     seed: *const u8,
 ) -> i32 {
     ffi_guard(|| {
-        if ct.is_null() || ss.is_null() || pk.is_null() || seed.is_null() {
+        if ct.is_null()
+            || ss.is_null()
+            || pk.is_null()
+            || seed.is_null()
+            || ranges_overlap(ct, mdpc_kem::BIKE_CT_BYTES, ss, mdpc_kem::BIKE_SS_BYTES)
+        {
             return -1;
         }
         let pub_k = match mdpc_kem::BikePublicKey::from_bytes(slice::from_raw_parts(
@@ -1062,7 +1130,11 @@ pub unsafe extern "C" fn bastion_mq512_tiny_keypair_derand(
     seed: *const u8,
 ) -> i32 {
     ffi_guard(|| {
-        if pk.is_null() || sk.is_null() || seed.is_null() {
+        if pk.is_null()
+            || sk.is_null()
+            || seed.is_null()
+            || ranges_overlap(pk, mq_sig::MQ_TINY_PK_BYTES, sk, mq_sig::MQ_SK_BYTES)
+        {
             return -1;
         }
         let mut s = [0u8; 64];
@@ -1148,7 +1220,11 @@ pub unsafe extern "C" fn bastion_trikem512_keypair_derand(
     seed: *const u8,
 ) -> i32 {
     ffi_guard(|| {
-        if pk.is_null() || sk.is_null() || seed.is_null() {
+        if pk.is_null()
+            || sk.is_null()
+            || seed.is_null()
+            || ranges_overlap(pk, tri_kem::TRI_KEM_PK_BYTES, sk, 64)
+        {
             return -1;
         }
         let mut s = [0u8; 64];
@@ -1170,7 +1246,12 @@ pub unsafe extern "C" fn bastion_trikem512_enc_derand(
     seed: *const u8,
 ) -> i32 {
     ffi_guard(|| {
-        if ct.is_null() || ss.is_null() || pk.is_null() || seed.is_null() {
+        if ct.is_null()
+            || ss.is_null()
+            || pk.is_null()
+            || seed.is_null()
+            || ranges_overlap(ct, tri_kem::TRI_KEM_CT_BYTES, ss, 64)
+        {
             return -1;
         }
         let pub_k = match tri_kem::TriKemPublicKey::from_bytes(slice::from_raw_parts(

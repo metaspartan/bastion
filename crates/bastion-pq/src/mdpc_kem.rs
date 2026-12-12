@@ -704,16 +704,8 @@ impl Drop for BikeSecretKey {
     fn drop(&mut self) {
         zeroize_bytes(&mut self.seed);
         zeroize_bytes(&mut self.sigma);
-        for p in &mut self.h0_pos {
-            unsafe {
-                core::ptr::write_volatile(p, 0);
-            }
-        }
-        for p in &mut self.h1_pos {
-            unsafe {
-                core::ptr::write_volatile(p, 0);
-            }
-        }
+        zeroize_usize(&mut self.h0_pos);
+        zeroize_usize(&mut self.h1_pos);
     }
 }
 

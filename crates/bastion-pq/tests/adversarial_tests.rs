@@ -1577,3 +1577,107 @@ fn adv_cert_chain_verification_depth_and_ca_enforcement() {
     }
     assert!(!cert::BastionCertificate::verify_chain(&oversized_chain, &root_cpk, 2_000));
 }
+
+#[test]
+fn adv_armor_pem_overlapping_header_crash_and_label_injection_blocked() {
+    let overlap_crash = "-----BEGIN BASTION-512 SIG PUBLIC KEY-----END BASTION-512 SIG PUBLIC KEY-----";
+    assert!(bastion_pq::armor::decode_pem("BASTION-512 SIG PUBLIC KEY", overlap_crash).is_err());
+
+    let empty_overlap = "-----BEGIN -----END -----";
+    assert!(bastion_pq::armor::decode_pem("", empty_overlap).is_err());
+    assert!(bastion_pq::armor::decode_pem("BAD\nLABEL", overlap_crash).is_err());
+    assert!(bastion_pq::armor::decode_pem("BAD-----LABEL", overlap_crash).is_err());
+    assert!(bastion_pq::armor::decode_pem("BAD\0LABEL", overlap_crash).is_err());
+
+    let mut drbg = rng::BastionDrbg::from_seed([0xD1u8; 64]);
+    for len in 0usize..128 {
+        let mut buf = vec![0u8; len];
+        drbg.fill_bytes(&mut buf);
+        let s: String = buf.iter().map(|&b| (0x20 + (b % 95)) as char).collect();
+        let _ = bastion_pq::armor::base64_decode(&s);
+        let _ = bastion_pq::armor::decode_pem("BASTION-512 SIG PUBLIC KEY", &s);
+    }
+}
+
+#[test]
+fn adv_threshold_extra_share_polynomial_inconsistency_and_vss_rehash_rejected() {
+    let secret = [0xE3u8; 64];
+    let shares = threshold::split_secret_64_with_seed(&secret, 2, 4, [0x51u8; 64]).unwrap();
+    assert_eq!(threshold::combine_secret_64(&shares).unwrap(), secret);
+
+    let mut forged_extra = shares.clone();
+    forged_extra[2].data[0] ^= 0x01;
+    assert!(threshold::combine_secret_64(&forged_extra).is_err());
+
+    let mut vshares =
+        threshold::split_secret_64_verifiable_with_seed(&secret, 2, 4, [0x52u8; 64]).unwrap();
+    assert_eq!(
+        threshold::combine_secret_64_verifiable(&vshares).unwrap(),
+        secret
+    );
+    vshares[2].share.data[0] ^= 0x01;
+    vshares[2].share_commitment = hash::bastion_hash_512_chunks(
+        b"BASTION-VSS-SHARE-v95",
+        &[
+            &vshares[2].salt,
+            &[vshares[2].share.index, vshares[2].share.threshold],
+            &vshares[2].share.data,
+        ],
+    );
+    assert!(threshold::combine_secret_64_verifiable(&vshares).is_err());
+}
+
+#[test]
+fn adv_cert_zero_capability_rejected() {
+    let mut drbg = rng::BastionDrbg::from_seed([0xE9u8; 64]);
+    let (ca_pk, ca_sk) = hybrid_sig::keygen_from_seed(drbg.next_64());
+    let ca_cpk = hybrid_sig::CompactSigPublicKey::from_full(&ca_pk);
+    let zero_cap = cert::BastionCertificate::issue_hedged(
+        &ca_sk,
+        77,
+        1_000,
+        2_000,
+        0,
+        "nocap.bastion",
+        ca_cpk,
+        [0x44u8; 64],
+        &drbg.next_64(),
+    );
+    assert!(!zero_cap.verify_at(&ca_cpk, 1_500));
+    assert!(cert::BastionCertificate::from_bytes(&zero_cap.to_bytes()).is_err());
+}
+
+#[test]
+fn adv_untrusted_deserialization_fuzz_torture_zero_panics() {
+    let mut drbg = rng::BastionDrbg::from_seed([0xF8u8; 64]);
+    let (bike_pk, bike_sk) = bastion_pq::mdpc_kem::keygen_from_seed(drbg.next_64());
+    let (mq_pk, _mq_sk) = bastion_pq::mq_sig::keygen_tiny_from_seed(drbg.next_64());
+    let key = [0x12u8; 64];
+    let nonce = [0x34u8; 32];
+
+    for i in 0usize..256 {
+        let len = (i * 37) % 512;
+        let mut blob = vec![0u8; len];
+        drbg.fill_bytes(&mut blob);
+        let _ = code_kem::CodePublicKey::from_bytes(&blob);
+        let _ = code_kem::CodeCiphertext::from_bytes(&blob);
+        let _ = bastion_pq::mdpc_kem::BikePublicKey::from_bytes(&blob);
+        let _ = bastion_pq::mdpc_kem::BikeCiphertext::from_bytes(&blob);
+        let _ = bastion_pq::dual_code_kem::ZeroLatticeKemPublicKey::from_bytes(&blob);
+        let _ = bastion_pq::dual_code_kem::ZeroLatticeKemCiphertext::from_bytes(&blob);
+        let _ = slh_sig::SlhPublicKey::from_bytes(&blob);
+        let _ = zkp_sd_sig::ZkpSdPublicKey::from_bytes(&blob);
+        let _ = hybrid_sig::BastionSigPublicKey::from_bytes(&blob);
+        let _ = hybrid_sig::BastionSignature::from_bytes(&blob);
+        let _ = bastion_pq::mq_sig::MqPublicKey::from_bytes(&blob);
+        let _ = bastion_pq::dual_mq_sig::DualMqPublicKey::from_bytes(&blob);
+        let _ = cert::BastionCertificate::from_bytes(&blob);
+        let _ = threshold::KeyShare::from_bytes(&blob);
+        let _ = aead::decrypt(&key, &nonce, b"aad", &blob);
+        let _ = aead::decrypt_siv(&key, &nonce, b"aad", &blob);
+        let _ = bastion_pq::easy::open_box(&bike_sk, &mq_pk, b"aad", &blob);
+        let _ = bastion_pq::easy::verify_tiny_framed(&mq_pk, &blob);
+        assert!(!bastion_pq::mq_sig::verify(&mq_pk, b"m", &blob));
+        let _ = bike_pk.compact_commitment();
+    }
+}

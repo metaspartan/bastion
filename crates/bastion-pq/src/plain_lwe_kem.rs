@@ -277,13 +277,16 @@ fn pke_encrypt(
 
     let mut encoded = encode_512bits_4bpe(msg);
     let mut c_mat = [0u8; PLWE_MBAR * PLWE_NBAR];
+    let b_ok = pk.b_mat.len() == PLWE_N * PLWE_NBAR;
     for i in 0..PLWE_MBAR {
         for j in 0..PLWE_NBAR {
             let mut acc = epp[i * PLWE_NBAR + j].wrapping_add(encoded[i * PLWE_NBAR + j]);
-            for k in 0..PLWE_N {
-                acc = acc.wrapping_add(
-                    sp[i * PLWE_N + k].wrapping_mul(pk.b_mat[k * PLWE_NBAR + j]),
-                );
+            if b_ok {
+                for k in 0..PLWE_N {
+                    acc = acc.wrapping_add(
+                        sp[i * PLWE_N + k].wrapping_mul(pk.b_mat[k * PLWE_NBAR + j]),
+                    );
+                }
             }
             c_mat[i * PLWE_NBAR + j] = compress_c8(acc);
         }

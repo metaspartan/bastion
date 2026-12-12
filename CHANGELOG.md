@@ -1,5 +1,15 @@
 # Changelog
 
+## [9.11.0] - 2026-12-12
+
+### 9th Deep Audit (Clean-Sweep Convergence): PEM Header-Overlap Crash Fix, SUPERCOP 4-Byte Buffer Overflow Fix, Shamir/VSS Extra-Share Lagrange Consistency, C99 Output-Overlap Guards, & Fuzz Torture Suite
+- **Fixed Remote Crash / Slice Panic in `armor::decode_pem` (`armor.rs`):** Untrusted input `"-----BEGIN <LABEL>-----END <LABEL>-----"` satisfied both `starts_with` and `ends_with` due to the shared `"-----"` boundary, triggering a slice `start > end` panic for ANY label (including `"BASTION-512 SIG PUBLIC KEY"`). Enforced `trimmed.len() >= begin_hdr.len() + end_hdr.len()`, rejected invalid PEM labels (empty, control chars, or `"-----"`), and replaced `base64_encode` capacity arithmetic with overflow-safe `div_ceil(3).saturating_mul(4)`.
+- **Fixed 4-Byte Heap Buffer Overflow in SUPERCOP Header (`submissions/supercop/crypto_sign/bastionsig512/api.h`):** Corrected `CRYPTO_BYTES` from `153400` to exact `153404` (`4` sig-len + `740` full PK + `152660` hybrid sig), preventing a 4-byte buffer overrun under SUPERCOP's `sm[CRYPTO_BYTES + mlen]` allocation.
+- **Closed Shamir / VSS Extra-Share Polynomial Inconsistency Bypass (`threshold.rs`):** Added full Lagrange polynomial consistency verification in `combine_secret_64` for every share beyond `t` (`shares[t..]`), preventing an attacker who holds public `salt` from swapping an extra share and recomputing its `share_commitment` without detection in `combine_secret_64_verifiable`.
+- **Hardened C99 FFI Output-Buffer Overlap & `isize::MAX` Guards (`bastion-capi/src/lib.rs`, `examples/c99_quickstart.c`):** Added `ranges_overlap` checks rejecting overlapping `pk`/`sk` across all 9 `*_keypair_derand` functions and overlapping `ct`/`ss` across all 4 `*_enc_derand` functions, plus `total <= isize::MAX` guard in `crypto_sign_derand`.
+- **Hardened `BikeSecretKey::drop`, `PlainLwePublicKey` Guard, & Zero-Cap Cert Rejection (`mdpc_kem.rs`, `plain_lwe_kem.rs`, `cert.rs`):** Replaced manual `write_volatile` loops in `BikeSecretKey::drop` with `zeroize_usize` (adding missing `SeqCst` compiler fence), guarded `plain_lwe_kem::pke_encrypt` against short `pk.b_mat` panics, and rejected `capabilities == 0` certificates in `cert.rs`.
+- **Added 4 Exploit-Regression & Zero-Panic Fuzz Torture Tests (`adversarial_tests.rs`):** Reproduces the exact PEM overlap crash, `t+1` VSS rehash attack, zero-cap cert, and 256-iteration randomized multi-parser fuzz torture across all wire parsers (total **173/173** Rust tests: 91 Hybrid + 82 ZeroLattice).
+
 ## [9.10.0] - 2026-12-11
 
 ### 8th Deep Audit: Signcryption Strip-and-Re-Sign Fix, C99 Aliasing UB / DoS Fixes, BLAKE3 Overflow Fix, Fault-Path Zeroization, & PKI Chain Validation

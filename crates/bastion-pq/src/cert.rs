@@ -94,6 +94,7 @@ impl BastionCertificate {
             || self.not_before_unix > self.not_after_unix
             || current_unix_time < self.not_before_unix
             || current_unix_time > self.not_after_unix
+            || self.capabilities == 0
             || (self.capabilities & !CAP_ALLOWED_MASK) != 0
             || self.subject.is_empty()
             || self.subject.len() > CERT_MAX_SUBJECT_BYTES
@@ -200,8 +201,8 @@ impl BastionCertificate {
             return Err("Inverted certificate validity window");
         }
         let capabilities = u32::from_le_bytes(tbs[26..30].try_into().unwrap());
-        if (capabilities & !CAP_ALLOWED_MASK) != 0 {
-            return Err("Unknown certificate capability bits");
+        if capabilities == 0 || (capabilities & !CAP_ALLOWED_MASK) != 0 {
+            return Err("Unknown or empty certificate capability bits");
         }
         let subj_len = u32::from_le_bytes(tbs[30..34].try_into().unwrap()) as usize;
         if subj_len == 0 || subj_len > CERT_MAX_SUBJECT_BYTES {

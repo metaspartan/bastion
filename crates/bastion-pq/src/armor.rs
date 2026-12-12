@@ -5,7 +5,7 @@ const B64_ALPHA: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvw
 const ARMOR_MAGIC: &[u8; 4] = b"BPQ3";
 
 pub fn base64_encode(input: &[u8]) -> String {
-    let mut out = String::with_capacity(((input.len() + 2) / 3) * 4);
+    let mut out = String::with_capacity(input.len().div_ceil(3).saturating_mul(4));
     let mut i = 0usize;
     while i < input.len() {
         let b0 = input[i] as u32;
@@ -166,11 +166,25 @@ pub fn encode_pem(label: &str, payload: &[u8]) -> String {
     pem
 }
 
+fn valid_pem_label(label: &str) -> bool {
+    !label.is_empty()
+        && !label.contains("-----")
+        && label
+            .bytes()
+            .all(|b| b >= 0x20 && b <= 0x7E)
+}
+
 pub fn decode_pem(expected_label: &str, pem: &str) -> Result<Vec<u8>, &'static str> {
+    if !valid_pem_label(expected_label) {
+        return Err("Invalid PEM label");
+    }
     let trimmed = pem.trim();
     let begin_hdr = format!("-----BEGIN {}-----", expected_label);
     let end_hdr = format!("-----END {}-----", expected_label);
-    if !trimmed.starts_with(&begin_hdr) || !trimmed.ends_with(&end_hdr) {
+    if trimmed.len() < begin_hdr.len() + end_hdr.len()
+        || !trimmed.starts_with(&begin_hdr)
+        || !trimmed.ends_with(&end_hdr)
+    {
         return Err("Invalid PEM framing");
     }
     let body = &trimmed[begin_hdr.len()..trimmed.len() - end_hdr.len()];

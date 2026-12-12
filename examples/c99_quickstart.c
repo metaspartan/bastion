@@ -143,6 +143,10 @@ int main(void) {
 
     tri_ct[BASTION_TRIKEM_CIPHERTEXTBYTES - 65] |= 0x80;
     if (bastion_trikem512_dec(tri_ss2, tri_ct, tri_sk) == 0) return 58;
+    if (bastion_bike512_keypair_derand(bike_pk, bike_pk, zkp_seed) == 0) return 59;
+    if (bastion_bike512_enc_derand(bike_ct, bike_ct, bike_pk, zkp_rand) == 0) return 60;
+    if (bastion_trikem512_keypair_derand(tri_pk, tri_pk, zkp_seed) == 0) return 61;
+    if (bastion_trikem512_enc_derand(tri_ct, tri_ct, tri_pk, zkp_rand) == 0) return 62;
 
     free(tri_pk);
     free(tri_ct);
