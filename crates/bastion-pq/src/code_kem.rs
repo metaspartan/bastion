@@ -1,8 +1,8 @@
 use crate::ct::{
-    ct_abs_i32, ct_barrier_u64, ct_barrier_u8, ct_eq, ct_eq_mask_usize, ct_gt_mask_i32,
-    ct_le_mask_u32, ct_lt_mask_u32, ct_lt_mask_usize, ct_mod_u32, ct_nonzero_mask_u8, ct_select,
-    ct_zero_mask_u8, fresh_mask_seed, gf256_inv_ct, gf256_mul_ct, zeroize_bytes, zeroize_i32,
-    zeroize_u64, zeroize_usize,
+    ct_abs_i32, ct_barrier_u64, ct_barrier_u8, ct_bit_u64, ct_eq, ct_eq_mask_usize,
+    ct_gt_mask_i32, ct_le_mask_u32, ct_lt_mask_u32, ct_lt_mask_usize, ct_mod_u32,
+    ct_nonzero_mask_u8, ct_select, ct_zero_mask_u8, fresh_mask_seed, gf256_inv_ct, gf256_mul_ct,
+    zeroize_bytes, zeroize_i32, zeroize_u64, zeroize_usize,
 };
 use crate::hash::{bastion_hash_512_chunks, bastion_xof_chunks};
 
@@ -373,7 +373,7 @@ fn sparse_to_words(positions: &[usize]) -> Vec<u64> {
     let mut words = vec![0u64; PARAM_WORDS];
     for &p in positions {
         let target_w = p >> 6;
-        let bit = 1u64 << (p & 63);
+        let bit = ct_bit_u64(p);
         for w in 0..PARAM_WORDS {
             let eq = ct_eq_mask_usize(w, target_w);
             words[w] |= bit & eq;

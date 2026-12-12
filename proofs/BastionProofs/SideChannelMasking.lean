@@ -72,4 +72,40 @@ theorem bastion_trikem_exact_wire_sizes :
     26112 + 45130 + 18566 = 89808 := by
   decide
 
+def ctBitU64Spec (idx : Nat) : BitVec 64 :=
+  let b : BitVec 64 := BitVec.ofNat 64 (idx % 64)
+  let v0 : BitVec 64 := 1#64
+  let m0 : BitVec 64 := (0#64) - (b &&& 1#64)
+  let v1 : BitVec 64 := ((v0 <<< 1) &&& m0) ||| (v0 &&& (~~~m0))
+  let m1 : BitVec 64 := (0#64) - ((b >>> 1) &&& 1#64)
+  let v2 : BitVec 64 := ((v1 <<< 2) &&& m1) ||| (v1 &&& (~~~m1))
+  let m2 : BitVec 64 := (0#64) - ((b >>> 2) &&& 1#64)
+  let v3 : BitVec 64 := ((v2 <<< 4) &&& m2) ||| (v2 &&& (~~~m2))
+  let m3 : BitVec 64 := (0#64) - ((b >>> 3) &&& 1#64)
+  let v4 : BitVec 64 := ((v3 <<< 8) &&& m3) ||| (v3 &&& (~~~m3))
+  let m4 : BitVec 64 := (0#64) - ((b >>> 4) &&& 1#64)
+  let v5 : BitVec 64 := ((v4 <<< 16) &&& m4) ||| (v4 &&& (~~~m4))
+  let m5 : BitVec 64 := (0#64) - ((b >>> 5) &&& 1#64)
+  ((v5 <<< 32) &&& m5) ||| (v5 &&& (~~~m5))
+
+theorem ct_bit_u64_exact_all_64 :
+    ∀ idx : Fin 64, ctBitU64Spec idx.val = (1#64) <<< idx.val := by
+  decide
+
+def bgfBarrett100kSpec (sWeight : Nat) : Nat :=
+  let mu : Nat := (1 <<< 64) / 100000
+  let num : Nat := sWeight * 16
+  let q : Nat := (num * mu) >>> 64
+  let rem : Nat := num - q * 100000
+  let addOne : Nat := if rem >= 100000 then 1 else 0
+  141 + q + addOne
+
+theorem bgf_barrett_100k_exact_boundaries :
+    bgfBarrett100kSpec 0 = 141 ∧
+    bgfBarrett100kSpec 6249 = 141 ∧
+    bgfBarrett100kSpec 6250 = 142 ∧
+    bgfBarrett100kSpec 74006 = 141 + (74006 * 16) / 100000 ∧
+    bgfBarrett100kSpec 148013 = 141 + (148013 * 16) / 100000 := by
+  decide
+
 end BastionProofs.SideChannelMasking

@@ -1,7 +1,7 @@
 use crate::ct::{
-    ct_barrier_u64, ct_barrier_u8, ct_eq, ct_eq_mask_usize, ct_lt_mask_u32, ct_lt_mask_usize,
-    ct_mod_u32, ct_select, ct_sort_usize, fresh_mask_seed, zeroize_bytes, zeroize_u16,
-    zeroize_u64, zeroize_usize,
+    ct_barrier_u64, ct_barrier_u8, ct_bit_u64, ct_eq, ct_eq_mask_usize, ct_lt_mask_u32,
+    ct_lt_mask_usize, ct_mod_u32, ct_select, ct_sort_usize, fresh_mask_seed, zeroize_bytes,
+    zeroize_u16, zeroize_u64, zeroize_usize,
 };
 use crate::hash::{bastion_hash_512_chunks, bastion_xof_chunks};
 
@@ -25,6 +25,13 @@ const TAIL_PAD_MASK: u8 = !((1u8 << (BIKE_R & 7)) - 1);
 const BGF_ITERS: usize = 7;
 const BGF_TAU: u16 = 5;
 const BGF_T_MIN: u16 = 141;
+const BIKE_R_U32: u32 = BIKE_R as u32;
+const BIKE_R_MU: u64 = ((1u128 << 64) / (BIKE_R as u128)) as u64;
+const BIKE_R_LIMIT: u32 = (u32::MAX / BIKE_R_U32) * BIKE_R_U32;
+const BIKE_2R_U32: u32 = (2 * BIKE_R) as u32;
+const BIKE_2R_MU: u64 = ((1u128 << 64) / ((2 * BIKE_R) as u128)) as u64;
+const BIKE_2R_LIMIT: u32 = (u32::MAX / BIKE_2R_U32) * BIKE_2R_U32;
+const BGF_DIV100K_MU: u128 = (1u128 << 64) / 100_000u128;
 
 #[inline]
 fn tail_padding_valid(bytes: &[u8]) -> bool {
@@ -415,7 +422,14 @@ fn compute_upc_bitsliced(syndrome: &[u64], h_pos: &[usize]) -> Vec<u16> {
     upc
 }
 
-fn sample_sparse_positions(domain: &[u8], seed: &[u8], weight: usize, range: usize) -> Vec<usize> {
+fn sample_sparse_positions(
+    domain: &[u8],
+    seed: &[u8],
+    weight: usize,
+    range_u32: u32,
+    mu_floor: u64,
+    limit: u32,
+) -> Vec<usize> {
     let fixed_steps = weight + 32;
     let buf_len = (weight * 8 + 256).max(fixed_steps * 4 + 64);
     let mut raw = vec![0u8; buf_len];
@@ -423,9 +437,6 @@ fn sample_sparse_positions(domain: &[u8], seed: &[u8], weight: usize, range: usi
     let mut pos = vec![usize::MAX; weight];
     let mut count = 0usize;
     let mut off = 0usize;
-    let range_u32 = range as u32;
-    let mu_floor = ((1u128 << 64) / (range as u128)) as u64;
-    let limit = (u32::MAX / range_u32) * range_u32;
     for _ in 0..fixed_steps {
         let v = u32::from_le_bytes([raw[off], raw[off + 1], raw[off + 2], raw[off + 3]]);
         off += 4;
@@ -475,7 +486,7 @@ fn positions_to_poly(pos: &[usize]) -> Vec<u64> {
     let mut poly = vec![0u64; BIKE_WORDS];
     for &p in pos {
         let target_w = p >> 6;
-        let bit = 1u64 << (p & 63);
+        let bit = ct_bit_u64(p);
         for w in 0..BIKE_WORDS {
             let eq = ct_eq_mask_usize(w, target_w);
             poly[w] |= bit & eq;
@@ -494,7 +505,14 @@ fn sample_error_pair(
     pk_bytes: &[u8],
 ) -> (Vec<usize>, Vec<u64>, Vec<u64>, Vec<u64>) {
     let mut seed = bastion_hash_512_chunks(b"BASTION-BIKE-ERR-v8", &[m_msg, pk_bytes]);
-    let mut combined = sample_sparse_positions(b"BASTION-BIKE-ERRPOS-v8", &seed, BIKE_T, 2 * BIKE_R);
+    let mut combined = sample_sparse_positions(
+        b"BASTION-BIKE-ERRPOS-v8",
+        &seed,
+        BIKE_T,
+        BIKE_2R_U32,
+        BIKE_2R_MU,
+        BIKE_2R_LIMIT,
+    );
     let mut e1_slots = vec![0usize; BIKE_T];
     let mut e1_masks = vec![0u64; BIKE_T];
     let mut e0 = vec![0u64; BIKE_WORDS];
@@ -508,9 +526,9 @@ fn sample_error_pair(
         e1_slots[i] = p1;
         e1_masks[i] = is_e1;
         let w0 = p0 >> 6;
-        let b0 = (1u64 << (p0 & 63)) & is_e0;
+        let b0 = ct_bit_u64(p0) & is_e0;
         let w1 = p1 >> 6;
-        let b1 = (1u64 << (p1 & 63)) & is_e1;
+        let b1 = ct_bit_u64(p1) & is_e1;
         for w in 0..BIKE_WORDS {
             e0[w] |= b0 & ct_eq_mask_usize(w, w0);
             e1[w] |= b1 & ct_eq_mask_usize(w, w1);
@@ -538,12 +556,11 @@ pub fn sample_error_pair_for_audit(m_msg: &[u8; 64], pk_bytes: &[u8]) -> Vec<u64
 
 #[inline]
 fn bgf_threshold(s_weight: usize) -> u16 {
-    let t = BGF_T_MIN + ((s_weight as u64 * 16) / 100_000) as u16;
-    if t < BGF_T_MIN {
-        BGF_T_MIN
-    } else {
-        t
-    }
+    let num = (s_weight as u128) * 16u128;
+    let q = (num * BGF_DIV100K_MU) >> 64;
+    let rem = num.wrapping_sub(q * 100_000u128);
+    let add_one = ((rem.wrapping_sub(100_000u128) >> 127) & 1) ^ 1;
+    BGF_T_MIN.wrapping_add((q + add_one) as u16)
 }
 
 #[inline]
@@ -739,8 +756,22 @@ pub fn keygen_from_seed(seed: [u8; 64]) -> (BikePublicKey, BikeSecretKey) {
     let mut seed_h1 = bastion_hash_512_chunks(b"BASTION-BIKE-H1-v8", &[&seed]);
     let sigma = bastion_hash_512_chunks(b"BASTION-BIKE-SIGMA-v8", &[&seed]);
 
-    let h0_pos = sample_sparse_positions(b"BASTION-BIKE-POS0-v8", &seed_h0, BIKE_D, BIKE_R);
-    let h1_pos = sample_sparse_positions(b"BASTION-BIKE-POS1-v8", &seed_h1, BIKE_D, BIKE_R);
+    let h0_pos = sample_sparse_positions(
+        b"BASTION-BIKE-POS0-v8",
+        &seed_h0,
+        BIKE_D,
+        BIKE_R_U32,
+        BIKE_R_MU,
+        BIKE_R_LIMIT,
+    );
+    let h1_pos = sample_sparse_positions(
+        b"BASTION-BIKE-POS1-v8",
+        &seed_h1,
+        BIKE_D,
+        BIKE_R_U32,
+        BIKE_R_MU,
+        BIKE_R_LIMIT,
+    );
 
     let mut h0 = positions_to_poly(&h0_pos);
     let mut h0_inv = poly_inv_mod(&h0);

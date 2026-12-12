@@ -1,17 +1,17 @@
 # BastionPQ-512
 
-**Zero-Structured-Ring Post-Quantum Cryptographic Suite (`v9.8.0`)**
+**Zero-Structured-Ring Post-Quantum Cryptographic Suite (`v9.9.0`)**
 
 [![CI](https://github.com/metaspartan/bastion/actions/workflows/ci.yml/badge.svg)](https://github.com/metaspartan/bastion/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Status: Experimental Research Prototype](https://img.shields.io/badge/Status-Experimental%20Research%20Prototype-yellow.svg)](#status--caveats)
 [![Formal Proofs: Lean 4](https://img.shields.io/badge/Lean%204.36-13%20Modules%20%7C%200%20sorry%20%7C%20Rust%20Cross--Verified-brightgreen.svg)](docs/FORMAL_PROOFS.md)
-[![Constant-Time Audit: dudect](https://img.shields.io/badge/dudect%20Timing-19%20Primitives%20%7C%20max%20%7Ct%7C%20%3D%203.70%20%3C%204.5-brightgreen.svg)](#production-hardening--formal-verification)
+[![Constant-Time Audit: dudect + ASM](https://img.shields.io/badge/CT%20Audit-19%20dudect%20%2B%20x86__64%20ASM%20Gate-brightgreen.svg)](#production-hardening--formal-verification)
 [![Rust Crypto Deps: Zero](https://img.shields.io/badge/Crypto%20Deps-Zero-success.svg)](crates/bastion-pq/Cargo.toml)
 
 BastionPQ-512 is a zero-dependency Rust and C99 post-quantum cryptographic suite engineered to eliminate structured cyclotomic rings while targeting a conservative **$\ge 512$-bit classical / $\ge 256$-bit quantum** floor across **100% of its primitives** (every single scheme clears the 10,000-year Solar Dyson Sphere Margolus-Levitin generic-search bound of $2^{238.72}$ quantum operations).
 
-> **Status & Scientific Caveats:** BastionPQ-512 is a single-author **experimental research prototype** awaiting independent third-party cryptanalysis and external security audits before production deployment. Its Kardashev-II Solar Dyson Sphere physics bounds ($2^{238.72}$ Margolus-Levitin quantum ops / $2^{201.53}$ Landauer erasures over 10,000 years) strictly bound *generic/unstructured search*. For maximum defense against unknown structural algebraic breaks and software/first-order physical side channels, use **`easy::seal_fortress`** (`BastionTriKEM-512` [Unstructured PlainLWE + HQC + BIKE] + `BastionSig-512` [Pure-Hash SLH + Unstructured Random-Matrix ZKP-SD] + `BastionAEAD-512-SIV`), which eliminates any single-paradigm structural assumption and applies cache-oblivious sampling/rotations plus first-order Boolean/arithmetic DPA masking (verified across 19 `dudect` primitives and 13 Lean 4 modules). Note that physical EM/power attacks on unshielded silicon still benefit from hardware shielding alongside software masking. See [`CHANGELOG.md`](CHANGELOG.md) for the full release history (`v1.0.0` to `v9.6.0`).
+> **Status & Scientific Caveats:** BastionPQ-512 is a single-author **experimental research prototype** awaiting independent third-party cryptanalysis and external security audits before production deployment. Its Kardashev-II Solar Dyson Sphere physics bounds ($2^{238.72}$ Margolus-Levitin quantum ops / $2^{201.53}$ Landauer erasures over 10,000 years) strictly bound *generic/unstructured search*. For maximum defense against unknown structural algebraic breaks and software/first-order physical side channels, use **`easy::seal_fortress`** (`BastionTriKEM-512` [Unstructured PlainLWE + HQC + BIKE] + `BastionSig-512` [Pure-Hash SLH + Unstructured Random-Matrix ZKP-SD] + `BastionAEAD-512-SIV`), which eliminates any single-paradigm structural assumption and applies cache-oblivious sampling/rotations, first-order Boolean/arithmetic DPA masking, and automated x86_64 `-O3` binary assembly verification against KyberSlash-class hardware `DIV`, secret variable shifts, secret branches, and dead-store zeroization elimination (verified across 19 `dudect` primitives, `analysis/asm_sidechannel_audit.py`, and 13 Lean 4 modules). Note that physical EM/power attacks on unshielded silicon still benefit from hardware shielding alongside software masking. See [`CHANGELOG.md`](CHANGELOG.md) for the full release history (`v1.0.0` to `v9.9.0`).
 
 ---
 

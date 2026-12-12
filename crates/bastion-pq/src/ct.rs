@@ -155,10 +155,31 @@ pub fn ct_eq(a: &[u8], b: &[u8]) -> bool {
     ct_barrier_u8(diff) == 0
 }
 
+#[inline(never)]
+pub fn ct_bit_u64(idx: usize) -> u64 {
+    let b = ct_barrier_u64((idx & 63) as u64);
+    let mut v = 1u64;
+    let m0 = ct_barrier_u64(0u64.wrapping_sub(b & 1));
+    v = ((v << 1) & m0) | (v & !m0);
+    let m1 = ct_barrier_u64(0u64.wrapping_sub((b >> 1) & 1));
+    v = ((v << 2) & m1) | (v & !m1);
+    let m2 = ct_barrier_u64(0u64.wrapping_sub((b >> 2) & 1));
+    v = ((v << 4) & m2) | (v & !m2);
+    let m3 = ct_barrier_u64(0u64.wrapping_sub((b >> 3) & 1));
+    v = ((v << 8) & m3) | (v & !m3);
+    let m4 = ct_barrier_u64(0u64.wrapping_sub((b >> 4) & 1));
+    v = ((v << 16) & m4) | (v & !m4);
+    let m5 = ct_barrier_u64(0u64.wrapping_sub((b >> 5) & 1));
+    ((v << 32) & m5) | (v & !m5)
+}
+
 pub fn ct_select(condition: bool, a: &[u8], b: &[u8], out: &mut [u8]) {
+    let n = out.len();
+    assert!(a.len() >= n && b.len() >= n);
+    let a = &a[..n];
+    let b = &b[..n];
     let mask = ct_barrier_u8(0u8.wrapping_sub(condition as u8));
     let inv_mask = !mask;
-    let n = out.len();
     for i in 0..n {
         out[i] = (a[i] & mask) | (b[i] & inv_mask);
     }

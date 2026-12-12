@@ -824,37 +824,34 @@ fn measure_dudect<T, Prep: FnMut(bool, u64) -> T, Run: FnMut(&T)>(
     mut prep: Prep,
     mut run: Run,
 ) -> f64 {
-    let total = samples_per_class * 2;
     let mut c0 = Vec::with_capacity(samples_per_class);
     let mut c1 = Vec::with_capacity(samples_per_class);
     let mut state = 0x9E37_79B9_7F4A_7C15u64;
-    for _ in 0..256 {
+    let warmup = samples_per_class.min(64);
+    for _ in 0..warmup {
         let v0 = prep(false, state);
         run(&v0);
         let v1 = prep(true, state);
         run(&v1);
     }
-    for _ in 0..total {
+    for _ in 0..samples_per_class {
         state = state
             .wrapping_mul(6364136223846793005)
             .wrapping_add(1442695040888963407);
-        let cls = if c0.len() >= samples_per_class {
-            true
-        } else if c1.len() >= samples_per_class {
-            false
-        } else {
-            ((state >> 63) & 1) == 1
-        };
-        let input = black_box(prep(cls, state));
-        let t0 = Instant::now();
-        for _ in 0..inner_reps {
-            run(&input);
-        }
-        let dt = t0.elapsed().as_nanos() as u64;
-        if cls {
-            c1.push(dt);
-        } else {
-            c0.push(dt);
+        let first_is_one = ((state >> 63) & 1) == 1;
+        for step in 0..2 {
+            let cls = if step == 0 { first_is_one } else { !first_is_one };
+            let input = black_box(prep(cls, state));
+            let t0 = Instant::now();
+            for _ in 0..inner_reps {
+                run(&input);
+            }
+            let dt = t0.elapsed().as_nanos() as u64;
+            if cls {
+                c1.push(dt);
+            } else {
+                c0.push(dt);
+            }
         }
     }
     welch_t_statistic(&c0, &c1)

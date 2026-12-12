@@ -1,5 +1,14 @@
 # Changelog
 
+## [9.9.0] - 2026-12-11
+
+### 7th Deep Audit: Compiled `-O3` x86_64 Assembly Side-Channel Audit (KyberSlash / Variable-Shift / Dead-Store Elimination) & Automated CI Binary Gate
+- **Eliminated Last Runtime Hardware `DIV` & Branchless Barrett BGF Threshold (`mdpc_kem.rs`):** Replaced the runtime `divl %edi` in `sample_sparse_positions` with compile-time precomputed Barrett constants (`BIKE_R_U32/MU/LIMIT` and `BIKE_2R_U32/MU/LIMIT`), and replaced `/ 100_000` plus the redundant threshold floor check in `bgf_threshold` with exact branchless Barrett multiplication (`BGF_DIV100K_MU`). Zero hardware `DIV`/`IDIV` instructions touch any secret anywhere in the compiled `-O3` release library.
+- **Defeated LLVM Variable-Shift Re-Synthesis With Constant-Shift Barrel Shifter (`ct.rs`, `code_kem.rs`, `mdpc_kem.rs`):** Replaced secret-index `1u64 << (p & 63)` shifts in `code_kem::sparse_to_words`, `mdpc_kem::positions_to_poly`, and `mdpc_kem::sample_error_pair` with `#[inline(never)] pub fn ct_bit_u64(idx: usize) -> u64` using per-stage `ct_barrier_u64` masks so LLVM cannot fold the 6-stage barrel shifter back into `shlq %cl`. Verified straight-line immediate-shift machine code (`0 jcc`, `0 cmov`, `0 shl %cl`, `0 div`, `0` memory lookups). Also hoisted bounds checks out of the `ct_select` loop.
+- **Formal Lean 4 Proofs for Barrel Shifter & Barrett BGF Threshold (`proofs/BastionProofs/SideChannelMasking.lean`):** Added `ct_bit_u64_exact_all_64` (machine-checked over all 64 `BitVec 64` indices by `decide`) and `bgf_barrett_100k_exact_boundaries` (0 `sorry`, 0 `axiom`).
+- **Automated Release Assembly Side-Channel Audit Gate (`analysis/asm_sidechannel_audit.py`, `.github/workflows/ci.yml`):** Added a cross-platform Windows/Linux release-assembly parser that compiles `bastion-pq` with `--release -- --emit=asm` and fails CI on any secret-touching `div`/`idiv`, secret-index `shl/shr/sal/sar %cl`, conditional jump in `ct_bit_u64`/`gf256_inv_ct`/`gf16_inv_ct`, or dead-store-eliminated `zeroize_bytes`/`zeroize_u64`.
+- **Expanded Tests:** Added `adv_ct_bit_u64_exact_all_indices_and_bgf_barrett_exact` verifying all 256 indices for `ct_bit_u64` and all `148,014` syndrome weights for `bgf_threshold`, bringing total Rust tests to **158/158** (83 Hybrid + 75 ZeroLattice).
+
 ## [9.8.0] - 2026-12-11
 
 ### 6th Deep Forensic Audit: PEM Label-Length Prefixing, X.509 NUL/CA-Chain Security, Ratchet Reflection Binding, Threshold Full-Set Validation, C99 Overlap-Safe FFI, & CI Hardening

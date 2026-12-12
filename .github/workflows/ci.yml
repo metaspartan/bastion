@@ -21,6 +21,8 @@ jobs:
         run: cargo test --release -p bastion-pq --no-default-features --tests --lib
       - name: Build release workspace
         run: cargo build --release --workspace
+      - name: Run compiled x86_64 release assembly side-channel audit
+        run: python3 analysis/asm_sidechannel_audit.py
       - name: Verify CLI POST, self-test, e2e-demo, KATs, and timing audit
         run: |
           ./target/release/bastion info

@@ -1377,3 +1377,29 @@ fn adv_drbg_empty_fill_and_os_empty_fill_safe() {
     let out = d.next_64();
     assert_ne!(out, [0u8; 64]);
 }
+
+#[test]
+fn adv_ct_bit_u64_exact_all_indices_and_bgf_barrett_exact() {
+    for idx in 0usize..256 {
+        assert_eq!(bastion_pq::ct::ct_bit_u64(idx), 1u64 << (idx & 63));
+    }
+
+    let a = [0xA5u8; 64];
+    let b = [0x3Cu8; 64];
+    let mut out = [0u8; 64];
+    bastion_pq::ct::ct_select(true, &a, &b, &mut out);
+    assert_eq!(out, a);
+    bastion_pq::ct::ct_select(false, &a, &b, &mut out);
+    assert_eq!(out, b);
+
+    let mu = (1u128 << 64) / 100_000u128;
+    for s_wt in 0usize..=bastion_pq::mdpc_kem::BIKE_R {
+        let num = (s_wt as u128) * 16u128;
+        let q = (num * mu) >> 64;
+        let rem = num.wrapping_sub(q * 100_000u128);
+        let add_one = ((rem.wrapping_sub(100_000u128) >> 127) & 1) ^ 1;
+        let barrett = 141u16.wrapping_add((q + add_one) as u16);
+        let exact = 141u16 + ((s_wt * 16) / 100_000) as u16;
+        assert_eq!(barrett, exact);
+    }
+}
