@@ -550,6 +550,11 @@ fn write_secret_file(path: &str, data: &[u8]) -> Result<(), String> {
 }
 
 fn cmd_keygen_sig(prefix: &str) -> Result<(), String> {
+    let pub_path = format!("{}.pub", prefix);
+    let sec_path = format!("{}.sec", prefix);
+    if std::path::Path::new(&pub_path).exists() {
+        return Err(format!("Refusing to overwrite existing {}", pub_path));
+    }
     let mut drbg = rng::BastionDrbg::from_os().map_err(|e| e.to_string())?;
     let mut seed = drbg.next_64();
     let (full_pk, _) = hybrid_sig::keygen_from_seed(seed);
@@ -557,26 +562,37 @@ fn cmd_keygen_sig(prefix: &str) -> Result<(), String> {
     let pk_pem = armor::encode_pem("BASTION-512 SIG PUBLIC KEY", &compact_pk.to_bytes());
     let mut sk_pem = armor::encode_pem("BASTION-512 SIG SECRET KEY", &seed);
     ct::zeroize_bytes(&mut seed);
-    let res = write_secret_file(&format!("{}.sec", prefix), sk_pem.as_bytes());
+    let res = write_secret_file(&sec_path, sk_pem.as_bytes());
     unsafe { ct::zeroize_bytes(sk_pem.as_bytes_mut()); }
     res?;
-    fs::write(format!("{}.pub", prefix), pk_pem).map_err(|e| e.to_string())?;
-    println!("Generated 64-byte compact BastionSig-512 keypair: {}.pub and {}.sec", prefix, prefix);
+    if let Err(e) = fs::write(&pub_path, pk_pem) {
+        let _ = fs::remove_file(&sec_path);
+        return Err(e.to_string());
+    }
+    println!("Generated 64-byte compact BastionSig-512 keypair: {} and {}", pub_path, sec_path);
     Ok(())
 }
 
 fn cmd_keygen_kem(prefix: &str) -> Result<(), String> {
+    let pub_path = format!("{}.pub", prefix);
+    let sec_path = format!("{}.sec", prefix);
+    if std::path::Path::new(&pub_path).exists() {
+        return Err(format!("Refusing to overwrite existing {}", pub_path));
+    }
     let mut drbg = rng::BastionDrbg::from_os().map_err(|e| e.to_string())?;
     let mut seed = drbg.next_64();
     let (pk, _) = hybrid_kem::keygen_from_seed(seed);
     let pk_pem = armor::encode_pem("BASTION-512 KEM PUBLIC KEY", &pk.to_bytes());
     let mut sk_pem = armor::encode_pem("BASTION-512 KEM SECRET KEY", &seed);
     ct::zeroize_bytes(&mut seed);
-    let res = write_secret_file(&format!("{}.sec", prefix), sk_pem.as_bytes());
+    let res = write_secret_file(&sec_path, sk_pem.as_bytes());
     unsafe { ct::zeroize_bytes(sk_pem.as_bytes_mut()); }
     res?;
-    fs::write(format!("{}.pub", prefix), pk_pem).map_err(|e| e.to_string())?;
-    println!("Generated BastionKEM-512 keypair: {}.pub ({} B) and {}.sec (64 B)", prefix, hybrid_kem::HYBRID_KEM_PK_BYTES, prefix);
+    if let Err(e) = fs::write(&pub_path, pk_pem) {
+        let _ = fs::remove_file(&sec_path);
+        return Err(e.to_string());
+    }
+    println!("Generated BastionKEM-512 keypair: {} ({} B) and {} (64 B)", pub_path, hybrid_kem::HYBRID_KEM_PK_BYTES, sec_path);
     Ok(())
 }
 

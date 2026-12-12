@@ -150,6 +150,14 @@ impl BastionCertificate {
         if chain_root_to_leaf.len() > 1 && (chain_root_to_leaf[0].capabilities & CAP_CA) == 0 {
             return false;
         }
+        for j in 1..chain_root_to_leaf.len() {
+            if crate::ct::ct_eq(
+                &chain_root_to_leaf[j].subject_sig_pk.commitment,
+                &trusted_root_pk.commitment,
+            ) {
+                return false;
+            }
+        }
         for i in 0..chain_root_to_leaf.len() {
             for j in (i + 1)..chain_root_to_leaf.len() {
                 if crate::ct::ct_eq(

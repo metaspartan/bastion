@@ -156,6 +156,9 @@ pub fn seal_box(
     if sender_sk.variant != MqVariant::Tiny240 {
         return Err(BastionError::KeyParseError);
     }
+    BikePublicKey::from_bytes(&recipient_pk.h_bytes).map_err(|_| BastionError::KeyParseError)?;
+    MqPublicKey::from_bytes_variant(MqVariant::Tiny240, &sender_sk.pk.to_bytes())
+        .map_err(|_| BastionError::KeyParseError)?;
     let m_seed = SecretBytes::<64>::random()?;
     let nonce_sec = SecretBytes::<32>::random()?;
     let sig_rand = SecretBytes::<64>::random()?;
@@ -263,6 +266,8 @@ pub fn seal_vault(
     aad: &[u8],
     plaintext: &[u8],
 ) -> Result<Vec<u8>, BastionError> {
+    ZeroLatticeKemPublicKey::from_bytes(&recipient_pk.to_bytes())
+        .map_err(|_| BastionError::KeyParseError)?;
     let m_seed = SecretBytes::<64>::random()?;
     let nonce_sec = SecretBytes::<32>::random()?;
     let sig_rand = SecretBytes::<64>::random()?;
@@ -366,6 +371,8 @@ pub fn seal_fortress(
     aad: &[u8],
     plaintext: &[u8],
 ) -> Result<Vec<u8>, BastionError> {
+    TriKemPublicKey::from_bytes(&recipient_pk.to_bytes())
+        .map_err(|_| BastionError::KeyParseError)?;
     let m_seed = SecretBytes::<64>::random()?;
     let nonce_sec = SecretBytes::<32>::random()?;
     let sig_rand = SecretBytes::<64>::random()?;

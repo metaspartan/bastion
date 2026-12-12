@@ -61,12 +61,13 @@ impl BastionDrbg {
     }
 
     pub fn reseed(&mut self, extra_entropy: &[u8]) {
-        let next = bastion_hash_512_chunks(
+        let mut next = bastion_hash_512_chunks(
             b"BASTION-DRBG-RESEED-v95",
             &[&self.seed, &self.counter.to_le_bytes(), extra_entropy],
         );
         zeroize_bytes(&mut self.seed);
         self.seed = next;
+        zeroize_bytes(&mut next);
         self.counter = self.counter.wrapping_add(1);
     }
 

@@ -65,6 +65,9 @@ int main(void) {
     CHECK(bastion_aead_decrypt(ct_buf, &ptlen, key, nonce, (const unsigned char *)"aad", 3, ct_buf, ctlen) == 0, "aead in-place decrypt");
     CHECK(ptlen == sizeof(msg) && memcmp(ct_buf, msg, sizeof(msg)) == 0, "aead in-place roundtrip");
     CHECK(bastion_aead_decrypt((unsigned char *)&ptlen, &ptlen, key, nonce, (const unsigned char *)"aad", 3, ct_buf, ctlen) == -1, "aead decrypt pt overlaps ptlen");
+    ct_buf[0] ^= 1;
+    ptlen = 777;
+    CHECK(bastion_aead_decrypt(pt_buf, &ptlen, key, nonce, (const unsigned char *)"aad", 3, ct_buf, ctlen) == -1 && ptlen == 0, "aead decrypt tamper zeroes ptlen");
 
     memcpy(ct_buf, msg, sizeof(msg));
     CHECK(bastion_aead_siv_encrypt(ct_buf, &ctlen, key, nonce, NULL, 0, ct_buf, sizeof(msg)) == 0, "siv in-place encrypt");
@@ -72,6 +75,10 @@ int main(void) {
     CHECK(bastion_aead_siv_decrypt(ct_buf, &ptlen, key, nonce, NULL, 0, ct_buf, ctlen) == 0, "siv in-place decrypt");
     CHECK(ptlen == sizeof(msg) && memcmp(ct_buf, msg, sizeof(msg)) == 0, "siv in-place roundtrip");
     CHECK(bastion_aead_siv_encrypt(ct_buf, &ctlen, key, nonce, NULL, 0, NULL, 0) == 0, "siv empty encrypt");
+    ct_buf[0] ^= 1;
+    ptlen = 888;
+    CHECK(bastion_aead_siv_decrypt(pt_buf, &ptlen, key, nonce, NULL, 0, ct_buf, ctlen) == -1 && ptlen == 0, "siv decrypt tamper zeroes ptlen");
+    ct_buf[0] ^= 1;
     CHECK(bastion_aead_siv_decrypt(NULL, &ptlen, key, nonce, NULL, 0, ct_buf, ctlen) == 0 && ptlen == 0, "siv empty decrypt null pt");
     CHECK(bastion_aead_siv_encrypt((unsigned char *)&ctlen, &ctlen, key, nonce, NULL, 0, NULL, 0) == -1, "siv ct overlaps ctlen");
 
@@ -110,12 +117,15 @@ int main(void) {
     CHECK(crypto_sign_derand((unsigned char *)&smlen, &smlen, NULL, 0, sig_sk, rand64) == -1, "sig sm overlaps smlen");
     CHECK(crypto_sign_open(opened, &mlen, sm, 10, sig_pk) == -1, "sig open truncated");
     CHECK(crypto_sign_open(opened, &mlen, sm, UINT64_MAX, sig_pk) == -1, "sig open UINT64_MAX");
+    sm[smlen - 1] ^= 1;
+    mlen = 999;
+    CHECK(crypto_sign_open(opened, &mlen, sm, smlen, sig_pk) == -1 && mlen == 0, "sig open tamper zeroes mlen");
 
     free(kem_pk);
     free(kem_ct);
     free(mqt_pk);
     free(sm);
     free(opened);
-    printf("C99 ADVERSARIAL FFI TORTURE SUITE PASSED (39/39 checks)\n");
+    printf("C99 ADVERSARIAL FFI TORTURE SUITE PASSED (42/42 checks)\n");
     return 0;
 }

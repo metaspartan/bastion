@@ -1820,3 +1820,167 @@ fn adv_mq_sign_faulted_zero_key_terminates_without_infinite_loop() {
     }));
     assert!(res.is_err());
 }
+
+fn hex_to_bytes_test(h: &str) -> Vec<u8> {
+    (0..h.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&h[i..i + 2], 16).unwrap())
+        .collect()
+}
+
+#[test]
+fn adv_blake3_and_fips202_multi_chunk_spec_vectors() {
+    let b3_cases: [(usize, &str); 8] = [
+        (0, "af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262"),
+        (1, "2d3adedff11b61f14c886e35afa036736dcd87a74d27b5c1510225d0f592e213"),
+        (64, "4eed7141ea4a5cd4b788606bd23f46e212af9cacebacdc7d1f4c6dc7f2511b98"),
+        (1024, "42214739f095a406f3fc83deb889744ac00df831c10daa55189b5d121c855af7"),
+        (1025, "d00278ae47eb27b34faecf67b4fe263f82d5412916c1ffd97c8cb7fb814b8444"),
+        (2048, "e776b6028c7cd22a4d0ba182a8bf62205d2ef576467e838ed6f2529b85fba24a"),
+        (3072, "b98cb0ff3623be03326b373de6b9095218513e64f1ee2edd2525c7ad1e5cffd2"),
+        (10240, "dccc225642830d32489c56d1e65478fb790324dc9ebbcc0de9aaa64944e6fe7e"),
+    ];
+    for (n, expected_hex) in b3_cases {
+        let msg: Vec<u8> = (0..n).map(|i| (i % 251) as u8).collect();
+        let got = bastion_pq::blake3::blake3_256(&msg);
+        assert_eq!(got.as_slice(), hex_to_bytes_test(expected_hex).as_slice());
+        if n > 17 {
+            let mut xof = [0u8; 32];
+            bastion_pq::blake3::blake3_xof_chunks(&[&msg[..17], &msg[17..]], &mut xof);
+            assert_eq!(xof, got);
+        }
+    }
+    let msg2049: Vec<u8> = (0..2049).map(|i| (i % 251) as u8).collect();
+    let mut xof131 = [0u8; 131];
+    bastion_pq::blake3::blake3_xof_chunks(&[&msg2049[..1000], &msg2049[1000..]], &mut xof131);
+    assert_eq!(
+        xof131.as_slice(),
+        hex_to_bytes_test("5f4d72f40d7a5f82b15ca2b2e44b1de3c2ef86c426c95c1af0b687952256303096de31d71d74103403822a2e0bc1eb193e7aecc9643a76b7bbc0c9f9c52e8783aae98764ca468962b5c2ec92f0c74eb5448d519713e09413719431c802f948dd5d90425a4ecdadece9eb178d80f26efccae630734dff63340285adec2aed3b51073ad3").as_slice()
+    );
+
+    let fips_cases: [(usize, &str, &str); 5] = [
+        (
+            72,
+            "5d63f2bbe971a983ac6847480106e4e1264ee3a0befd79954914e1d86e795b2e18238f12fc5e46cb9cc78efdec610a93647cc04e1c23d8caaa6a58c21dd26c07",
+            "2bb9aade91b40cfced14ad1fd7e26aa839b5140227fad20311d24db1578a8a554e11cdc53600e451ea0cebcca9b700ee7636d47934192c46d6cd4a27c148f8c62f1f4c7d12b56c7bd4d44dee8fffa5b03cc20cdfde2f503bd19b624e50bf194c7e52d77b5fb201de3fabced1a0b35b06bff458100f8e54bcb26f2725f720821fb58244",
+        ),
+        (
+            73,
+            "921d9b7b2b0f3066a1646dbb058c979cb3925dec0f8c269faaa7f9648e73465ae55ec527257d5d5e1cfdbf5d6799bea1004b6186f5108c74e3b92fe924166558",
+            "1e0e36cd5d88fac489d6b411ed5e8d1fc969a2f73e1919b6bd2cb62b3a86191ddf636784a13cf06c25aabde87718dbbca3e70f23d6e179b6f9f5a6af541abf92057266b59cc8900e42b7bc51defd820f1a45e6d98bee3f9fe060742f175b9eafe13d8271b9be7bec917f9d08781d503172c5ae014f81c7c13ad04d59465a3f6d80d7da",
+        ),
+        (
+            136,
+            "ad8edff4f1b7aa1c63bbe49728ab9b165f7245b3d7102e6f99c261fc15d2d0bf6afef6a491720454a1349fbf5d848854875ac83a1156fd7f6e2a37af26c07fb2",
+            "b7ff4073b3f5a8eabd6e17705ca7f6761a31058f9df781a6a47e3a3063b9d67a757e8dbf043dac48d2154e46d59c0b9e8bc36ba035153691fbe83b9eff5dae4a0aa01d73c984c49adc271297af1baa96931f24ef47a11781fed7722a293e223647e4be704fd5d63ee4e15a4a7cf7ad586b561b840e6225e6aae344dbe9a15fb155e4fa",
+        ),
+        (
+            137,
+            "3f827e5d7ddbd54ea1dba28cae0154eb5ff8d8d973770865861b7cdf5f091040889d55c0e74b672cead274fac1d4a559fd9185be898ab8969b5e78681527660d",
+            "01d90952c642a5eb2a8fc9d713f843a45d7ac05132dddcb2efc9bebc27e37bcbe42130c36f3540250ab11796980e773683f28d07f0f838606fb9c45e452bd38fb9ed42c8994cbad998a1971cf3d7bc763f40cb04fefe876a20c27ece851d489539e1eaa5ecd62bb20bdad6526819462c6e4efb71a45c5b46dd012647abd1d899a03d1b",
+        ),
+        (
+            2048,
+            "746a42aeef3cdf3f3deb899628f20c36c92e2268fb0ad45883cfbfe74394ff84a15a6f421d26f46c231a911ddae489049019c610e2c0a309e4b9704e57035cd8",
+            "2f42cc0f215e1229c42f09dabadb1ea1ac13adbe337718233fb6b05c08537fa84aec1d83612c42ba58902ae8c146aae8e65c005a1dfa4887cfaf10d787021e873aad38b32bb8b340d19efc6b820f773c41001d3a87258e1d8289e9bc9e54ccb57766b1215414dea18abf25111c8787f6e6215a49d2f344947aa8f6c4b93f67810c8533",
+        ),
+    ];
+    for (n, sha_hex, shake_hex) in fips_cases {
+        let msg: Vec<u8> = (0..n).map(|i| (i % 251) as u8).collect();
+        let sha_got = bastion_pq::keccak::sha3_512(&msg);
+        assert_eq!(sha_got.as_slice(), hex_to_bytes_test(sha_hex).as_slice());
+        let mut shake_got = [0u8; 131];
+        bastion_pq::keccak::shake256_chunks(&[&msg[..33], &msg[33..]], &mut shake_got);
+        assert_eq!(shake_got.as_slice(), hex_to_bytes_test(shake_hex).as_slice());
+    }
+}
+
+#[test]
+fn adv_bike_mal_bind_pk_hash_and_rej_domain_separation() {
+    let (pk1, sk1) = mdpc_kem::keygen_from_seed([0x41u8; 64]);
+    let (pk2, sk2) = mdpc_kem::keygen_from_seed([0x42u8; 64]);
+    let (ct, ss1) = mdpc_kem::encaps_from_seed(&pk1, [0x99u8; 64]);
+    assert_eq!(mdpc_kem::decaps(&sk1, &ct), ss1);
+    assert_ne!(mdpc_kem::decaps(&sk2, &ct), ss1);
+
+    let mut sk_same_sigma_diff_pk = sk1.clone();
+    sk_same_sigma_diff_pk.pk = pk2.clone();
+    let mut tampered = ct.clone();
+    tampered.c1[0] ^= 0x01;
+    let rej1 = mdpc_kem::decaps(&sk1, &tampered);
+    let rej2 = mdpc_kem::decaps(&sk_same_sigma_diff_pk, &tampered);
+    assert_ne!(rej1, rej2);
+    assert_ne!(rej1, ss1);
+}
+
+#[test]
+fn adv_cert_chain_rejects_trust_anchor_key_reentry_cycle() {
+    let mut drbg = rng::BastionDrbg::from_seed([0xD4u8; 64]);
+    let (root_pk, root_sk) = hybrid_sig::keygen_from_seed(drbg.next_64());
+    let (inter_pk, inter_sk) = hybrid_sig::keygen_from_seed(drbg.next_64());
+    let root_cpk = hybrid_sig::CompactSigPublicKey::from_full(&root_pk);
+    let inter_cpk = hybrid_sig::CompactSigPublicKey::from_full(&inter_pk);
+
+    let inter_from_root = cert::BastionCertificate::issue_hedged(
+        &root_sk,
+        10,
+        1_000,
+        5_000,
+        cert::CAP_CA | cert::CAP_SIGN,
+        "inter.bastion",
+        inter_cpk,
+        [0x10u8; 64],
+        &drbg.next_64(),
+    );
+    let reentry_to_root = cert::BastionCertificate::issue_hedged(
+        &inter_sk,
+        11,
+        1_000,
+        4_000,
+        cert::CAP_SIGN,
+        "reentry.bastion",
+        root_cpk,
+        [0x20u8; 64],
+        &drbg.next_64(),
+    );
+    assert!(!cert::BastionCertificate::verify_chain(
+        &[inter_from_root, reentry_to_root],
+        &root_cpk,
+        2_000
+    ));
+}
+
+#[test]
+fn adv_easy_seal_rejects_malformed_and_noncanonical_public_keys() {
+    let (mut bike_pk, _) = bastion_pq::easy::generate_encryption_keypair().unwrap();
+    let (_, mq_sk) = bastion_pq::easy::generate_signing_keypair().unwrap();
+    let last = bike_pk.h_bytes.len() - 1;
+    bike_pk.h_bytes[last] |= 0x80;
+    assert_eq!(
+        bastion_pq::easy::seal_box(&bike_pk, &mq_sk, b"aad", b"pt"),
+        Err(bastion_pq::easy::BastionError::KeyParseError)
+    );
+
+    let (mut zl_pk, _) = bastion_pq::easy::generate_vault_encryption_keypair().unwrap();
+    let (_, sig_sk) = bastion_pq::easy::generate_vault_signing_keypair().unwrap();
+    let zl_last = zl_pk.code_pk.s_bytes.len() - 1;
+    zl_pk.code_pk.s_bytes[zl_last] |= 0x80;
+    assert_eq!(
+        bastion_pq::easy::seal_vault(&zl_pk, &sig_sk, b"aad", b"pt"),
+        Err(bastion_pq::easy::BastionError::KeyParseError)
+    );
+}
+
+#[test]
+fn adv_ratchet_fallible_rekey_try_initiate_and_try_respond() {
+    let mut drbg = rng::BastionDrbg::from_seed([0xE3u8; 64]);
+    let ss = drbg.next_64();
+    let (mut alice, mut bob) = ratchet::BastionRatchetSession::init_pair(&ss);
+    let (bob_pk, bob_sk) = code_kem::keygen_from_seed(drbg.next_64());
+    let ct = alice.try_rekey_initiate(&bob_pk, drbg.next_64()).unwrap();
+    bob.try_rekey_respond(&bob_sk, &ct).unwrap();
+    assert_eq!(alice.epoch(), 1);
+    assert_eq!(bob.epoch(), 1);
+    let pkt = alice.try_encrypt_next(b"rekey-try", b"ok").unwrap();
+    assert_eq!(bob.decrypt_next(b"rekey-try", &pkt).unwrap(), b"ok");
+}

@@ -813,7 +813,11 @@ pub fn encaps_from_seed(pk: &BikePublicKey, mut m_seed: [u8; 64]) -> (BikeCipher
         c1[i] = m_seed[i] ^ mask[i];
     }
 
-    let ss = bastion_hash_512_chunks(b"BASTION-BIKE-K-v8", &[&m_seed, &c0_bytes, &c1]);
+    let pk_hash = pk.compact_commitment();
+    let ss = bastion_hash_512_chunks(
+        b"BASTION-BIKE-SS-v915",
+        &[&m_seed, &c0_bytes, &c1, &pk_hash],
+    );
     zeroize_usize(&mut e1_slots);
     zeroize_u64(&mut e1_masks);
     zeroize_u64(&mut e0);
@@ -873,8 +877,15 @@ pub fn decaps(sk: &BikeSecretKey, ct: &BikeCiphertext) -> [u8; BIKE_SS_BYTES] {
     let pad_ok = tail_padding_valid(&ct.c0_bytes) as u8;
     let valid = ct_barrier_u8(s_zero & eq0 & eq1 & wt_ok & pad_ok) == 1;
 
-    let mut ss_real = bastion_hash_512_chunks(b"BASTION-BIKE-K-v8", &[&m_prime, &ct.c0_bytes, &ct.c1]);
-    let mut ss_fake = bastion_hash_512_chunks(b"BASTION-BIKE-K-v8", &[&sk.sigma, &ct.c0_bytes, &ct.c1]);
+    let pk_hash = sk.pk.compact_commitment();
+    let mut ss_real = bastion_hash_512_chunks(
+        b"BASTION-BIKE-SS-v915",
+        &[&m_prime, &ct.c0_bytes, &ct.c1, &pk_hash],
+    );
+    let mut ss_fake = bastion_hash_512_chunks(
+        b"BASTION-BIKE-REJ-v915",
+        &[&sk.sigma, &ct.c0_bytes, &ct.c1, &pk_hash],
+    );
     let mut ss = [0u8; 64];
     ct_select(valid, &ss_real, &ss_fake, &mut ss);
 
