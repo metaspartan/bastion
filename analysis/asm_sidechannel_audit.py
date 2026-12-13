@@ -42,6 +42,8 @@ SECRET_NO_VARSHIFT_FUNCTIONS = [
     "ct_select",
     "ct_bit_u64",
     "bgf_threshold",
+    "e8_decode_u32_ct",
+    "decode_d8_ct",
 ]
 
 ZERO_BRANCH_FUNCTIONS = [
@@ -50,6 +52,8 @@ ZERO_BRANCH_FUNCTIONS = [
     "gf256_mul_ct",
     "gf16_mul_ct",
     "ct_bit_u64",
+    "e8_decode_u32_ct",
+    "decode_d8_ct",
 ]
 
 ZEROIZE_FUNCTIONS = [
@@ -83,7 +87,7 @@ ALLOWED_PUBLIC_DIV_SUBSTRINGS = [
 ]
 
 DIV_RE = re.compile(r"^\s*(?:i?div[bwlq]?)\b")
-VARSHIFT_RE = re.compile(r"^\s*(?:shl|shr|sal|sar|rol|ror|shld|shrd)[bwlq]?\s+%cl\b")
+VARSHIFT_RE = re.compile(r"^\s*(?:shl|shr|sal|sar|rol|ror|shld|shrd)[bwlq]?\s+%cl,")
 JCC_RE = re.compile(
     r"^\s*j(?:e|ne|z|nz|g|ge|l|le|a|ae|b|be|s|ns|o|no|p|np|pe|po|cxz|ecxz|rcxz)\b"
 )

@@ -1,6 +1,6 @@
 {
   "suite": "BastionPQ-512",
-  "version": "9.12.0",
+  "version": "10.0.0",
   "scrutiny_1_algebraic_xl_and_minrank_on_zkp": {
     "target": "BastionZKP-SD-512 / Q256 (4-block F_256 SD: n=1016, k=468, m=548, w=424)",
     "quadratic_system_variables": 892,
@@ -16,7 +16,7 @@
     "dominant_attack": "Regular-BJMM ISD (526.9b C / 263.4b Q)"
   },
   "scrutiny_2_albrecht_lattice_suite_on_plain_lwe": {
-    "target": "BastionPlainLWE-1856 v9.7 (n=1856, q=65536, eta=2, 14b/14b)",
+    "target": "BastionPlainLWE-1856 v10 (n=1856, q=65536, eta=2, 13b/14b/10b + 8D E8)",
     "primal_usvp_beta": 1271,
     "primal_usvp_0292_bits": 371.13,
     "primal_usvp_0265_bits": 336.81,
@@ -49,12 +49,12 @@
     "clears_256b_quantum_under_both_may_doom": true
   },
   "scrutiny_4_qrom_fiat_shamir_and_fors_c": {
-    "zkp_default_classical_fs_bits": 519,
-    "zkp_default_qrom_grover_bits": 259.5,
-    "zkp_default_sig_bytes": 69212,
+    "zkp_default_classical_fs_bits": 525,
+    "zkp_default_qrom_grover_bits": 262.5,
+    "zkp_default_sig_bytes": 67490,
     "slh_wots_c_target_sum": 8160,
-    "slh_fors_c_classical_bits_at_2p64_sigs": 515.99,
-    "slh_fors_c_qrom_bits_at_2p64_sigs": 257.99,
+    "slh_fors_c_classical_bits_at_2p64_sigs": 515.01,
+    "slh_fors_c_qrom_bits_at_2p64_sigs": 257.5,
     "dual_sig_and_combiner_qrom_floor_bits": 256.0,
     "q256_standalone_clears_256b_qrom": true,
     "dual_sig_clears_256b_qrom": true

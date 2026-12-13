@@ -240,4 +240,11 @@ theorem merkle_leaf_forgery_implies_collision {Digest : Type} (H : Digest × Dig
     ∃ x y : Digest × Digest, x ≠ y ∧ H x = H y :=
   merkle_indexed_path_binding H dirs honestSibs forgedSibs honestLeaf forgedLeaf h1 h2 hroot (Or.inl hne)
 
+theorem bastion_slh_v10_h72_d8_hp9_74344b :
+    8 * 9 = 72 ∧
+    2 ^ 72 = 4 * 2 ^ 70 ∧
+    64 + 8 + 36 * 16 * 64 + 8 * (4 + (64 + 9) * 64) = 74344 ∧
+    74344 < 83440 := by
+  decide
+
 end BastionProofs.HashSignatures

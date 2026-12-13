@@ -214,4 +214,107 @@ theorem quicksilver_grinded_soundness_v91 :
     259 > 239 := by
   decide
 
+def round13U16 (x : UInt16) : UInt16 :=
+  ((x + 4) >>> 3) <<< 3
+
+theorem round13_is_multiple_of_8 (x : UInt16) :
+    (round13U16 x).toNat % 8 = 0 := by
+  unfold round13U16
+  have h1 : (((x + 4) >>> 3) <<< 3).toNat = ((((x + 4) >>> 3).toNat * 8) % 65536) := by
+    simp [UInt16.toNat_shiftLeft, Nat.shiftLeft_eq]
+  rw [h1]
+  omega
+
+def pack13Spec (v : Array UInt16) : Array UInt8 := Id.run do
+  let mut out : Array UInt8 := #[]
+  let chunks := v.size / 8
+  for c in [:chunks] do
+    let mut buf : Nat := 0
+    for i in [:8] do
+      let elem := ((v.getD (8 * c + i) 0 >>> 3) &&& 0x1FFF).toNat
+      buf := buf ||| (elem <<< (i * 13))
+    for b in [:13] do
+      out := out.push (((buf >>> (b * 8)) &&& 0xFF).toUInt8)
+  return out
+
+def unpack13Spec (bytes : Array UInt8) : Array UInt16 := Id.run do
+  let mut out : Array UInt16 := #[]
+  let chunks := bytes.size / 13
+  for c in [:chunks] do
+    let mut buf : Nat := 0
+    for b in [:13] do
+      buf := buf ||| ((bytes.getD (13 * c + b) 0).toNat <<< (b * 8))
+    for i in [:8] do
+      let val := (((buf >>> (i * 13)) &&& 0x1FFF).toUInt16) <<< 3
+      out := out.push val
+  return out
+
+def e8EncodeU32Spec (bits32 : UInt32) : Array UInt16 := Id.run do
+  let mut c := Array.replicate 8 (0 : UInt8)
+  let mut par : UInt8 := 0
+  for i in [:7] do
+    let nib := ((bits32 >>> (4 * i).toUInt32) &&& 0x0F).toUInt8
+    c := c.set! i nib
+    par := par ^^^ (nib &&& 1)
+  let b7 := ((bits32 >>> 28) &&& 0x07).toUInt8
+  c := c.set! 7 ((b7 <<< 1) ||| par)
+  let half := ((bits32 >>> 31) &&& 1).toUInt16
+  let halfOff : UInt16 := half * 2048
+  let mut out : Array UInt16 := #[]
+  for i in [:8] do
+    let ci := (c.getD i 0).toUInt16
+    out := out.push ((ci <<< 12) + halfOff)
+  return out
+
+def signedErr16 (diff : UInt16) : Int :=
+  let n := diff.toNat
+  if n >= 32768 then (n : Int) - 65536 else (n : Int)
+
+def decodeD8Spec (v : Array UInt16) : Array UInt8 × Int := Id.run do
+  let mut f := Array.replicate 8 (0 : UInt8)
+  let mut parity : UInt8 := 0
+  let mut dist : Int := 0
+  let mut bestAbs : Int := -1
+  let mut bestErr : Int := 0
+  let mut bestI : Nat := 0
+  let mut bestQ : UInt8 := 0
+  let mut bestV : UInt16 := 0
+  for i in [:8] do
+    let vi := v.getD i 0
+    let q := (((vi + 2048) >>> 12) &&& 0x0F).toUInt8
+    let err := signedErr16 (vi - (q.toUInt16 <<< 12))
+    let absErr := if err < 0 then -err else err
+    if absErr > bestAbs then
+      bestAbs := absErr
+      bestErr := err
+      bestI := i
+      bestQ := q
+      bestV := vi
+    f := f.set! i q
+    parity := parity ^^^ (q &&& 1)
+    dist := dist + err * err
+  if (parity &&& 1) == 1 then
+    let qNew : UInt8 := if bestErr < 0 then (bestQ + 15) &&& 0x0F else (bestQ + 1) &&& 0x0F
+    f := f.set! bestI qNew
+    let errNew := signedErr16 (bestV - (qNew.toUInt16 <<< 12))
+    dist := dist - bestErr * bestErr + errNew * errNew
+  return (f, dist)
+
+def e8DecodeU32Spec (v : Array UInt16) : UInt32 := Id.run do
+  let (f0, d0) := decodeD8Spec v
+  let mut shifted : Array UInt16 := #[]
+  for i in [:8] do
+    shifted := shifted.push (v.getD i 0 - 2048)
+  let (f1, d1) := decodeD8Spec shifted
+  let pick1 := d1 < d0
+  let f := if pick1 then f1 else f0
+  let mut out : UInt32 := 0
+  for i in [:7] do
+    out := out ||| (((f.getD i 0 &&& 0x0F).toUInt32) <<< (4 * i).toUInt32)
+  let f7 := f.getD 7 0
+  out := out ||| ((((f7 >>> 1) &&& 0x07).toUInt32) <<< 28)
+  if pick1 then
+    out := out ||| ((1 : UInt32) <<< 31)
+  return out
+
 end BastionProofs.ExecutableSpec

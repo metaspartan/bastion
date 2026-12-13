@@ -154,7 +154,7 @@ def scrutiny_albrecht_lattice_suite():
     bkw_min_bits = n * math.log2(q) / (math.log2(n) * 1.4)
 
     return {
-        "target": "BastionPlainLWE-1856 v9.7 (n=1856, q=65536, eta=2, 14b/14b)",
+        "target": "BastionPlainLWE-1856 v10 (n=1856, q=65536, eta=2, 13b/14b/10b + 8D E8)",
         "primal_usvp_beta": primal_beta,
         "primal_usvp_0292_bits": round(0.292 * primal_beta, 2),
         "primal_usvp_0265_bits": round(0.265 * primal_beta, 2),
@@ -212,11 +212,11 @@ def scrutiny_code_kem_attacks():
 
 
 def scrutiny_qrom_and_fiat_shamir():
-    q256_trees, q256_d, q256_g = 36, 14, 16
+    q256_trees, q256_d, q256_g = 34, 15, 16
     q256_cl = q256_trees * q256_d + q256_g - 1
     q256_qrom = q256_cl / 2.0
 
-    slh_h, slh_k_eff, slh_a = 70, 38, 15
+    slh_h, slh_k_eff, slh_a = 72, 37, 15
     lam = 2.0 ** (64 - slh_h)
     prob = 0.0
     for r in range(1, 60):
@@ -229,7 +229,7 @@ def scrutiny_qrom_and_fiat_shamir():
     return {
         "zkp_default_classical_fs_bits": q256_cl,
         "zkp_default_qrom_grover_bits": q256_qrom,
-        "zkp_default_sig_bytes": 69212,
+        "zkp_default_sig_bytes": 67490,
         "slh_wots_c_target_sum": 8160,
         "slh_fors_c_classical_bits_at_2p64_sigs": round(fors_cl, 2),
         "slh_fors_c_qrom_bits_at_2p64_sigs": round(fors_qrom, 2),
@@ -465,7 +465,7 @@ def scrutiny_structural_collapse_and_side_channel_matrix():
 def main():
     report = {
         "suite": "BastionPQ-512",
-        "version": "9.12.0",
+        "version": "10.0.0",
         "scrutiny_1_algebraic_xl_and_minrank_on_zkp": scrutiny_algebraic_xl_on_zkp_sd(),
         "scrutiny_2_albrecht_lattice_suite_on_plain_lwe": scrutiny_albrecht_lattice_suite(),
         "scrutiny_3_qc_sd_doom_bjmm_bothmay_gjs": scrutiny_code_kem_attacks(),

@@ -141,31 +141,48 @@ def prod_dist(d1, d2):
     return out
 
 
-def exact_lwe_v5_dfr_log2(eta: int, d_pk: int, d_ct: int, n_dim: int) -> float:
+def exact_lwe_v10_e8_dfr_log2(eta: int, d_pk: int, d_ct: int, d_c: int, n_dim: int) -> float:
     cbd = cbd_dist(eta)
     pd = prod_dist(cbd, cbd)
     s_pk = 16 - d_pk
     s_ct = 16 - d_ct
+    s_c = 16 - d_c
     r_pk = {x: 1.0 / (1 << s_pk) for x in range(-(1 << (s_pk - 1)), 1 << (s_pk - 1))}
     r_ct = {x: 1.0 / (1 << s_ct) for x in range(-(1 << (s_ct - 1)), 1 << (s_ct - 1))}
+    r_c = {x: 1.0 / (1 << s_c) for x in range(-(1 << (s_c - 1)), 1 << (s_c - 1))}
     e_pk = prod_dist(r_pk, cbd)
     e_ct = prod_dist(r_ct, cbd)
-    thresh = 2047 - 128 - eta
-    best = 0.0
-    for step in range(1, 500):
-        t = step * 0.002
+
+    def log_mgf_coord(t: float) -> float:
         m1 = sum(p * math.exp(t * x) for x, p in pd.items())
         m2 = sum(p * math.exp(t * x) for x, p in e_pk.items())
         m3 = sum(p * math.exp(t * x) for x, p in e_ct.items())
-        val = (
+        m4 = sum(p * math.exp(t * x) for x, p in cbd.items())
+        m5 = sum(p * math.exp(t * x) for x, p in r_c.items())
+        return (
             2 * n_dim * math.log(m1)
             + n_dim * math.log(m2)
             + n_dim * math.log(m3)
-            - t * thresh
-        ) / math.log(2.0) + 1.0 + math.log2(128.0)
-        if val < best:
-            best = val
-    return best
+            + math.log(m4)
+            + math.log(m5)
+        )
+
+    best_t1 = 0.0
+    for step in range(1, 500):
+        t = step * 0.0005
+        val = (2.0 * log_mgf_coord(t) - t * 4096.0) / math.log(2.0)
+        if val < best_t1:
+            best_t1 = val
+
+    best_t2 = 0.0
+    for step in range(1, 500):
+        t = step * 0.0005
+        val = (8.0 * log_mgf_coord(t) - t * 8192.0) / math.log(2.0)
+        if val < best_t2:
+            best_t2 = val
+
+    p_block = 112.0 * (2.0 ** best_t1) + 128.0 * (2.0 ** best_t2)
+    return math.log2(16.0 * p_block)
 
 
 def hqc_dfr_log2(p: int, w: int, wr: int, we: int, n1: int, k1: int, m_rep: int):
@@ -211,9 +228,9 @@ def main():
     zkp_k = 468
     zkp_m = zkp_n - zkp_k
     zkp_w = zkp_blocks * zkp_bw
-    zkp_trees, zkp_depth, zkp_grind = 36, 14, 16
+    zkp_trees, zkp_depth, zkp_grind = 34, 15, 16
     zkp_eff_bits = zkp_trees * zkp_depth + zkp_grind
-    zkp_q256_trees, zkp_q256_depth, zkp_q256_grind = 36, 14, 16
+    zkp_q256_trees, zkp_q256_depth, zkp_q256_grind = 34, 15, 16
     zkp_q256_eff_bits = zkp_q256_trees * zkp_q256_depth + zkp_q256_grind
     zkp_gv = fq_gv_distance(zkp_n, zkp_m, 256)
     zkp_ent_reg = zkp_blocks * (log2_comb(zkp_bn, zkp_bw) + zkp_bw * math.log2(255.0))
@@ -237,9 +254,9 @@ def main():
     mldsa87_beta, mldsa87_cl, mldsa87_qu, _, mldsa87_paranoid = lwe_core_svp(
         7 * 256, 8380417, math.sqrt(2.0)
     )
-    plwe_dfr_log2 = exact_lwe_v5_dfr_log2(2, 14, 14, plwe_n)
+    plwe_dfr_log2 = exact_lwe_v10_e8_dfr_log2(2, 13, 14, 10, plwe_n)
 
-    slh_fors_log2 = fors_forgery_log2(70, 38, 15, 64)
+    slh_fors_log2 = fors_forgery_log2(72, 37, 15, 64)
 
     l_sun = 3.828e26
     secs_10ky = 10_000.0 * 31_557_600.0
@@ -259,7 +276,7 @@ def main():
 
     report = {
         "suite": "BastionPQ-512",
-        "version": "9.14.0",
+        "version": "10.0.0",
         "maturity": "experimental-research-prototype",
         "kardashev_ii_solar_dyson_10000y_physics": {
             "solar_luminosity_watts": l_sun,
@@ -295,8 +312,12 @@ def main():
             "dimension_n": plwe_n,
             "modulus_q": 65536,
             "eta": 2,
-            "d_pk_bits": 14,
+            "d_pk_bits": 13,
             "d_ct_bits": 14,
+            "d_c_bits": 10,
+            "quantizer": "8D-E8-Optimal-Sphere-Packing",
+            "mbar": 11,
+            "nbar": 12,
             "bkz_beta": plwe_beta,
             "primal_classical_0292_bits": round(plwe_cl, 2),
             "primal_quantum_0265_bits": round(plwe_qu, 2),
@@ -304,9 +325,9 @@ def main():
             "dual_classical_0292_bits": round(plwe_dual_cl, 2),
             "dual_paranoid_02075_bits": round(plwe_dual_paranoid, 2),
             "dfr_log2": round(plwe_dfr_log2, 2),
-            "pk_bytes": 52032,
-            "ct_bytes": 26112,
-            "total_wire_pk_plus_ct_bytes": 78144,
+            "pk_bytes": 36256,
+            "ct_bytes": 35888,
+            "total_wire_pk_plus_ct_bytes": 72144,
         },
         "zkp_sd_sig": {
             "lattice_free": True,
@@ -339,8 +360,8 @@ def main():
             "q256_classical_soundness_bits": round(zkp_q256_soundness_qs, 2),
             "q256_qrom_grover_soundness_bits": round(zkp_q256_soundness_qs / 2.0, 2),
             "pk_bytes": 612,
-            "exact_sig_bytes": 69212,
-            "total_wire_bytes": 69824,
+            "exact_sig_bytes": 67490,
+            "total_wire_bytes": 68102,
         },
         "slh_512_sig": {
             "lattice_free": True,
@@ -350,26 +371,26 @@ def main():
             "wots_w": 256,
             "wots_c_len": 64,
             "wots_c_target_sum": 8160,
-            "hypertree_h": 70,
-            "layers_d": 10,
-            "fors_c_effective_k": 38,
-            "fors_c_explicit_trees": 37,
+            "hypertree_h": 72,
+            "layers_d": 8,
+            "fors_c_effective_k": 37,
+            "fors_c_explicit_trees": 36,
             "fors_a": 15,
             "fors_forgery_log2_at_2p64_sigs": round(slh_fors_log2, 2),
             "pk_bytes": 128,
-            "exact_sig_bytes": 83440,
-            "total_wire_pk_plus_sig_bytes": 83568,
+            "exact_sig_bytes": 74344,
+            "total_wire_pk_plus_sig_bytes": 74472,
         },
         "wire_size_summary": {
             "bastion_code_512_zero_lattice_kem_wire_bytes": 67727,
-            "bastion_kem_512_hybrid_wire_bytes": 145871,
-            "bastion_tri_kem_512_wire_bytes": 182939,
-            "bastion_zkp_sd_512_wire_bytes": 69824,
-            "bastion_slh_512_v97_wire_bytes": 83568,
+            "bastion_kem_512_hybrid_wire_bytes": 139871,
+            "bastion_tri_kem_512_wire_bytes": 176939,
+            "bastion_zkp_sd_512_wire_bytes": 68102,
+            "bastion_slh_512_v10_wire_bytes": 74472,
             "bastion_sig_512_compact_pk_bytes": 64,
             "bastion_sig_512_full_pk_bytes": 740,
-            "bastion_sig_512_sig_bytes": 152660,
-            "bastion_sig_512_self_contained_wire_bytes": 153400,
+            "bastion_sig_512_sig_bytes": 141842,
+            "bastion_sig_512_self_contained_wire_bytes": 142582,
         },
         "nist_baselines": {
             "ml_kem_1024_classical_core_svp": round(mlkem1024_cl, 2),

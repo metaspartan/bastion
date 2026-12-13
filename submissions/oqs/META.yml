@@ -1,5 +1,5 @@
 name: BastionPQ-512
-version: 9.14.0
+version: 10.0.0
 maturity: experimental-research-prototype
 type: hybrid-pqc-suite
 claimed-nist-level: 5+
@@ -49,22 +49,22 @@ kems:
     profile: HybridDefenseInDepth
     lattice-free: false
     structured-ring-free: true
-    length-public-key: 74629
+    length-public-key: 58853
     length-secret-key: 64
-    length-ciphertext: 71242
-    length-wire-pk-plus-ct: 145871
+    length-ciphertext: 81018
+    length-wire-pk-plus-ct: 139871
     length-shared-secret: 64
     assumptions:
       - Quasi-Cyclic Syndrome Decoding (p=180259, w=269, wr=275; conservative DOOM+BJMM 517.8b C / 258.9b Q)
-      - Unstructured Plain-LWE (n=1856, q=65536, eta=2, 14b PK / 14b CT; Primal 263.7b / DS20 256.3b / Dual 262.3b paranoid 0.2075-beta)
+      - Unstructured Plain-LWE (n=1856, q=65536, eta=2, 8D E8 quantizer, 13b PK / 14b CT / 10b C; Primal 264.9b / DS20 257.5b / Dual 263.7b paranoid 0.2075-beta)
   - name: BastionTriKEM-512
     profile: HybridDefenseInDepth
     lattice-free: false
     structured-ring-free: true
-    length-public-key: 93131
+    length-public-key: 77355
     length-secret-key: 64
-    length-ciphertext: 89808
-    length-wire-pk-plus-ct: 182939
+    length-ciphertext: 99584
+    length-wire-pk-plus-ct: 176939
     length-shared-secret: 64
     assumptions:
       - Unstructured Plain-LWE-1856 + Zero-Lattice HQC (p=180259) + Zero-Lattice QC-MDPC BIKE (r=148013) 3-way combiner
@@ -86,20 +86,20 @@ signatures:
     structured-ring-free: true
     length-public-key: 612
     length-secret-key: 64
-    length-signature-exact: 69212
-    length-wire-pk-plus-sig: 69824
+    length-signature-exact: 67490
+    length-wire-pk-plus-sig: 68102
     assumptions:
-      - VOLEitH + QuickSilver over 4-Block F256 SD (36 trees x depth 14 + 16b grind, GF(2^520), 259.5b QROM FS / 263.4b Q ISD)
+      - VOLEitH + QuickSilver over 4-Block F256 SD (34 trees x depth 15 + 16b grind, zero-h1, GF(2^520), 262.5b QROM FS / 263.4b Q ISD)
   - name: BastionZKP-SD-512-Q256
     profile: ZeroLattice
     lattice-free: true
     structured-ring-free: true
     length-public-key: 612
     length-secret-key: 64
-    length-signature-exact: 69212
-    length-wire-pk-plus-sig: 69824
+    length-signature-exact: 67490
+    length-wire-pk-plus-sig: 68102
     assumptions:
-      - VOLEitH + QuickSilver over 4-Block F256 SD (36 trees x depth 14 + 16b grind, GF(2^520), 259.5b QROM FS / 263.4b Q ISD)
+      - VOLEitH + QuickSilver over 4-Block F256 SD (34 trees x depth 15 + 16b grind, zero-h1, GF(2^520), 262.5b QROM FS / 263.4b Q ISD)
   - name: BastionMQ-512
     profile: ZeroLattice
     lattice-free: true
@@ -118,14 +118,14 @@ signatures:
     length-public-key-compact: 64
     length-public-key-full: 740
     length-secret-key: 64
-    length-signature-exact: 152660
-    length-wire-self-contained-pk-plus-sig: 153400
+    length-signature-exact: 141842
+    length-wire-self-contained-pk-plus-sig: 142582
     assumptions:
-      - Dual-Hash Stateless Hypertree WOTS+C / FORS+C (SHA3-512 + BLAKE3-512, n=64, h=70, d=10, w=256, 83440 B)
-      - VOLEitH + QuickSilver 4-Block F256 SD (69212 B, 259.5b QROM)
+      - Dual-Hash Stateless Hypertree WOTS+C / FORS+C (SHA3-512 + BLAKE3-512, n=64, h=72, d=8, w=256, 74344 B)
+      - VOLEitH + QuickSilver 4-Block F256 SD (67490 B, 262.5b QROM)
 implementations:
   - name: clean-rust-c99-abi
-    version: 9.14.0
+    version: 10.0.0
     zero-lattice-build-flag: cargo build -p bastion-pq --no-default-features
     supported-platforms:
       - architecture: x86_64

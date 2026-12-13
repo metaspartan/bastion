@@ -278,3 +278,58 @@ fn prop_ct_sort_usize_all_lengths_0_to_65_duplicates_and_max() {
         assert_eq!(v, expected, "ct_sort_usize mismatch at len={}", len);
     }
 }
+
+#[cfg(feature = "plain-lwe")]
+#[test]
+fn prop_e8_quantizer_10000_trials_and_coding_gain_boundary() {
+    let mut state = 0xD1B5_4A32_D192_ED03u64;
+    let mut next_u32 = || {
+        state = state
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        (state >> 32) as u32
+    };
+    for edge in [0u32, 1, 0xFFFF_FFFF, 0x8000_0000, 0x7FFF_FFFF, 0xA5A5_5A5A, 0x1234_5678] {
+        let enc = plain_lwe_kem::e8_encode_u32(edge);
+        assert_eq!(plain_lwe_kem::e8_decode_u32_ct(&enc), edge);
+    }
+    for _ in 0..10_000 {
+        let msg = next_u32();
+        let enc = plain_lwe_kem::e8_encode_u32(msg);
+        assert_eq!(plain_lwe_kem::e8_decode_u32_ct(&enc), msg);
+
+        let mut noisy = enc;
+        for c in &mut noisy {
+            let e = ((next_u32() % 2001) as i32) - 1000;
+            *c = c.wrapping_add(e as i16 as u16);
+        }
+        assert_eq!(plain_lwe_kem::e8_decode_u32_ct(&noisy), msg);
+
+        let mut spike = enc;
+        let idx = (next_u32() & 7) as usize;
+        let sign = if (next_u32() & 1) == 0 { 2800i16 } else { -2800i16 };
+        spike[idx] = spike[idx].wrapping_add(sign as u16);
+        assert_eq!(plain_lwe_kem::e8_decode_u32_ct(&spike), msg);
+    }
+}
+
+#[cfg(feature = "plain-lwe")]
+#[test]
+fn prop_plain_lwe_13bit_and_10bit_exhaustive_roundtrip() {
+    let mut all13 = Vec::with_capacity(8192);
+    for v in 0u16..8192 {
+        all13.push(v << 3);
+    }
+    let packed13 = plain_lwe_kem::pack_13bit(&all13);
+    assert_eq!(packed13.len(), 8192 * 13 / 8);
+    assert_eq!(plain_lwe_kem::unpack_13bit(&packed13), all13);
+
+    for base in (0u16..1024).step_by(plain_lwe_kem::PLWE_C_ENTRIES) {
+        let mut block = [0u16; plain_lwe_kem::PLWE_C_ENTRIES];
+        for i in 0..plain_lwe_kem::PLWE_C_ENTRIES {
+            block[i] = (base + i as u16) & 0x03FF;
+        }
+        let packed10 = plain_lwe_kem::pack_10bit(&block);
+        assert_eq!(plain_lwe_kem::unpack_10bit(&packed10), block);
+    }
+}

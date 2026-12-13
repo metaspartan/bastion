@@ -1,6 +1,6 @@
 # BastionPQ-512 Formal Cryptographic Specification
 
-**Version:** 9.14.0  
+**Version:** 10.0.0  
 **Status:** Experimental Research Prototype (Not Production Audited)  
 **Author & Copyright:** Carsen Klock (2026)  
 **License:** MIT
@@ -9,7 +9,7 @@
 
 ## 1. Scope, Profiles, and Security Objectives
 
-BastionPQ-512 `v9.14.0` defines an experimental, zero-dependency post-quantum cryptographic suite engineered around four goals:
+BastionPQ-512 `v10.0.0` defines an experimental, zero-dependency post-quantum cryptographic suite engineered around four goals:
 
 1. **Conservative $\ge 256$-Bit Quantum Floor Across Every Primary Suite Primitive:** Every primary suite primitive (`BastionKEM-512`, `BastionTriKEM-512`, `BastionCode-512`, `BastionBIKE-512`, `BastionZeroLatticeKEM-512`, `BastionPlainLWE-1856`, `BastionSig-512`, `BastionSLH-512`, `BastionZKP-SD-512`, `BastionMQ-512` family, `BastionDualMQ-512`, `BastionAEAD-512`, `BastionAEAD-512-SIV`, `BastionHash-512`) clears **$\ge 256$ bits of quantum/QROM security** under conservative lower-bound estimators (DOOM + sub-linear BJMM, regular split-weight BJMM, Thomae-Wolf XL / MinRank, and Albrecht Primal + Dual paranoid `0.2075·β` quantum-walk LWE), placing generic-search work above the 10,000-year Full Solar Dyson Sphere Margolus-Levitin bound ($2^{238.72}$ ops).
 2. **Zero Structured Cyclotomic Rings:** No Ring-LWE, Module-LWE, or NTRU polynomial rings.
@@ -54,9 +54,9 @@ Combines NIST FIPS 202 `SHA3-512` / `SHAKE256` with `BLAKE3` via domain-separate
 | Parameter | Value | Justification |
 | :--- | :--- | :--- |
 | Matrix dimension $n$ / modulus $q$ | $1856$, $q = 65{,}536 = 2^{16}$ | Dense unstructured $A \in \mathbb{Z}_{65536}^{1856 \times 1856}$ |
-| Noise & packing | $\eta = 2$ ($\sigma = 1.0$), $\bar{m}=8, \bar{n}=16$ (4 bits/entry) | Primal uSVP $\beta = 1277$ (`264.98b` paranoid), tight DS20 $\beta = 1241$ (**`257.51b` paranoid `0.2075β`**) |
-| Compression | Symmetric 14-bit `b_mat` (PK), 14-bit `bp_mat` (CT), 8-bit `c_mat` | Exact MGF Chernoff **$\text{DFR} \le 2^{-271.71}$** ($|e| \le 2047$ proven in Lean 4) |
-| PK / CT / Total Wire / SS | **52,032 B** / **26,112 B** / **78,144 B** / 64 B | Compact secret seed: 64 B |
+| Noise & packing | $\eta = 2$ ($\sigma = 1.0$), $\bar{m}=11, \bar{n}=12$, 16 $\times$ 8D $E_8$ blocks (512 bits) | Primal uSVP $\beta = 1277$ (`264.98b` paranoid), tight DS20 $\beta = 1241$ (**`257.51b` paranoid `0.2075β`**) |
+| Compression | 8D $E_8$ sphere-packing quantizer (+3.01 dB coding gain), 13-bit `b_mat` (PK), 14-bit `bp_mat` (CT), 10-bit `c_mat` | Exact 240-hyperplane $E_8$ MGF Chernoff **$\text{DFR} \le 2^{-342.8}$** ($E_8$ min norm $\ge 2$ proven in Lean 4) |
+| PK / CT / Total Wire / SS | **36,256 B** / **35,888 B** / **72,144 B** / 64 B | Compact secret seed: 64 B |
 
 ---
 
@@ -64,9 +64,9 @@ Combines NIST FIPS 202 `SHA3-512` / `SHAKE256` with `BLAKE3` via domain-separate
 
 All multi-pillar KEM combiners mix the raw XOR of component shared secrets with a transcript- and PK-bound dual-hash KDF (`xor_mix ^ H(ss_i || ct || pk)`), formally verified bijective in `Combiners.lean`:
 
-- **`BastionKEM-512`** (`Code-512` + `PlainLWE-1856`): **PK = 74,629 B**, **CT = 71,242 B**, **Wire = 145,871 B**.
+- **`BastionKEM-512`** (`Code-512` + `PlainLWE-1856`): **PK = 58,853 B**, **CT = 81,018 B**, **Wire = 139,871 B**.
 - **`BastionZeroLatticeKEM-512`** (`BIKE-512` + `Code-512`, 0% lattice): **PK = 41,099 B**, **CT = 63,696 B**, **Wire = 104,795 B**.
-- **`BastionTriKEM-512`** (`PlainLWE-1856` + `Code-512` + `BIKE-512`, 3-pillar): **PK = 93,131 B**, **CT = 89,808 B**, **Wire = 182,939 B**.
+- **`BastionTriKEM-512`** (`PlainLWE-1856` + `Code-512` + `BIKE-512`, 3-pillar): **PK = 77,355 B**, **CT = 99,584 B**, **Wire = 176,939 B**.
 
 ---
 
@@ -76,8 +76,8 @@ All multi-pillar KEM combiners mix the raw XOR of component shared secrets with 
 | :--- | :--- | :--- |
 | Hash node size $n$ | $64$ bytes (512 bits) | 512b classical / 256b Grover quantum (`SHA3-512` + `BLAKE3-512`) |
 | WOTS+C parameter $w$ | $256$ ($\ell_1 = 64, \ell_2 = 0$, target sum $S = 8160$) | Checksum-free via 32-bit counter grinding (`wots_c_unforgeability` proven in Lean 4) |
-| Hypertree $(h, d, h')$ / FORS+C | $(70, 10, 7)$ / 37 explicit trees ($a = 15$) + 15-bit PoW (`k_eff = 38`) | FORS forgery $\le 2^{-515.99}$ at $2^{64}$ sigs (**258.0b Q**) |
-| PK / Exact Signature / Total Wire | 128 B / **83,440 B** / **83,568 B** | 100% lattice-free |
+| Hypertree $(h, d, h')$ / FORS+C | $(72, 8, 9)$ / 36 explicit trees ($a = 15$) + 15-bit PoW (`k_eff = 37`) | FORS forgery $\le 2^{-515.01}$ at $2^{64}$ sigs (**257.5b Q**) |
+| PK / Exact Signature / Total Wire | 128 B / **74,344 B** / **74,472 B** | 100% lattice-free |
 
 ---
 
@@ -87,8 +87,8 @@ All multi-pillar KEM combiners mix the raw XOR of component shared secrets with 
 | :--- | :--- | :--- |
 | Extension field | $\mathbb{F}_{2^{520}} = \mathbb{F}_{2^8}[Y]/(Y^{65} + Y^3 + \text{0x4B})$ | Rabin-verified irreducible over $\mathbb{F}_{2^8}$ |
 | Split-weight code | $B = 4, b_n = 254, b_w = 106$ ($n = 1016, k = 468, m = 548, w = 424$) | **518.0b C / 259.0b Q** conservative regular-BJMM |
-| VOLEitH trees / depth / grind | $\tau = 36, d = 14, g = 16$ (`36×14+16 = 520b`) | **519.0b C / 259.5b QROM** soundness (clears $2^{238.72}$ Solar Dyson standalone) |
-| PK / Exact Sig / Total Wire | **612 B** / **69,212 B** / **69,824 B** | Compact secret seed: 64 B |
+| VOLEitH trees / depth / grind | $\tau = 34, d = 15, g = 16$ (`34×15+16 = 526b`), zero-`h1` 136 B header | **525.0b C / 262.5b QROM** soundness (clears $2^{238.72}$ Solar Dyson standalone) |
+| PK / Exact Sig / Total Wire | **612 B** / **67,490 B** / **68,102 B** | Compact secret seed: 64 B |
 
 ---
 
@@ -105,6 +105,6 @@ All multi-pillar KEM combiners mix the raw XOR of component shared secrets with 
 
 ## 10. Dual Signatures (`BastionSig-512` & `BastionDualMQ-512`) & AEAD (`BastionAEAD-512` / `SIV`)
 
-- **`BastionSig-512`** (`SLH-512` + `ZKP-SD-512`, 0% lattice): 64 B compact PK commit (740 B full PK), **152,660 B** signature (`153,400 B` self-contained envelope, `153,404 B` C99 `crypto_sign` wire with 4-byte length prefix).
-- **`BastionDualMQ-512`** (`MQ-Tiny` + `ZKP-SD-512`, 0% lattice): 64 B compact PK commit, **69,765 B** signature.
+- **`BastionSig-512`** (`SLH-512` + `ZKP-SD-512`, 0% lattice): 64 B compact PK commit (740 B full PK), **141,842 B** signature (`142,582 B` self-contained envelope, `142,586 B` C99 `crypto_sign` wire with 4-byte length prefix).
+- **`BastionDualMQ-512`** (`MQ-Tiny` + `ZKP-SD-512`, 0% lattice): 64 B compact PK commit, **68,043 B** signature.
 - **`BastionAEAD-512` & `BastionAEAD-512-SIV`:** 64 B key, 32 B nonce, 64 B CMT-4 key-committing tag/SIV, dual-family XOF keystream with constant-time tag verification.

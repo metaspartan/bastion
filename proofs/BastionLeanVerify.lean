@@ -32,6 +32,17 @@ def main : IO Unit := do
   let packed14 := pack14Spec vals14
   let unpacked14 := unpack14Spec packed14
 
+  let vals13 : Array UInt16 := #[
+    round13U16 0, round13U16 1234, round13U16 32767, round13U16 65528,
+    round13U16 4099, round13U16 16386, round13U16 50001, round13U16 65535
+  ]
+  let packed13 := pack13Spec vals13
+  let unpacked13 := unpack13Spec packed13
+  let e8In : UInt32 := 0xA53C91E7
+  let e8Enc := e8EncodeU32Spec e8In
+  let e8Noisy := (e8Enc.set! 0 (e8Enc.getD 0 0 + 2750)).set! 3 (e8Enc.getD 3 0 - 600)
+  let e8Dec := e8DecodeU32Spec e8Noisy
+
   let mut wotsMsg : Array UInt8 := #[]
   for i in [:64] do
     wotsMsg := wotsMsg.push ((i * 29 + 5) % 256).toUInt8
@@ -50,7 +61,7 @@ def main : IO Unit := do
   let gf16Invs := (#[1, 2, 5, 9, 13, 15] : Array UInt8).map gf16InvU8
 
   IO.println "{"
-  IO.println "  \"suite_version\": \"9.14.0\","
+  IO.println "  \"suite_version\": \"10.0.0\","
   IO.println s!"  \"gf16_muls\": \"{bytesToHex gf16Muls}\","
   IO.println s!"  \"gf16_invs\": \"{bytesToHex gf16Invs}\","
   IO.println s!"  \"gf256_muls\": \"{bytesToHex gf256Muls}\","
@@ -59,6 +70,10 @@ def main : IO Unit := do
   IO.println s!"  \"f520_mul\": \"{bytesToHex c520}\","
   IO.println s!"  \"pack14_hex\": \"{bytesToHex packed14}\","
   IO.println s!"  \"unpack14_u16\": [{unpacked14.getD 0 0}, {unpacked14.getD 1 0}, {unpacked14.getD 2 0}, {unpacked14.getD 3 0}, {unpacked14.getD 4 0}, {unpacked14.getD 5 0}, {unpacked14.getD 6 0}, {unpacked14.getD 7 0}],"
+  IO.println s!"  \"pack13_hex\": \"{bytesToHex packed13}\","
+  IO.println s!"  \"unpack13_u16\": [{unpacked13.getD 0 0}, {unpacked13.getD 1 0}, {unpacked13.getD 2 0}, {unpacked13.getD 3 0}, {unpacked13.getD 4 0}, {unpacked13.getD 5 0}, {unpacked13.getD 6 0}, {unpacked13.getD 7 0}],"
+  IO.println s!"  \"e8_enc\": [{e8Enc.getD 0 0}, {e8Enc.getD 1 0}, {e8Enc.getD 2 0}, {e8Enc.getD 3 0}, {e8Enc.getD 4 0}, {e8Enc.getD 5 0}, {e8Enc.getD 6 0}, {e8Enc.getD 7 0}],"
+  IO.println s!"  \"e8_dec\": {e8Dec},"
   IO.println s!"  \"wots_c_sum\": {wotsSum},"
   IO.println s!"  \"wots_first4\": [{wotsDigits.getD 0 0}, {wotsDigits.getD 1 0}, {wotsDigits.getD 2 0}, {wotsDigits.getD 3 0}],"
   IO.println s!"  \"shamir_3of5_lagrange_zero\": {shamirZero.toNat},"

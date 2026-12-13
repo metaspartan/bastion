@@ -18,4 +18,4 @@ Security researchers, cryptanalysts, and formal verification engineers are stron
 
 | Version | Status |
 | :--- | :--- |
-| `9.14.x` | Supported |
+| `10.0.x` | Supported |

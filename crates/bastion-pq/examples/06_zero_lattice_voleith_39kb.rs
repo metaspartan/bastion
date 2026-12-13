@@ -24,15 +24,15 @@ fn main() -> Result<(), &'static str> {
 
     let mut nonce = [0u8; 32];
     drbg.fill_bytes(&mut nonce);
-    let pt = b"100% lattice-free KEM + 69,212 B 259.5b-QROM VOLEitH ZKP + 512-bit AEAD-SIV";
-    let sealed = aead::encrypt_siv(&ss_sender, &nonce, b"zero-lattice-v9", pt);
-    let opened = aead::decrypt_siv(&ss_receiver, &nonce, b"zero-lattice-v9", &sealed)?;
+    let pt = b"100% lattice-free KEM + 67,490 B 262.5b-QROM VOLEitH ZKP + 512-bit AEAD-SIV";
+    let sealed = aead::encrypt_siv(&ss_sender, &nonce, b"zero-lattice-v10", pt);
+    let opened = aead::decrypt_siv(&ss_receiver, &nonce, b"zero-lattice-v10", &sealed)?;
     assert_eq!(opened, pt);
 
     println!("Example 06 PASSED (Profile={}, has_lattice_leg={}):", ACTIVE_PROFILE, HAS_UNSTRUCTURED_LATTICE_LEG);
     println!("  BastionCode-512 KEM:        PK={} B, CT={} B, Wire={} B", code_kem::CODE_PK_BYTES, code_kem::CODE_CT_BYTES, code_kem::CODE_PK_BYTES + code_kem::CODE_CT_BYTES);
-    println!("  BastionZKP-SD-512 v9:       PK={} B, Sig={} B, Wire={} B (Full 259.5b QROM)", zkp_sd_sig::ZKP_PK_BYTES, sig.len(), zkp_sd_sig::ZKP_PK_BYTES + sig.len());
-    println!("  BastionZKP-SD-512-Q256:     PK={} B, Sig={} B, Wire={} B (Full 259.5b QROM)", zkp_sd_sig::ZKP_PK_BYTES, sig_q256.len(), zkp_sd_sig::ZKP_PK_BYTES + sig_q256.len());
+    println!("  BastionZKP-SD-512 v10:      PK={} B, Sig={} B, Wire={} B (Full 262.5b QROM)", zkp_sd_sig::ZKP_PK_BYTES, sig.len(), zkp_sd_sig::ZKP_PK_BYTES + sig.len());
+    println!("  BastionZKP-SD-512-Q256:     PK={} B, Sig={} B, Wire={} B (Full 262.5b QROM)", zkp_sd_sig::ZKP_PK_BYTES, sig_q256.len(), zkp_sd_sig::ZKP_PK_BYTES + sig_q256.len());
     println!("  BastionAEAD-512-SIV:        Authenticated {} bytes", pt.len());
     Ok(())
 }

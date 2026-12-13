@@ -136,4 +136,20 @@ theorem bastion_v97_exact_wire_and_soundness_identities :
     45130 + 26112 = 71242 := by
   decide
 
+set_option exponentiation.threshold 512 in
+theorem bastion_v10_exact_wire_and_soundness_identities :
+    34 * 15 + 16 = 526 ∧
+    34 * 15 = 510 ∧
+    510 ≤ 520 ∧
+    136 + 65 + 892 + 33 * 957 + 34 * (15 * 64 + 64) = 67490 ∧
+    64 + 8 + 36 * 16 * 64 + 8 * (4 + (64 + 9) * 64) = 74344 ∧
+    8 + 74344 + 67490 = 141842 ∧
+    4 + 740 + 141842 = 142586 ∧
+    553 + 67490 = 68043 ∧
+    64 + (1856 * 12 * 13) / 8 = 36256 ∧
+    (11 * 1856 * 14) / 8 + (128 * 10) / 8 = 35888 ∧
+    22597 + 36256 = 58853 ∧
+    45130 + 35888 = 81018 := by
+  decide
+
 end BastionProofs.FullStack

@@ -72,6 +72,12 @@ theorem bastion_trikem_exact_wire_sizes :
     26112 + 45130 + 18566 = 89808 := by
   decide
 
+theorem bastion_trikem_v10_exact_wire_sizes :
+    36256 + 22597 + 18502 = 77355 ∧
+    35888 + 45130 + 18566 = 99584 ∧
+    77355 + 99584 = 176939 := by
+  decide
+
 def ctBitU64Spec (idx : Nat) : BitVec 64 :=
   let b : BitVec 64 := BitVec.ofNat 64 (idx % 64)
   let v0 : BitVec 64 := 1#64

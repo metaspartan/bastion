@@ -53,7 +53,7 @@ def main():
         assert rq["msg"] == rs["msg"]
         mlen = int(rs["mlen"])
         smlen = int(rs["smlen"])
-        assert smlen == 4 + 740 + 152660 + mlen, f"Unexpected smlen={smlen} for mlen={mlen}"
+        assert smlen == 4 + 740 + 141842 + mlen, f"Unexpected smlen={smlen} for mlen={mlen}"
         verify_hex(rs["pk"], 64, f"sig[{i}].pk")
         verify_hex(rs["sk"], 64, f"sig[{i}].sk")
         verify_hex(rs["sm_prefix"], 64, f"sig[{i}].sm_prefix")
@@ -61,8 +61,8 @@ def main():
         seen_pk.add(rs["pk"])
 
     print("NIST PQC KAT (.req / .rsp) VERIFICATION PASSED:")
-    print(f"  KEM KAT records verified: {len(kem_rsp)} (BastionKEM-512 v9.14.0, PK=74629 B, CT=71242 B, SS=64 B)")
-    print(f"  SIG KAT records verified: {len(sig_rsp)} (BastionSig-512 v9.14.0, Compact PK=64 B, Full PK=740 B, Sig=152660 B)")
+    print(f"  KEM KAT records verified: {len(kem_rsp)} (BastionKEM-512 v10.0.0, PK=58853 B, CT=81018 B, SS=64 B)")
+    print(f"  SIG KAT records verified: {len(sig_rsp)} (BastionSig-512 v10.0.0, Compact PK=64 B, Full PK=740 B, Sig=141842 B)")
     return 0
 
 

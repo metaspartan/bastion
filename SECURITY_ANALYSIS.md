@@ -1,4 +1,4 @@
-# BastionPQ-512 Security Analysis & Cryptanalysis Report (`v9.14.0`)
+# BastionPQ-512 Security Analysis & Cryptanalysis Report (`v10.0.0`)
 
 **Status:** Experimental Research Prototype — Not Independently Audited  
 **Copyright (c) 2026 Carsen Klock — MIT License**
@@ -7,7 +7,7 @@
 
 ## 1. Threat Model & Scientific Posture
 
-BastionPQ-512 `v9.14.0` is an experimental research prototype engineered so that **every primary primitive clears $\ge 256$ bits of quantum security even under conservative lower-bound cryptanalytic estimators**, while avoiding structured cyclotomic polynomial rings and combining independent hard-problem families via Lean-4-checked reductions.
+BastionPQ-512 `v10.0.0` is an experimental research prototype engineered so that **every primary primitive clears $\ge 256$ bits of quantum security even under conservative lower-bound cryptanalytic estimators**, while avoiding structured cyclotomic polynomial rings and combining independent hard-problem families via Lean-4-checked reductions.
 
 - **Primary real-world risk:** Structural algebraic or algorithmic cryptanalysis (as historically seen with SIKE, Rainbow, and HAWK) and implementation side channels — **not** generic brute force.
 - **Unreviewed novel components:** `BastionZKP-SD-512` (VOLE-in-the-Head + QuickSilver over 4-block $\mathbb{F}_{2^8}$ SD) and the `BastionMQ-512` Whipped-UOV parameter sets have not undergone independent third-party cryptanalysis. Inside `BastionSig-512`, `BastionZKP-SD-512` is AND-combined with the conservative dual-hash hypertree `BastionSLH-512` so that a break of the ZKP leg alone cannot forge `BastionSig-512` (`Combiners.lean`). For zero-SPOF defense against unknown structural breaks, use `easy::seal_fortress` (`BastionTriKEM-512` + `BastionSig-512` + `BastionAEAD-512-SIV`).
@@ -50,20 +50,20 @@ All values below are reproducibly computed and asserted by [`analysis/security_e
 - Conservative DOOM+BJMM security: **`516.6b` classical / `258.3b` quantum** (`PK = 18,502 B`, `CT = 18,566 B`, `wire = 37,068 B`).
 
 ### 3.3 `BastionPlainLWE-1856` (Unstructured Lattice Leg — `plain-lwe` Feature)
-- $n = 1856, q = 65{,}536, \eta = 2$ ($\sigma = 1.0$), symmetric 14-bit PK (`52,032 B`), 14-bit CT (`26,112 B`), 8-bit `c_mat`.
+- $n = 1856, q = 65{,}536, \eta = 2$ ($\sigma = 1.0$), AM-GM balanced $\bar{m}=11, \bar{n}=12$ with 16 $\times$ 8D $E_8$ sphere-packing quantizer blocks (+3.01 dB coding gain), 13-bit PK (`36,256 B`), 14-bit CT + 10-bit `c_mat` (`35,888 B`, total wire `72,144 B`).
 - Albrecht-style lattice scrutiny (calibrated against ML-KEM-1024):
   - Primal uSVP (ADPS16): $\beta = 1277$ (`372.88b` classical / `264.98b` paranoid `0.2075β`).
   - Tight DS20 uSVP ($\sqrt{4/3}$): $\beta = 1241$ (`362.37b` classical / **`257.51b` paranoid `0.2075β`**).
   - Dual / Hybrid Dual-MITM: `358.84b` classical / **`263.66b`–`263.84b` paranoid quantum**.
-- Exact MGF Chernoff DFR (within Lean-proven $|e| \le 2047$ decode radius): **$\text{DFR} \le 2^{-271.71}$**.
+- Exact 240-hyperplane $E_8$ MGF Chernoff DFR (with Lean-proven $E_8$ minimum squared norm $\ge 2$): **$\text{DFR} \le 2^{-342.8}$**.
 
 ### 3.4 `BastionZKP-SD-512` (100% Lattice-Free VOLEitH + QuickSilver)
-- $B = 4$ blocks of $b_n = 254 < 256$, $b_w = 106$ ($n = 1016, k = 468, m = 548, w = 424$, `PK = 612 B`), irreducible $\mathbb{F}_{2^{520}} = \mathbb{F}_{2^8}[Y]/(Y^{65} + Y^3 + \text{0x4B})$, $\tau = 36$ GGM trees $\times 16{,}384$ leaves + 16-bit PoW grinding (`36 * 14 + 16 = 520b`).
-- Conservative regular-BJMM key recovery: **`518.0b` classical / `259.0b` quantum**; QuickSilver Fiat-Shamir soundness: **`519.0b` classical / `259.5b` QROM** in **`69,212 B`**.
+- $B = 4$ blocks of $b_n = 254 < 256$, $b_w = 106$ ($n = 1016, k = 468, m = 548, w = 424$, `PK = 612 B`), irreducible $\mathbb{F}_{2^{520}} = \mathbb{F}_{2^8}[Y]/(Y^{65} + Y^3 + \text{0x4B})$, $\tau = 34$ GGM trees $\times 32{,}768$ leaves + 16-bit PoW grinding (`34 * 15 + 16 = 526b`) with zero-`h1` 136-byte header.
+- Conservative regular-BJMM key recovery: **`518.0b` classical / `259.0b` quantum**; QuickSilver Fiat-Shamir soundness: **`525.0b` classical / `262.5b` QROM** in **`67,490 B`**.
 
 ### 3.5 `BastionSLH-512` (100% Lattice-Free WOTS-256+C / FORS+C Hypertree)
-- Dual `SHA3-512` + `BLAKE3-512` ($n = 64$ B), WOTS-256+C ($\ell = 64$, target sum `8160`), $(h=70, d=10, h'=7)$, FORS+C ($37$ trees of $a = 15$ + 15-bit PoW, $k_{\text{eff}} = 38$), **`83,440 B`** signature.
-- Grover preimage: **`256.0` bits**; FORS multi-target forgery at $2^{64}$ sigs: **$\le 2^{-515.99}$** (`258.0b` quantum).
+- Dual `SHA3-512` + `BLAKE3-512` ($n = 64$ B), WOTS-256+C ($\ell = 64$, target sum `8160`), $(h=72, d=8, h'=9)$, FORS+C ($36$ trees of $a = 15$ + 15-bit PoW, $k_{\text{eff}} = 37$), **`74,344 B`** signature.
+- Grover preimage: **`256.0` bits**; FORS multi-target forgery at $2^{64}$ sigs: **$\le 2^{-515.01}$** (`257.5b` quantum).
 
 ### 3.6 `BastionMQ-512` Family (100% Lattice-Free Whipped-UOV over $\mathbb{F}_{16}$)
 - All 4 emulsifier polynomials proven irreducible over $\mathbb{F}_{16}$; all profiles enforce $v = m$ against Rectangular MinRank and $n/o \ge 3.79 > 3$ against intersection attacks:
@@ -75,7 +75,7 @@ All values below are reproducibly computed and asserted by [`analysis/security_e
 
 Full JSON archive: [`analysis/simulation_results.json`](analysis/simulation_results.json) (`python analysis/attack_simulations.py`):
 - **Side-Channel Verification:**
-  - **19-Primitive `dudect` Welch's $t$-test (`bastion timing-audit`):** Randomized interleaved `AB`/`BA` 5%–95% trimmed timing checks across GF(16)/GF(256)/F264/F520 arithmetic, `ct_eq`, constant-time RS decoding, branchless MQ Gauss-Jordan solver, Batcher sort network, oblivious barrel rotations, sparse-to-dense expansion, constant-time fixed-weight samplers, and valid vs. invalid decapsulation across `Code-512`, `PlainLWE-1856`, and `BIKE-512` (`max |t| = 1.474 < 4.5`).
-  - **Compiled `-O3` x86_64 Assembly Gate (`analysis/asm_sidechannel_audit.py`):** Audits 299 secret-handling symbols for 0 hardware `DIV`, 0 secret variable shifts, 0 secret branches on sensitive kernels, and verified volatile stores + memory barriers on `zeroize_u64` / `zeroize_bytes`.
+  - **20-Primitive `dudect` Welch's $t$-test (`bastion timing-audit`):** Randomized interleaved `AB`/`BA` 5%–95% trimmed timing checks across GF(16)/GF(256)/F264/F520 arithmetic, `ct_eq`, constant-time RS decoding, branchless MQ Gauss-Jordan solver, Batcher sort network, oblivious barrel rotations, sparse-to-dense expansion, constant-time fixed-weight samplers, 8D $E_8$ lattice decoding (`e8_decode_u32_ct`), and valid vs. invalid decapsulation across `Code-512`, `PlainLWE-1856`, and `BIKE-512` (`max |t| < 4.5`).
+  - **Compiled `-O3` x86_64 Assembly Gate (`analysis/asm_sidechannel_audit.py`):** Audits 298 secret-handling symbols for 0 hardware `DIV`, 0 secret variable shifts, 0 secret branches on sensitive kernels (including `e8_decode_u32_ct` and `decode_d8_ct`), and verified volatile stores + memory barriers on `zeroize_u64` / `zeroize_bytes`.
   - **First-Order DPA Masking:** OS-entropy-seeded (`ct::fresh_mask_seed`) Boolean/arithmetic masking in `code_kem`, `plain_lwe_kem`, `mdpc_kem`, and `mq_sig`, formally proved in [`SideChannelMasking.lean`](proofs/BastionProofs/SideChannelMasking.lean).
 - **C99 FFI & Memory Safety:** 39-check adversarial C99 FFI torture harness (`submissions/nist/c99_ffi_adversarial_test.c`) + 183 Rust tests (including 256-iteration untrusted deserialization fuzz torture and `-C overflow-checks=on` verification) + 13 Lean 4 modules (35 Lake jobs, 0 `sorry`, 0 custom axioms). Physical EM/power oscilloscope lab evaluation on unshielded silicon remains outside automated software verification.

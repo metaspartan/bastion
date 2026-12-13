@@ -2,11 +2,11 @@
 #define SUPERCOP_BASTIONKEM512_API_H
 
 #define CRYPTO_SECRETKEYBYTES 64
-#define CRYPTO_PUBLICKEYBYTES 74629
-#define CRYPTO_CIPHERTEXTBYTES 71242
+#define CRYPTO_PUBLICKEYBYTES 58853
+#define CRYPTO_CIPHERTEXTBYTES 81018
 #define CRYPTO_BYTES 64
 #define CRYPTO_ALGNAME "BastionKEM-512"
-#define CRYPTO_VERSION "9.14.0"
+#define CRYPTO_VERSION "10.0.0"
 
 int crypto_kem_keypair(unsigned char *pk, unsigned char *sk);
 int crypto_kem_enc(unsigned char *ct, unsigned char *ss, const unsigned char *pk);
