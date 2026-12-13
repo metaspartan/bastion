@@ -18,8 +18,8 @@ fn main() -> Result<(), &'static str> {
 
     let mut drbg = rng::BastionDrbg::from_os()?;
     let (bob_rekey_pk, bob_rekey_sk) = code_kem::keygen_from_seed(drbg.next_64());
-    let rekey_ct = alice.rekey_initiate(&bob_rekey_pk, drbg.next_64());
-    bob.rekey_respond(&bob_rekey_sk, &rekey_ct);
+    let rekey_pkt = alice.try_rekey_initiate_authenticated(&bob_rekey_pk, drbg.next_64())?;
+    bob.rekey_respond_authenticated(&bob_rekey_sk, &rekey_pkt)?;
 
     let healed_pkt = alice.encrypt_next(b"chat-v3", b"Epoch 1 post-compromise healed payload");
     let healed_plain = bob.decrypt_next(b"chat-v3", &healed_pkt)?;

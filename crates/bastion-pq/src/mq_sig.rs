@@ -612,6 +612,14 @@ pub fn solve_linear_gf16_ct_for_audit(
 }
 
 fn solve_linear_gf16_ct(m: usize, cols: usize, mat_a: &[u8], rhs: &[u8]) -> Option<Vec<u8>> {
+    if m == 0
+        || cols == 0
+        || cols >= (u16::MAX as usize)
+        || mat_a.len() != m.saturating_mul(cols)
+        || rhs.len() != m
+    {
+        return None;
+    }
     let stride = cols + 1;
     let mut aug = vec![0u8; m * stride];
     for r in 0..m {
