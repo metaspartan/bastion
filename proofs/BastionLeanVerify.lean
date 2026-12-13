@@ -38,10 +38,10 @@ def main : IO Unit := do
   ]
   let packed13 := pack13Spec vals13
   let unpacked13 := unpack13Spec packed13
-  let e8In : UInt32 := 0xA53C91E7
-  let e8Enc := e8EncodeU32Spec e8In
-  let e8Noisy := (e8Enc.set! 0 (e8Enc.getD 0 0 + 2750)).set! 3 (e8Enc.getD 3 0 - 600)
-  let e8Dec := e8DecodeU32Spec e8Noisy
+  let leechIn : Nat := 0x0A53C91E74B28D6F019E2A4C771
+  let leechEnc := leech24EncodeSpec leechIn
+  let leechNoisy := ((leechEnc.set! 0 (leechEnc.getD 0 0 + 2750)).set! 7 (leechEnc.getD 7 0 - 600)).set! 19 (leechEnc.getD 19 0 + 500)
+  let leechDec := leech24DecodeSpec leechNoisy
 
   let mut wotsMsg : Array UInt8 := #[]
   for i in [:64] do
@@ -61,7 +61,7 @@ def main : IO Unit := do
   let gf16Invs := (#[1, 2, 5, 9, 13, 15] : Array UInt8).map gf16InvU8
 
   IO.println "{"
-  IO.println "  \"suite_version\": \"10.0.0\","
+  IO.println "  \"suite_version\": \"11.0.0\","
   IO.println s!"  \"gf16_muls\": \"{bytesToHex gf16Muls}\","
   IO.println s!"  \"gf16_invs\": \"{bytesToHex gf16Invs}\","
   IO.println s!"  \"gf256_muls\": \"{bytesToHex gf256Muls}\","
@@ -72,8 +72,8 @@ def main : IO Unit := do
   IO.println s!"  \"unpack14_u16\": [{unpacked14.getD 0 0}, {unpacked14.getD 1 0}, {unpacked14.getD 2 0}, {unpacked14.getD 3 0}, {unpacked14.getD 4 0}, {unpacked14.getD 5 0}, {unpacked14.getD 6 0}, {unpacked14.getD 7 0}],"
   IO.println s!"  \"pack13_hex\": \"{bytesToHex packed13}\","
   IO.println s!"  \"unpack13_u16\": [{unpacked13.getD 0 0}, {unpacked13.getD 1 0}, {unpacked13.getD 2 0}, {unpacked13.getD 3 0}, {unpacked13.getD 4 0}, {unpacked13.getD 5 0}, {unpacked13.getD 6 0}, {unpacked13.getD 7 0}],"
-  IO.println s!"  \"e8_enc\": [{e8Enc.getD 0 0}, {e8Enc.getD 1 0}, {e8Enc.getD 2 0}, {e8Enc.getD 3 0}, {e8Enc.getD 4 0}, {e8Enc.getD 5 0}, {e8Enc.getD 6 0}, {e8Enc.getD 7 0}],"
-  IO.println s!"  \"e8_dec\": {e8Dec},"
+  IO.println s!"  \"leech24_enc_first8\": [{leechEnc.getD 0 0}, {leechEnc.getD 1 0}, {leechEnc.getD 2 0}, {leechEnc.getD 3 0}, {leechEnc.getD 4 0}, {leechEnc.getD 5 0}, {leechEnc.getD 6 0}, {leechEnc.getD 7 0}],"
+  IO.println s!"  \"leech24_dec_hex\": \"{natToHex27 leechDec}\","
   IO.println s!"  \"wots_c_sum\": {wotsSum},"
   IO.println s!"  \"wots_first4\": [{wotsDigits.getD 0 0}, {wotsDigits.getD 1 0}, {wotsDigits.getD 2 0}, {wotsDigits.getD 3 0}],"
   IO.println s!"  \"shamir_3of5_lagrange_zero\": {shamirZero.toNat},"

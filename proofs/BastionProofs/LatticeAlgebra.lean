@@ -119,4 +119,188 @@ theorem e8_coding_gain_and_v10_sizes :
     72144 < 78144 := by
   decide
 
+def listIntSum : List Int → Int
+  | [] => 0
+  | x :: xs => x + listIntSum xs
+
+def listIntNormSq : List Int → Int
+  | [] => 0
+  | x :: xs => x * x + listIntNormSq xs
+
+def listIntCount (p : Int → Bool) : List Int → Nat
+  | [] => 0
+  | x :: xs => (if p x then 1 else 0) + listIntCount p xs
+
+theorem listIntNormSq_nonneg : ∀ (xs : List Int), 0 ≤ listIntNormSq xs
+  | [] => by simp [listIntNormSq]
+  | x :: xs => by
+    have hx := int_sq_nonneg x
+    have hxs := listIntNormSq_nonneg xs
+    simp only [listIntNormSq]
+    omega
+
+theorem listIntNormSq_parity : ∀ (xs : List Int), (listIntNormSq xs) % 2 = (listIntSum xs) % 2
+  | [] => by decide
+  | x :: xs => by
+    have ih := listIntNormSq_parity xs
+    have hp := int_sq_parity x
+    simp only [listIntNormSq, listIntSum]
+    omega
+
+theorem listIntNormSq_ge_one_of_mem_ne_zero : ∀ (xs : List Int),
+    (∃ x ∈ xs, x ≠ 0) → 1 ≤ listIntNormSq xs
+  | [], ⟨_, hx, _⟩ => by cases hx
+  | x :: xs, ⟨y, hy, hne⟩ => by
+    simp only [listIntNormSq]
+    have hx := int_sq_nonneg x
+    have hxs := listIntNormSq_nonneg xs
+    rcases List.mem_cons.mp hy with rfl | hmem
+    · have h1 := int_sq_ge_one y hne
+      omega
+    · have h2 := listIntNormSq_ge_one_of_mem_ne_zero xs ⟨y, hmem, hne⟩
+      omega
+
+theorem int_sq_ge_four_of_mod4_eq_two (a : Int) (h : a % 4 = 2) : 4 ≤ a * a := by
+  by_cases hpos : 2 ≤ a
+  · have hm : 2 * 2 ≤ a * a := Int.mul_le_mul hpos hpos (by omega) (by omega)
+    omega
+  · have hneg : 2 ≤ -a := by omega
+    have hm : 2 * 2 ≤ (-a) * (-a) := Int.mul_le_mul hneg hneg (by omega) (by omega)
+    have hsq : (-a) * (-a) = a * a := Int.neg_mul_neg a a
+    omega
+
+theorem int_sq_ge_nine_of_odd_not_pm1 (a : Int) (hodd : a % 2 = 1) (h1 : a ≠ 1) (hm1 : a ≠ -1) :
+    9 ≤ a * a := by
+  by_cases hpos : 3 ≤ a
+  · have hm : 3 * 3 ≤ a * a := Int.mul_le_mul hpos hpos (by omega) (by omega)
+    omega
+  · have hneg : 3 ≤ -a := by omega
+    have hm : 3 * 3 ≤ (-a) * (-a) := Int.mul_le_mul hneg hneg (by omega) (by omega)
+    have hsq : (-a) * (-a) = a * a := Int.neg_mul_neg a a
+    omega
+
+theorem listIntNormSq_ge_four_mul_mod4_two : ∀ (xs : List Int),
+    4 * (listIntCount (fun x => decide (x % 4 = 2)) xs : Int) ≤ listIntNormSq xs
+  | [] => by simp [listIntCount, listIntNormSq]
+  | x :: xs => by
+    have ih := listIntNormSq_ge_four_mul_mod4_two xs
+    have hx := int_sq_nonneg x
+    simp only [listIntCount, listIntNormSq]
+    by_cases h : x % 4 = 2
+    · have h4 := int_sq_ge_four_of_mod4_eq_two x h
+      simp only [h, decide_true, ↓reduceIte]
+      omega
+    · simp only [h, decide_false, Bool.false_eq_true, ↓reduceIte]
+      omega
+
+theorem leech24_case1_even_golay_norm_sq_ge_32 (xs : List Int)
+    (hgolay : 8 ≤ listIntCount (fun x => decide (x % 4 = 2)) xs) :
+    32 ≤ listIntNormSq xs := by
+  have h := listIntNormSq_ge_four_mul_mod4_two xs
+  omega
+
+theorem listIntNormSq_scale4 : ∀ (qs : List Int),
+    listIntNormSq (qs.map (fun q => 4 * q)) = 16 * listIntNormSq qs
+  | [] => by simp [listIntNormSq]
+  | q :: qs => by
+    have ih := listIntNormSq_scale4 qs
+    simp only [List.map_cons, listIntNormSq, ih]
+    have hq : (4 * q) * (4 * q) = 16 * (q * q) := by
+      rw [Int.mul_assoc, ← Int.mul_assoc q 4 q, Int.mul_comm q 4, Int.mul_assoc 4 q q, ← Int.mul_assoc]
+      rfl
+    omega
+
+theorem leech24_case2_div4_even_norm_sq_ge_32 (qs : List Int)
+    (heven : (listIntSum qs) % 2 = 0)
+    (hneq : ∃ q ∈ qs, q ≠ 0) :
+    32 ≤ listIntNormSq (qs.map (fun q => 4 * q)) := by
+  rw [listIntNormSq_scale4]
+  have h1 := listIntNormSq_ge_one_of_mem_ne_zero qs hneq
+  have hp := listIntNormSq_parity qs
+  have h2 : 2 ≤ listIntNormSq qs := by omega
+  omega
+
+theorem listIntSum_pm1_eq : ∀ (xs : List Int),
+    (∀ x ∈ xs, x = 1 ∨ x = -1) →
+    listIntSum xs = (xs.length : Int) - 2 * (listIntCount (fun x => decide (x % 4 = 3)) xs : Int)
+  | [], _ => by simp [listIntSum, listIntCount]
+  | x :: xs, hall => by
+    have hx := hall x (List.mem_cons_self ..)
+    have htail := listIntSum_pm1_eq xs (fun y hy => hall y (List.mem_cons_of_mem x hy))
+    simp only [listIntSum, listIntCount, List.length_cons]
+    rcases hx with rfl | rfl
+    · simp only [show ((1 : Int) % 4 = 3) ↔ False by decide, decide_false, Bool.false_eq_true, ↓reduceIte]
+      omega
+    · simp only [show ((-1 : Int) % 4 = 3) ↔ True by decide, decide_true, ↓reduceIte]
+      omega
+
+theorem listIntNormSq_all_odd_ge_len : ∀ (xs : List Int),
+    (∀ x ∈ xs, x % 2 = 1) →
+    (xs.length : Int) ≤ listIntNormSq xs
+  | [], _ => by simp [listIntNormSq]
+  | x :: xs, hodd => by
+    have hx := hodd x (List.mem_cons_self ..)
+    have h1 := int_sq_ge_one x (by omega)
+    have ih := listIntNormSq_all_odd_ge_len xs (fun y hy => hodd y (List.mem_cons_of_mem x hy))
+    simp only [listIntNormSq, List.length_cons]
+    omega
+
+theorem listIntNormSq_odd_with_large_ge_len_plus_8 : ∀ (xs : List Int),
+    (∀ x ∈ xs, x % 2 = 1) →
+    (∃ x ∈ xs, x ≠ 1 ∧ x ≠ -1) →
+    (xs.length : Int) + 8 ≤ listIntNormSq xs
+  | [], _, ⟨_, hx, _⟩ => by cases hx
+  | x :: xs, hodd, ⟨y, hy, hy1, hym1⟩ => by
+    have htailOdd : ∀ z ∈ xs, z % 2 = 1 := fun z hz => hodd z (List.mem_cons_of_mem x hz)
+    simp only [listIntNormSq, List.length_cons]
+    rcases List.mem_cons.mp hy with rfl | hmem
+    · have h9 := int_sq_ge_nine_of_odd_not_pm1 y (hodd y (List.mem_cons_self ..)) hy1 hym1
+      have hlen := listIntNormSq_all_odd_ge_len xs htailOdd
+      omega
+    · have h1 := int_sq_ge_one x (by have := hodd x (List.mem_cons_self ..); omega)
+      have ih := listIntNormSq_odd_with_large_ge_len_plus_8 xs htailOdd ⟨y, hmem, hy1, hym1⟩
+      omega
+
+theorem leech24_case3_odd_coset_norm_sq_ge_32 (xs : List Int)
+    (hlen : xs.length = 24)
+    (hodd : ∀ x ∈ xs, x % 2 = 1)
+    (hgolayMod4 : listIntCount (fun x => decide (x % 4 = 3)) xs % 4 = 0)
+    (hsum4 : (listIntSum xs) % 8 = 4) :
+    32 ≤ listIntNormSq xs := by
+  by_cases hall : ∀ x ∈ xs, x = 1 ∨ x = -1
+  · have hsum := listIntSum_pm1_eq xs hall
+    rw [hlen] at hsum
+    omega
+  · have hex : ∃ x ∈ xs, x ≠ 1 ∧ x ≠ -1 := by
+      have hnot : ¬ ∀ x ∈ xs, x = 1 ∨ x = -1 := hall
+      clear hlen hodd hgolayMod4 hsum4 hall
+      induction xs with
+      | nil => exact False.elim (hnot (fun _ h => by cases h))
+      | cons a as ih =>
+        by_cases ha : a = 1 ∨ a = -1
+        · have hnotAs : ¬ ∀ x ∈ as, x = 1 ∨ x = -1 := by
+            intro h
+            apply hnot
+            intro x hx
+            rcases List.mem_cons.mp hx with rfl | hmem
+            · exact ha
+            · exact h x hmem
+          obtain ⟨y, hy, hy1, hym1⟩ := ih hnotAs
+          exact ⟨y, List.mem_cons_of_mem a hy, hy1, hym1⟩
+        · exact ⟨a, List.mem_cons_self .., fun h => ha (Or.inl h), fun h => ha (Or.inr h)⟩
+    have hge := listIntNormSq_odd_with_large_ge_len_plus_8 xs hodd hex
+    omega
+
+theorem leech24_coding_gain_and_v11_sizes :
+    5 * 108 = 540 ∧
+    540 ≥ 512 ∧
+    5 * 24 = 120 ∧
+    10 * 12 = 120 ∧
+    32 * (1024 * 1024) = 33554432 ∧
+    64 + (1856 * 12 * 13) / 8 = 36256 ∧
+    (10 * 1856 * 14) / 8 + 120 = 32600 ∧
+    36256 + 32600 = 68856 ∧
+    68856 < 72144 := by
+  decide
+
 end BastionProofs.LatticeAlgebra

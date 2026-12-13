@@ -13,16 +13,16 @@ pub const ZKP_K: usize = 468;
 pub const ZKP_M: usize = ZKP_N - ZKP_K;
 pub const ZKP_W: usize = ZKP_BLOCKS * ZKP_BLOCK_W;
 
-pub const ZKP_GGM_DEPTH: usize = 15;
+pub const ZKP_GGM_DEPTH: usize = 16;
 pub const ZKP_PARTIES: usize = 1 << ZKP_GGM_DEPTH;
-pub const ZKP_TREES: usize = 34;
+pub const ZKP_TREES: usize = 32;
 pub const ZKP_GRIND_BITS: usize = 16;
 pub const ZKP_DELTA_BITS: usize = ZKP_TREES * ZKP_GGM_DEPTH;
 pub const F264_BYTES: usize = 33;
 
-pub const ZKP_Q256_GGM_DEPTH: usize = 15;
+pub const ZKP_Q256_GGM_DEPTH: usize = 16;
 pub const ZKP_Q256_PARTIES: usize = 1 << ZKP_Q256_GGM_DEPTH;
-pub const ZKP_Q256_TREES: usize = 34;
+pub const ZKP_Q256_TREES: usize = 32;
 pub const ZKP_Q256_GRIND_BITS: usize = 16;
 pub const ZKP_Q256_DELTA_BITS: usize = ZKP_Q256_TREES * ZKP_Q256_GGM_DEPTH;
 pub const F520_BYTES: usize = 65;
@@ -614,33 +614,33 @@ struct VoleDomains {
 }
 
 const DOMAINS_STD: VoleDomains = VoleDomains {
-    salt: b"BASTION-VOLE-SALT-v10",
-    roots: b"BASTION-VOLE-ROOTS-v10",
-    troot: b"BASTION-VOLE-TROOT-v10",
-    ggml: b"BASTION-VOLE-GGML-v10",
-    ggmr: b"BASTION-VOLE-GGMR-v10",
-    com: b"BASTION-VOLE-COM-v10",
-    tape: b"BASTION-VOLE-TAPE-v10",
-    rcom: b"BASTION-VOLE-RCOM-v10",
-    ch1: b"BASTION-VOLE-CH1-v10",
-    qs_ch: b"BASTION-VOLE-QS-CH-v10",
-    ch2: b"BASTION-VOLE-CH2-v10",
-    delta: b"BASTION-VOLE-DELTA-v10",
+    salt: b"BASTION-VOLE-SALT-v11",
+    roots: b"BASTION-VOLE-ROOTS-v11",
+    troot: b"BASTION-VOLE-TROOT-v11",
+    ggml: b"BASTION-VOLE-GGML-v11",
+    ggmr: b"BASTION-VOLE-GGMR-v11",
+    com: b"BASTION-VOLE-COM-v11",
+    tape: b"BASTION-VOLE-TAPE-v11",
+    rcom: b"BASTION-VOLE-RCOM-v11",
+    ch1: b"BASTION-VOLE-CH1-v11",
+    qs_ch: b"BASTION-VOLE-QS-CH-v11",
+    ch2: b"BASTION-VOLE-CH2-v11",
+    delta: b"BASTION-VOLE-DELTA-v11",
 };
 
 const DOMAINS_Q256: VoleDomains = VoleDomains {
-    salt: b"BASTION-VOLEQ256-SALT-v10",
-    roots: b"BASTION-VOLEQ256-ROOTS-v10",
-    troot: b"BASTION-VOLEQ256-TROOT-v10",
-    ggml: b"BASTION-VOLEQ256-GGML-v10",
-    ggmr: b"BASTION-VOLEQ256-GGMR-v10",
-    com: b"BASTION-VOLEQ256-COM-v10",
-    tape: b"BASTION-VOLEQ256-TAPE-v10",
-    rcom: b"BASTION-VOLEQ256-RCOM-v10",
-    ch1: b"BASTION-VOLEQ256-CH1-v10",
-    qs_ch: b"BASTION-VOLEQ256-QS-CH-v10",
-    ch2: b"BASTION-VOLEQ256-CH2-v10",
-    delta: b"BASTION-VOLEQ256-DELTA-v10",
+    salt: b"BASTION-VOLEQ256-SALT-v11",
+    roots: b"BASTION-VOLEQ256-ROOTS-v11",
+    troot: b"BASTION-VOLEQ256-TROOT-v11",
+    ggml: b"BASTION-VOLEQ256-GGML-v11",
+    ggmr: b"BASTION-VOLEQ256-GGMR-v11",
+    com: b"BASTION-VOLEQ256-COM-v11",
+    tape: b"BASTION-VOLEQ256-TAPE-v11",
+    rcom: b"BASTION-VOLEQ256-RCOM-v11",
+    ch1: b"BASTION-VOLEQ256-CH1-v11",
+    qs_ch: b"BASTION-VOLEQ256-QS-CH-v11",
+    ch2: b"BASTION-VOLEQ256-CH2-v11",
+    delta: b"BASTION-VOLEQ256-DELTA-v11",
 };
 
 #[derive(Clone)]

@@ -154,7 +154,7 @@ def scrutiny_albrecht_lattice_suite():
     bkw_min_bits = n * math.log2(q) / (math.log2(n) * 1.4)
 
     return {
-        "target": "BastionPlainLWE-1856 v10 (n=1856, q=65536, eta=2, 13b/14b/10b + 8D E8)",
+        "target": "BastionPlainLWE-1856 v11 (n=1856, q=65536, eta=2, 13b/14b/8b + 24D Leech Lattice Lambda24)",
         "primal_usvp_beta": primal_beta,
         "primal_usvp_0292_bits": round(0.292 * primal_beta, 2),
         "primal_usvp_0265_bits": round(0.265 * primal_beta, 2),
@@ -194,10 +194,10 @@ def scrutiny_code_kem_attacks():
     both_may_asymptotic_gain = 14.5
     bjmm_doom = doom_k - bjmm_sublinear_gain
     both_may_doom = doom_k - both_may_asymptotic_gain
-    gjs_reaction_queries_needed_log2 = 271.21
+    gjs_reaction_queries_needed_log2 = 262.30
 
     return {
-        "target": "BastionCode-512 v6 (QC-SD: p=180259, w=269, wr=275, RS(128,64) o RM(1,7)^11)",
+        "target": "BastionCode-512 v11 (QC-SD: p=180259, w=269, wr=275, RS(126,64) v-truncated o RM(1,7)^11)",
         "prange_classical_bits": round(prange_k, 2),
         "doom_cyclic_shift_loss_bits": round(doom_loss, 2),
         "doom_adjusted_classical_bits": round(doom_k, 2),
@@ -212,7 +212,7 @@ def scrutiny_code_kem_attacks():
 
 
 def scrutiny_qrom_and_fiat_shamir():
-    q256_trees, q256_d, q256_g = 34, 15, 16
+    q256_trees, q256_d, q256_g = 32, 16, 16
     q256_cl = q256_trees * q256_d + q256_g - 1
     q256_qrom = q256_cl / 2.0
 
@@ -229,7 +229,7 @@ def scrutiny_qrom_and_fiat_shamir():
     return {
         "zkp_default_classical_fs_bits": q256_cl,
         "zkp_default_qrom_grover_bits": q256_qrom,
-        "zkp_default_sig_bytes": 67490,
+        "zkp_default_sig_bytes": 65576,
         "slh_wots_c_target_sum": 8160,
         "slh_fors_c_classical_bits_at_2p64_sigs": round(fors_cl, 2),
         "slh_fors_c_qrom_bits_at_2p64_sigs": round(fors_qrom, 2),
@@ -301,24 +301,24 @@ def scrutiny_whipped_uov_mq512():
         }
 
     balanced = eval_profile(
-        "BastionMQ-512 v7 Balanced (m=272, v=272, o=18, k=16, n=290)",
+        "BastionMQ-512 v11 Balanced (m=272, v=272, o=17, k=16, n=289)",
         "z^272 + z^5 + z^2 + 0x02 over F_16",
-        272, 272, 18, 16,
+        272, 272, 17, 16,
     )
     short = eval_profile(
-        "BastionMQ-512-Short v8 (m=244, v=244, o=33, k=8, n=277)",
+        "BastionMQ-512-Short v11 (m=244, v=244, o=31, k=8, n=275)",
         "z^244 + z^5 + 0x08*z^2 + 0x05 over F_16",
-        244, 244, 33, 8,
+        244, 244, 31, 8,
     )
     compact = eval_profile(
-        "BastionMQ-512-Compact v8 (m=260, v=260, o=12, k=23, n=272)",
+        "BastionMQ-512-Compact v11 (m=260, v=260, o=11, k=24, n=271)",
         "z^260 + z^7 + 0x02*z + 0x07 over F_16",
-        260, 260, 12, 23,
+        260, 260, 11, 24,
     )
     tiny = eval_profile(
-        "BastionMQ-512-Tiny v8.1 (m=240, v=240, o=86, k=3, n=326)",
+        "BastionMQ-512-Tiny v11 (m=240, v=240, o=80, k=3, n=320)",
         "z^240 + z^9 + z^2 + 0x09 over F_16",
-        240, 240, 86, 3,
+        240, 240, 80, 3,
     )
     return {
         "balanced_272": balanced,
@@ -338,7 +338,7 @@ def scrutiny_whipped_uov_mq512():
             and tiny["smaller_than_mldsa87_4627b"]
         ),
         "short_beats_falcon1024_1280b": short["smaller_than_falcon1024_1280b"],
-        "tiny_553b_fits_ipv4_mtu_576b": tiny["sig_bytes"] < 576,
+        "tiny_544b_fits_ipv4_mtu_576b": tiny["sig_bytes"] < 576,
         "clears_512b_classical_and_256b_quantum": (
             balanced["clears_512b_classical_and_256b_quantum"]
             and short["clears_512b_classical_and_256b_quantum"]
@@ -456,7 +456,7 @@ def scrutiny_structural_collapse_and_side_channel_matrix():
             "first_order_boolean_and_arithmetic_dpa_masking": True,
             "nonce_misuse_resistant_siv_aead": True,
             "x86_64_release_asm_zero_secret_div_varshift_gate": True,
-            "dudect_audited_primitives": 19,
+            "dudect_audited_primitives": 20,
             "lean4_masking_and_tri_combiner_modules": 13,
         },
     }
@@ -465,7 +465,7 @@ def scrutiny_structural_collapse_and_side_channel_matrix():
 def main():
     report = {
         "suite": "BastionPQ-512",
-        "version": "10.0.0",
+        "version": "11.0.0",
         "scrutiny_1_algebraic_xl_and_minrank_on_zkp": scrutiny_algebraic_xl_on_zkp_sd(),
         "scrutiny_2_albrecht_lattice_suite_on_plain_lwe": scrutiny_albrecht_lattice_suite(),
         "scrutiny_3_qc_sd_doom_bjmm_bothmay_gjs": scrutiny_code_kem_attacks(),
@@ -485,7 +485,7 @@ def main():
     assert report["scrutiny_5_whipped_uov_bastion_mq512"]["rectangular_minrank_defense_v_le_m"]
     assert report["scrutiny_5_whipped_uov_bastion_mq512"]["smaller_than_mldsa87_4627b"]
     assert report["scrutiny_5_whipped_uov_bastion_mq512"]["short_beats_falcon1024_1280b"]
-    assert report["scrutiny_5_whipped_uov_bastion_mq512"]["tiny_553b_fits_ipv4_mtu_576b"]
+    assert report["scrutiny_5_whipped_uov_bastion_mq512"]["tiny_544b_fits_ipv4_mtu_576b"]
     assert report["scrutiny_5_whipped_uov_bastion_mq512"]["clears_512b_classical_and_256b_quantum"]
     assert report["scrutiny_6_qcmdpc_bastion_bike512"]["clears_256b_quantum_under_doom_bjmm"]
     assert report["scrutiny_6_qcmdpc_bastion_bike512"]["wire_smaller_than_frodokem1344_43152b"]

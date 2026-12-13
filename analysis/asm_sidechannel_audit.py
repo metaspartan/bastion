@@ -10,6 +10,7 @@ SECRET_NO_DIV_PATTERNS = [
     "bastion_pq2ct",
     "code_kem",
     "mdpc_kem",
+    "plain_lwe_kem",
     "pke_decrypt",
     "decaps",
     "mq_sig",
@@ -42,8 +43,9 @@ SECRET_NO_VARSHIFT_FUNCTIONS = [
     "ct_select",
     "ct_bit_u64",
     "bgf_threshold",
-    "e8_decode_u32_ct",
-    "decode_d8_ct",
+    "leech24_encode_ct",
+    "leech24_decode_ct",
+    "decode_half_leech_ct",
 ]
 
 ZERO_BRANCH_FUNCTIONS = [
@@ -52,8 +54,6 @@ ZERO_BRANCH_FUNCTIONS = [
     "gf256_mul_ct",
     "gf16_mul_ct",
     "ct_bit_u64",
-    "e8_decode_u32_ct",
-    "decode_d8_ct",
 ]
 
 ZEROIZE_FUNCTIONS = [

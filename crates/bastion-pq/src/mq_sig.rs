@@ -6,7 +6,7 @@ use crate::hash::{bastion_hash_512_chunks, bastion_xof_chunks};
 
 pub const MQ_M: usize = 272;
 pub const MQ_V: usize = 272;
-pub const MQ_O: usize = 18;
+pub const MQ_O: usize = 17;
 pub const MQ_N: usize = MQ_V + MQ_O;
 pub const MQ_K: usize = 16;
 pub const MQ_SHIFTS: usize = (MQ_K * (MQ_K + 1)) / 2;
@@ -20,7 +20,7 @@ pub const MQ_SIG_BYTES: usize = 64 + (MQ_K * MQ_N) / 2;
 
 pub const MQ_SHORT_M: usize = 244;
 pub const MQ_SHORT_V: usize = 244;
-pub const MQ_SHORT_O: usize = 33;
+pub const MQ_SHORT_O: usize = 31;
 pub const MQ_SHORT_N: usize = MQ_SHORT_V + MQ_SHORT_O;
 pub const MQ_SHORT_K: usize = 8;
 pub const MQ_SHORT_P3_TERMS: usize = (MQ_SHORT_O * (MQ_SHORT_O + 1)) / 2;
@@ -29,16 +29,16 @@ pub const MQ_SHORT_SIG_BYTES: usize = 64 + (MQ_SHORT_K * MQ_SHORT_N) / 2;
 
 pub const MQ_WIRE_M: usize = 260;
 pub const MQ_WIRE_V: usize = 260;
-pub const MQ_WIRE_O: usize = 12;
+pub const MQ_WIRE_O: usize = 11;
 pub const MQ_WIRE_N: usize = MQ_WIRE_V + MQ_WIRE_O;
-pub const MQ_WIRE_K: usize = 23;
+pub const MQ_WIRE_K: usize = 24;
 pub const MQ_WIRE_P3_TERMS: usize = (MQ_WIRE_O * (MQ_WIRE_O + 1)) / 2;
 pub const MQ_WIRE_PK_BYTES: usize = 64 + MQ_WIRE_P3_TERMS * (MQ_WIRE_M / 2);
 pub const MQ_WIRE_SIG_BYTES: usize = 64 + (MQ_WIRE_K * MQ_WIRE_N) / 2;
 
 pub const MQ_TINY_M: usize = 240;
 pub const MQ_TINY_V: usize = 240;
-pub const MQ_TINY_O: usize = 86;
+pub const MQ_TINY_O: usize = 80;
 pub const MQ_TINY_N: usize = MQ_TINY_V + MQ_TINY_O;
 pub const MQ_TINY_K: usize = 3;
 pub const MQ_TINY_P3_TERMS: usize = (MQ_TINY_O * (MQ_TINY_O + 1)) / 2;
@@ -118,15 +118,15 @@ const SPEC_BALANCED_272: MqSpec = MqSpec {
     tap_b: 2,
     coef_b: 0x01,
     coef_0: 0x02,
-    dom_p12: b"BASTION-MQ-P12-ROW-v7",
-    dom_oil: b"BASTION-MQ-OIL-v7",
-    dom_pk_commit: b"BASTION-MQ-PK-COMMIT-v7",
-    dom_pkseed: b"BASTION-MQ-PKSEED-v7",
-    dom_oseed: b"BASTION-MQ-OSEED-v7",
-    dom_prf: b"BASTION-MQ-PRF-v7",
-    dom_target: b"BASTION-MQ-TARGET-v7",
-    dom_salt: b"BASTION-MQ-SALT-v7",
-    dom_vinegar: b"BASTION-MQ-VINEGAR-v7",
+    dom_p12: b"BASTION-MQ-P12-ROW-v11",
+    dom_oil: b"BASTION-MQ-OIL-v11",
+    dom_pk_commit: b"BASTION-MQ-PK-COMMIT-v11",
+    dom_pkseed: b"BASTION-MQ-PKSEED-v11",
+    dom_oseed: b"BASTION-MQ-OSEED-v11",
+    dom_prf: b"BASTION-MQ-PRF-v11",
+    dom_target: b"BASTION-MQ-TARGET-v11",
+    dom_salt: b"BASTION-MQ-SALT-v11",
+    dom_vinegar: b"BASTION-MQ-VINEGAR-v11",
 };
 
 const SPEC_SHORT_244: MqSpec = MqSpec {
@@ -138,15 +138,15 @@ const SPEC_SHORT_244: MqSpec = MqSpec {
     tap_b: 2,
     coef_b: 0x08,
     coef_0: 0x05,
-    dom_p12: b"BASTION-MQ-SHORT-P12-v8",
-    dom_oil: b"BASTION-MQ-SHORT-OIL-v8",
-    dom_pk_commit: b"BASTION-MQ-SHORT-PKC-v8",
-    dom_pkseed: b"BASTION-MQ-SHORT-PKS-v8",
-    dom_oseed: b"BASTION-MQ-SHORT-OS-v8",
-    dom_prf: b"BASTION-MQ-SHORT-PRF-v8",
-    dom_target: b"BASTION-MQ-SHORT-TGT-v8",
-    dom_salt: b"BASTION-MQ-SHORT-SLT-v8",
-    dom_vinegar: b"BASTION-MQ-SHORT-VIN-v8",
+    dom_p12: b"BASTION-MQ-SHORT-P12-v11",
+    dom_oil: b"BASTION-MQ-SHORT-OIL-v11",
+    dom_pk_commit: b"BASTION-MQ-SHORT-PKC-v11",
+    dom_pkseed: b"BASTION-MQ-SHORT-PKS-v11",
+    dom_oseed: b"BASTION-MQ-SHORT-OS-v11",
+    dom_prf: b"BASTION-MQ-SHORT-PRF-v11",
+    dom_target: b"BASTION-MQ-SHORT-TGT-v11",
+    dom_salt: b"BASTION-MQ-SHORT-SLT-v11",
+    dom_vinegar: b"BASTION-MQ-SHORT-VIN-v11",
 };
 
 const SPEC_COMPACT_256: MqSpec = MqSpec {
@@ -158,15 +158,15 @@ const SPEC_COMPACT_256: MqSpec = MqSpec {
     tap_b: 1,
     coef_b: 0x02,
     coef_0: 0x07,
-    dom_p12: b"BASTION-MQ-COMP-P12-v8",
-    dom_oil: b"BASTION-MQ-COMP-OIL-v8",
-    dom_pk_commit: b"BASTION-MQ-COMP-PKC-v8",
-    dom_pkseed: b"BASTION-MQ-COMP-PKS-v8",
-    dom_oseed: b"BASTION-MQ-COMP-OS-v8",
-    dom_prf: b"BASTION-MQ-COMP-PRF-v8",
-    dom_target: b"BASTION-MQ-COMP-TGT-v8",
-    dom_salt: b"BASTION-MQ-COMP-SLT-v8",
-    dom_vinegar: b"BASTION-MQ-COMP-VIN-v8",
+    dom_p12: b"BASTION-MQ-COMP-P12-v11",
+    dom_oil: b"BASTION-MQ-COMP-OIL-v11",
+    dom_pk_commit: b"BASTION-MQ-COMP-PKC-v11",
+    dom_pkseed: b"BASTION-MQ-COMP-PKS-v11",
+    dom_oseed: b"BASTION-MQ-COMP-OS-v11",
+    dom_prf: b"BASTION-MQ-COMP-PRF-v11",
+    dom_target: b"BASTION-MQ-COMP-TGT-v11",
+    dom_salt: b"BASTION-MQ-COMP-SLT-v11",
+    dom_vinegar: b"BASTION-MQ-COMP-VIN-v11",
 };
 
 const SPEC_TINY_240: MqSpec = MqSpec {
@@ -178,15 +178,15 @@ const SPEC_TINY_240: MqSpec = MqSpec {
     tap_b: 2,
     coef_b: 0x01,
     coef_0: 0x09,
-    dom_p12: b"BASTION-MQ-TINY-P12-v81",
-    dom_oil: b"BASTION-MQ-TINY-OIL-v81",
-    dom_pk_commit: b"BASTION-MQ-TINY-PKC-v81",
-    dom_pkseed: b"BASTION-MQ-TINY-PKS-v81",
-    dom_oseed: b"BASTION-MQ-TINY-OS-v81",
-    dom_prf: b"BASTION-MQ-TINY-PRF-v81",
-    dom_target: b"BASTION-MQ-TINY-TGT-v81",
-    dom_salt: b"BASTION-MQ-TINY-SLT-v81",
-    dom_vinegar: b"BASTION-MQ-TINY-VIN-v81",
+    dom_p12: b"BASTION-MQ-TINY-P12-v11",
+    dom_oil: b"BASTION-MQ-TINY-OIL-v11",
+    dom_pk_commit: b"BASTION-MQ-TINY-PKC-v11",
+    dom_pkseed: b"BASTION-MQ-TINY-PKS-v11",
+    dom_oseed: b"BASTION-MQ-TINY-OS-v11",
+    dom_prf: b"BASTION-MQ-TINY-PRF-v11",
+    dom_target: b"BASTION-MQ-TINY-TGT-v11",
+    dom_salt: b"BASTION-MQ-TINY-SLT-v11",
+    dom_vinegar: b"BASTION-MQ-TINY-VIN-v11",
 };
 
 #[inline]

@@ -128,6 +128,13 @@ pub fn ct_lt_mask_u32(a: u32, b: u32) -> u64 {
 }
 
 #[inline(always)]
+pub fn ct_lt_mask_u64(a: u64, b: u64) -> u64 {
+    let diff = (ct_barrier_u64(a) as u128).wrapping_sub(ct_barrier_u64(b) as u128);
+    let borrow = ((diff >> 127) & 1) as u64;
+    ct_barrier_u64(0u64.wrapping_sub(borrow))
+}
+
+#[inline(always)]
 pub fn ct_le_mask_u32(a: u32, b: u32) -> u8 {
     let diff = (ct_barrier_u64(b as u64)).wrapping_sub(ct_barrier_u64(a as u64));
     let borrow = (diff >> 63) as u8;

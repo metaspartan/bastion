@@ -1,21 +1,74 @@
 use crate::ct::{
-    ct_abs_i32, ct_barrier_u16, ct_barrier_u64, ct_barrier_u8, ct_eq, ct_eq_mask_u8,
-    ct_gt_mask_i32, ct_select, fresh_mask_seed, zeroize_bytes, zeroize_u16,
+    ct_barrier_u16, ct_barrier_u8, ct_eq, ct_eq_mask_u8, ct_lt_mask_u64, ct_select,
+    fresh_mask_seed, zeroize_bytes, zeroize_u16, zeroize_u64,
 };
 use crate::hash::{bastion_hash_512_chunks, bastion_xof_chunks};
 
 pub const PLWE_N: usize = 1856;
-pub const PLWE_MBAR: usize = 11;
+pub const PLWE_MBAR: usize = 10;
 pub const PLWE_NBAR: usize = 12;
 pub const PLWE_ETA: usize = 2;
-pub const PLWE_E8_BLOCKS: usize = 16;
-pub const PLWE_C_ENTRIES: usize = PLWE_E8_BLOCKS * 8;
-pub const PLWE_C_PACKED_BYTES: usize = (PLWE_C_ENTRIES * 10) / 8;
+pub const PLWE_LEECH_BLOCKS: usize = 5;
+pub const PLWE_C_ENTRIES: usize = PLWE_LEECH_BLOCKS * 24;
+pub const PLWE_C_PACKED_BYTES: usize = PLWE_C_ENTRIES;
 
 pub const PLWE_B_PACKED_BYTES: usize = (PLWE_N * PLWE_NBAR * 13) / 8;
 pub const PLWE_BP_PACKED_BYTES: usize = (PLWE_MBAR * PLWE_N * 14) / 8;
 pub const PLWE_PK_BYTES: usize = 64 + PLWE_B_PACKED_BYTES;
 pub const PLWE_CT_BYTES: usize = PLWE_BP_PACKED_BYTES + PLWE_C_PACKED_BYTES;
+
+const F4_MUL: [[u8; 4]; 4] = [
+    [0, 0, 0, 0],
+    [0, 1, 2, 3],
+    [0, 2, 3, 1],
+    [0, 3, 1, 2],
+];
+
+const HEX_GEN: [[u8; 6]; 3] = [
+    [1, 0, 0, 1, 2, 3],
+    [0, 1, 0, 1, 3, 2],
+    [0, 0, 1, 1, 1, 1],
+];
+
+const fn build_hex_words() -> [[u8; 6]; 64] {
+    let mut out = [[0u8; 6]; 64];
+    let mut idx = 0usize;
+    while idx < 64 {
+        let a = idx & 3;
+        let b = (idx >> 2) & 3;
+        let c = (idx >> 4) & 3;
+        let mut j = 0usize;
+        while j < 6 {
+            out[idx][j] = F4_MUL[a][HEX_GEN[0][j] as usize]
+                ^ F4_MUL[b][HEX_GEN[1][j] as usize]
+                ^ F4_MUL[c][HEX_GEN[2][j] as usize];
+            j += 1;
+        }
+        idx += 1;
+    }
+    out
+}
+
+const fn build_col_lut() -> [[[u8; 2]; 4]; 2] {
+    let mut out = [[[0u8; 2]; 4]; 2];
+    let mut bits = 0u8;
+    while bits < 16 {
+        let r0 = bits & 1;
+        let r1 = (bits >> 1) & 1;
+        let r2 = (bits >> 2) & 1;
+        let r3 = (bits >> 3) & 1;
+        let p = ((r0 + r1 + r2 + r3) & 1) as usize;
+        let w = (r1 ^ (r2 << 1) ^ (r3 ^ (r3 << 1))) as usize;
+        let s = r0 as usize;
+        out[p][w][s] = bits;
+        bits += 1;
+    }
+    out
+}
+
+const HEX_WORDS: [[u8; 6]; 64] = build_hex_words();
+const COL_LUT: [[[u8; 2]; 4]; 2] = build_col_lut();
+const INF_COST: u64 = 1u64 << 60;
 
 fn sample_cbd_eta2(domain: &[u8], seed: &[u8; 64], count: usize) -> Vec<u16> {
     let mut raw = vec![0u8; (count + 1) / 2];
@@ -38,186 +91,336 @@ fn sample_cbd_eta2(domain: &[u8], seed: &[u8; 64], count: usize) -> Vec<u16> {
 fn expand_a_row(seed_a: &[u8; 64], row_idx: usize, row_out: &mut [u16; PLWE_N]) {
     let idx_bytes = (row_idx as u32).to_le_bytes();
     let mut raw = [0u8; PLWE_N * 2];
-    bastion_xof_chunks(b"BASTION-PLWE-MAT-A-v10", &[seed_a, &idx_bytes], &mut raw);
+    bastion_xof_chunks(b"BASTION-PLWE-MAT-A-v11", &[seed_a, &idx_bytes], &mut raw);
     for j in 0..PLWE_N {
         row_out[j] = u16::from_le_bytes([raw[2 * j], raw[2 * j + 1]]);
     }
 }
 
-pub fn e8_encode_u32(bits32: u32) -> [u16; 8] {
-    let mut c = [0u8; 8];
-    let mut par = 0u8;
-    for i in 0..7 {
-        let nib = ((bits32 >> (4 * i)) & 0x0F) as u8;
-        c[i] = nib;
-        par ^= nib & 1;
+#[inline(always)]
+fn oblivious_hex_word(h_idx: u8) -> [u8; 6] {
+    let mut hw = [0u8; 6];
+    for idx in 0..64usize {
+        let m = ct_eq_mask_u8(idx as u8, h_idx);
+        hw[0] |= HEX_WORDS[idx][0] & m;
+        hw[1] |= HEX_WORDS[idx][1] & m;
+        hw[2] |= HEX_WORDS[idx][2] & m;
+        hw[3] |= HEX_WORDS[idx][3] & m;
+        hw[4] |= HEX_WORDS[idx][4] & m;
+        hw[5] |= HEX_WORDS[idx][5] & m;
     }
-    let b7 = ((bits32 >> 28) & 0x07) as u8;
-    c[7] = (b7 << 1) | par;
-    let half = ((bits32 >> 31) & 1) as u16;
-    let half_off = half.wrapping_mul(2048);
-    let mut out = [0u16; 8];
-    for i in 0..8 {
-        out[i] = ((c[i] as u16) << 12).wrapping_add(half_off);
+    hw
+}
+
+#[inline(always)]
+fn oblivious_col_bits(p: u8, w: u8, s: u8) -> u8 {
+    let mut col = 0u8;
+    for pi in 0..2usize {
+        let mp = ct_eq_mask_u8(pi as u8, p);
+        for wi in 0..4usize {
+            let mw = mp & ct_eq_mask_u8(wi as u8, w);
+            for si in 0..2usize {
+                let ms = mw & ct_eq_mask_u8(si as u8, s);
+                col |= COL_LUT[pi][wi][si] & ms;
+            }
+        }
     }
+    col
+}
+
+pub fn leech24_encode_ct(bits108: u128) -> [u16; 24] {
+    let m = (bits108 & 1) as u8;
+    let h_idx = ((bits108 >> 1) & 63) as u8;
+    let p = ((bits108 >> 7) & 1) as u8;
+    let mut sb = ((bits108 >> 8) & 31) as u8;
+    let hw = oblivious_hex_word(h_idx);
+    let mut s = [0u8; 6];
+    let mut s_par = p;
+    for c in 0..5 {
+        let sc = sb & 1;
+        s[c] = sc;
+        s_par ^= sc;
+        sb >>= 1;
+    }
+    s[5] = s_par;
+
+    let mut g_bits = [0u8; 24];
+    for c in 0..6 {
+        let col = oblivious_col_bits(p, hw[c], s[c]);
+        g_bits[4 * c] = col & 1;
+        g_bits[4 * c + 1] = (col >> 1) & 1;
+        g_bits[4 * c + 2] = (col >> 2) & 1;
+        g_bits[4 * c + 3] = (col >> 3) & 1;
+    }
+
+    let mut q = [0u8; 24];
+    let mut q_par = 0u8;
+    let mut rem = bits108 >> 13;
+    for i in 0..23 {
+        let qi = (rem & 15) as u8;
+        q[i] = qi;
+        q_par ^= qi & 1;
+        rem >>= 4;
+    }
+    let q23_hi = (rem & 7) as u8;
+    q[23] = (q23_hi << 1) | (q_par ^ m);
+
+    let mut out = [0u16; 24];
+    for i in 0..24 {
+        let xi = ((q[i] << 2).wrapping_add(g_bits[i] << 1).wrapping_add(m)) & 63;
+        out[i] = (xi as u16) << 10;
+    }
+    zeroize_bytes(&mut s);
+    zeroize_bytes(&mut g_bits);
+    zeroize_bytes(&mut q);
     out
 }
 
-#[inline(always)]
-fn decode_d8_step(
-    i: usize,
-    vi: u16,
-    f: &mut [u8; 8],
-    parity: &mut u8,
-    dist: &mut i64,
-    best_abs: &mut i32,
-    best_err: &mut i32,
-    best_i: &mut u8,
-    best_q: &mut u8,
-    best_v: &mut u16,
-) {
-    let q = (vi.wrapping_add(2048) >> 12) as u8 & 0x0F;
-    let err = vi.wrapping_sub((q as u16) << 12) as i16 as i32;
-    let abs_err = ct_abs_i32(err);
-    let gt = ct_gt_mask_i32(abs_err, *best_abs);
-    let gti = gt as i32;
-    let gt8 = gt as u8;
-    let gt16 = gt as u16;
-    *best_abs = (abs_err & gti) | (*best_abs & !gti);
-    *best_err = (err & gti) | (*best_err & !gti);
-    *best_i = ((i as u8) & gt8) | (*best_i & !gt8);
-    *best_q = (q & gt8) | (*best_q & !gt8);
-    *best_v = (vi & gt16) | (*best_v & !gt16);
-    f[i] = q;
-    *parity ^= q & 1;
-    *dist += (err as i64) * (err as i64);
-}
-
-#[inline(always)]
-fn decode_d8_fix(i: usize, f: &mut [u8; 8], best_i: u8, odd_u8: u8, step: i8) {
-    let sel = ct_eq_mask_u8(i as u8, best_i) & odd_u8;
-    let q_alt = ((f[i] as i8).wrapping_add(step) as u8) & 0x0F;
-    f[i] = (q_alt & sel) | (f[i] & !sel);
-}
-
-fn decode_d8_ct(v: &[u16; 8]) -> ([u8; 8], u64) {
-    let mut f = [0u8; 8];
-    let mut parity = 0u8;
-    let mut dist = 0i64;
-    let mut best_abs = -1i32;
-    let mut best_err = 0i32;
-    let mut best_i = 0u8;
-    let mut best_q = 0u8;
-    let mut best_v = 0u16;
-    decode_d8_step(0, v[0], &mut f, &mut parity, &mut dist, &mut best_abs, &mut best_err, &mut best_i, &mut best_q, &mut best_v);
-    decode_d8_step(1, v[1], &mut f, &mut parity, &mut dist, &mut best_abs, &mut best_err, &mut best_i, &mut best_q, &mut best_v);
-    decode_d8_step(2, v[2], &mut f, &mut parity, &mut dist, &mut best_abs, &mut best_err, &mut best_i, &mut best_q, &mut best_v);
-    decode_d8_step(3, v[3], &mut f, &mut parity, &mut dist, &mut best_abs, &mut best_err, &mut best_i, &mut best_q, &mut best_v);
-    decode_d8_step(4, v[4], &mut f, &mut parity, &mut dist, &mut best_abs, &mut best_err, &mut best_i, &mut best_q, &mut best_v);
-    decode_d8_step(5, v[5], &mut f, &mut parity, &mut dist, &mut best_abs, &mut best_err, &mut best_i, &mut best_q, &mut best_v);
-    decode_d8_step(6, v[6], &mut f, &mut parity, &mut dist, &mut best_abs, &mut best_err, &mut best_i, &mut best_q, &mut best_v);
-    decode_d8_step(7, v[7], &mut f, &mut parity, &mut dist, &mut best_abs, &mut best_err, &mut best_i, &mut best_q, &mut best_v);
-    let neg_bit = ((best_err as u32) >> 31) as i8;
-    let step = 1i8 - 2i8 * neg_bit;
-    let odd_u8 = ct_barrier_u8(0u8.wrapping_sub(parity & 1));
-    decode_d8_fix(0, &mut f, best_i, odd_u8, step);
-    decode_d8_fix(1, &mut f, best_i, odd_u8, step);
-    decode_d8_fix(2, &mut f, best_i, odd_u8, step);
-    decode_d8_fix(3, &mut f, best_i, odd_u8, step);
-    decode_d8_fix(4, &mut f, best_i, odd_u8, step);
-    decode_d8_fix(5, &mut f, best_i, odd_u8, step);
-    decode_d8_fix(6, &mut f, best_i, odd_u8, step);
-    decode_d8_fix(7, &mut f, best_i, odd_u8, step);
-    let q_new = ((best_q as i8).wrapping_add(step) as u8) & 0x0F;
-    let err_new = best_v.wrapping_sub((q_new as u16) << 12) as i16 as i32;
-    let dist_alt = dist - (best_err as i64) * (best_err as i64) + (err_new as i64) * (err_new as i64);
-    let odd_u64 = ct_barrier_u64(0u64.wrapping_sub((parity & 1) as u64));
-    let final_dist = ((dist_alt as u64) & odd_u64) | ((dist as u64) & !odd_u64);
-    (f, final_dist)
-}
-
-pub fn e8_decode_u32_ct(vec: &[u16; 8]) -> u32 {
-    let (f0, d0) = decode_d8_ct(vec);
-    let mut shifted = [0u16; 8];
-    for i in 0..8 {
-        shifted[i] = vec[i].wrapping_sub(2048);
+fn decode_half_leech_ct(v: &[u16; 24], m: u8) -> (u128, u64) {
+    let mut q_val = [[[0u8; 2]; 2]; 24];
+    let mut c_val = [[[0u64; 2]; 2]; 24];
+    for i in 0..24 {
+        let vi = v[i];
+        for g in 0..2usize {
+            for qp in 0..2usize {
+                let off = (((qp << 2) + (g << 1)) as u16) << 10;
+                let t = (vi.wrapping_sub(off).wrapping_add(4096) >> 13) as u8;
+                let qi = ((t << 1) | (qp as u8)) & 15;
+                let target = (((qi << 2) + ((g as u8) << 1)) as u16) << 10;
+                let err = vi.wrapping_sub(target) as i16 as i64;
+                q_val[i][g][qp] = qi;
+                c_val[i][g][qp] = (err * err) as u64;
+            }
+        }
     }
-    let (f1, d1) = decode_d8_ct(&shifted);
+
+    let mut col_cost = [[[[[INF_COST; 2]; 2]; 4]; 6]; 2];
+    let mut col_qmask = [[[[[0u8; 2]; 2]; 4]; 6]; 2];
+    for p in 0..2usize {
+        for c in 0..6usize {
+            for w in 0..4usize {
+                for s in 0..2usize {
+                    let col = COL_LUT[p][w][s];
+                    let g0 = (col & 1) as usize;
+                    let g1 = ((col >> 1) & 1) as usize;
+                    let g2 = ((col >> 2) & 1) as usize;
+                    let g3 = ((col >> 3) & 1) as usize;
+                    let mut best_c = [INF_COST; 2];
+                    let mut best_qm = [0u8; 2];
+                    for qm in 0..16usize {
+                        let qp0 = qm & 1;
+                        let qp1 = (qm >> 1) & 1;
+                        let qp2 = (qm >> 2) & 1;
+                        let qp3 = (qm >> 3) & 1;
+                        let qp_sum = (qp0 ^ qp1 ^ qp2 ^ qp3) & 1;
+                        let cost = c_val[4 * c][g0][qp0]
+                            + c_val[4 * c + 1][g1][qp1]
+                            + c_val[4 * c + 2][g2][qp2]
+                            + c_val[4 * c + 3][g3][qp3];
+                        let lt = ct_lt_mask_u64(cost, best_c[qp_sum]);
+                        let lt8 = lt as u8;
+                        best_c[qp_sum] = (cost & lt) | (best_c[qp_sum] & !lt);
+                        best_qm[qp_sum] = ((qm as u8) & lt8) | (best_qm[qp_sum] & !lt8);
+                    }
+                    col_cost[p][c][w][s] = best_c;
+                    col_qmask[p][c][w][s] = best_qm;
+                }
+            }
+        }
+    }
+
+    let mut best_total = INF_COST;
+    let mut best_p = 0u8;
+    let mut best_h = 0u8;
+    let mut best_choices = 0u16;
+
+    for p in 0..2usize {
+        let final_st = (p << 1) | (m as usize);
+        for h_idx in 0..64usize {
+            let hw = &HEX_WORDS[h_idx];
+            let mut dp = [0u64, INF_COST, INF_COST, INF_COST];
+            let mut bt = [0u16; 4];
+            for c in 0..6usize {
+                let w = hw[c] as usize;
+                let cc00 = col_cost[p][c][w][0][0];
+                let cc01 = col_cost[p][c][w][0][1];
+                let cc10 = col_cost[p][c][w][1][0];
+                let cc11 = col_cost[p][c][w][1][1];
+                let mut ndp = [INF_COST; 4];
+                let mut nbt = [0u16; 4];
+                for nst in 0..4usize {
+                    let cand0 = dp[nst].wrapping_add(cc00);
+                    let mut best_d = cand0;
+                    let mut best_b = (bt[nst] << 2) | 0u16;
+
+                    let cand1 = dp[nst ^ 1].wrapping_add(cc01);
+                    let lt1 = ct_lt_mask_u64(cand1, best_d);
+                    best_d = (cand1 & lt1) | (best_d & !lt1);
+                    best_b = (((bt[nst ^ 1] << 2) | 1u16) & (lt1 as u16)) | (best_b & !(lt1 as u16));
+
+                    let cand2 = dp[nst ^ 2].wrapping_add(cc10);
+                    let lt2 = ct_lt_mask_u64(cand2, best_d);
+                    best_d = (cand2 & lt2) | (best_d & !lt2);
+                    best_b = (((bt[nst ^ 2] << 2) | 2u16) & (lt2 as u16)) | (best_b & !(lt2 as u16));
+
+                    let cand3 = dp[nst ^ 3].wrapping_add(cc11);
+                    let lt3 = ct_lt_mask_u64(cand3, best_d);
+                    best_d = (cand3 & lt3) | (best_d & !lt3);
+                    best_b = (((bt[nst ^ 3] << 2) | 3u16) & (lt3 as u16)) | (best_b & !(lt3 as u16));
+
+                    ndp[nst] = best_d;
+                    nbt[nst] = best_b;
+                }
+                dp = ndp;
+                bt = nbt;
+            }
+            let cand_total = dp[final_st];
+            let lt = ct_lt_mask_u64(cand_total, best_total);
+            let lt8 = lt as u8;
+            let lt16 = lt as u16;
+            best_total = (cand_total & lt) | (best_total & !lt);
+            best_p = ((p as u8) & lt8) | (best_p & !lt8);
+            best_h = ((h_idx as u8) & lt8) | (best_h & !lt8);
+            best_choices = (bt[final_st] & lt16) | (best_choices & !lt16);
+        }
+    }
+
+    let hw = oblivious_hex_word(best_h);
+    let mut col_s = [0u8; 6];
+    let mut col_qp = [0u8; 6];
+    let mut ch_rem = best_choices;
+    for c in (0..6usize).rev() {
+        let ch = (ch_rem & 3) as u8;
+        col_qp[c] = ch & 1;
+        col_s[c] = (ch >> 1) & 1;
+        ch_rem >>= 2;
+    }
+
+    let mut q_out = [0u8; 24];
+    for c in 0..6usize {
+        let sc = col_s[c];
+        let qpc = col_qp[c];
+        let wc = hw[c];
+        let mut col_bits = 0u8;
+        let mut qm = 0u8;
+        for pi in 0..2usize {
+            let mp = ct_eq_mask_u8(pi as u8, best_p);
+            for wi in 0..4usize {
+                let mw = mp & ct_eq_mask_u8(wi as u8, wc);
+                for si in 0..2usize {
+                    let ms = mw & ct_eq_mask_u8(si as u8, sc);
+                    col_bits |= COL_LUT[pi][wi][si] & ms;
+                    let m0 = ms & ct_eq_mask_u8(0, qpc);
+                    let m1 = ms & ct_eq_mask_u8(1, qpc);
+                    qm |= (col_qmask[pi][c][wi][si][0] & m0) | (col_qmask[pi][c][wi][si][1] & m1);
+                }
+            }
+        }
+        let g = [col_bits & 1, (col_bits >> 1) & 1, (col_bits >> 2) & 1, (col_bits >> 3) & 1];
+        let qp = [qm & 1, (qm >> 1) & 1, (qm >> 2) & 1, (qm >> 3) & 1];
+        for r in 0..4usize {
+            let idx = 4 * c + r;
+            let mg0 = ct_eq_mask_u8(0, g[r]);
+            let mg1 = ct_eq_mask_u8(1, g[r]);
+            let mq0 = ct_eq_mask_u8(0, qp[r]);
+            let mq1 = ct_eq_mask_u8(1, qp[r]);
+            q_out[idx] = (q_val[idx][0][0] & mg0 & mq0)
+                | (q_val[idx][0][1] & mg0 & mq1)
+                | (q_val[idx][1][0] & mg1 & mq0)
+                | (q_val[idx][1][1] & mg1 & mq1);
+        }
+    }
+
+    let mut bits108 = ((q_out[23] >> 1) & 7) as u128;
+    for i in (0..23usize).rev() {
+        bits108 = (bits108 << 4) | ((q_out[i] & 15) as u128);
+    }
+    let mut s_bits = 0u8;
+    for c in (0..5usize).rev() {
+        s_bits = (s_bits << 1) | (col_s[c] & 1);
+    }
+    bits108 = (bits108 << 5) | (s_bits as u128);
+    bits108 = (bits108 << 1) | ((best_p & 1) as u128);
+    bits108 = (bits108 << 6) | ((best_h & 63) as u128);
+    bits108 = (bits108 << 1) | ((m & 1) as u128);
+
+    zeroize_bytes(&mut col_s);
+    zeroize_bytes(&mut col_qp);
+    zeroize_bytes(&mut q_out);
+    for i in 0..24 {
+        for g in 0..2 {
+            zeroize_bytes(&mut q_val[i][g]);
+            zeroize_u64(&mut c_val[i][g]);
+        }
+    }
+    for p in 0..2 {
+        for c in 0..6 {
+            for w in 0..4 {
+                for s in 0..2 {
+                    zeroize_u64(&mut col_cost[p][c][w][s]);
+                    zeroize_bytes(&mut col_qmask[p][c][w][s]);
+                }
+            }
+        }
+    }
+    (bits108, best_total)
+}
+
+pub fn leech24_decode_ct(vec: &[u16; 24]) -> u128 {
+    let (b0, d0) = decode_half_leech_ct(vec, 0);
+    let mut shifted = [0u16; 24];
+    for i in 0..24 {
+        shifted[i] = vec[i].wrapping_sub(1024);
+    }
+    let (b1, d1) = decode_half_leech_ct(&shifted, 1);
     zeroize_u16(&mut shifted);
-    let d1_lt_d0 = ct_barrier_u64((d1.wrapping_sub(d0) >> 63) & 1);
-    let pick1 = ct_barrier_u8(0u8.wrapping_sub(d1_lt_d0 as u8));
-    let mut out = 0u32;
-    for i in 0..7 {
-        let fi = (f1[i] & pick1) | (f0[i] & !pick1);
-        out |= ((fi & 0x0F) as u32) << (4 * i);
-    }
-    let f7 = (f1[7] & pick1) | (f0[7] & !pick1);
-    out |= (((f7 >> 1) & 0x07) as u32) << 28;
-    out |= (d1_lt_d0 as u32) << 31;
-    out
+    let pick1_64 = ct_lt_mask_u64(d1, d0);
+    let pick1 = ((pick1_64 as u128) << 64) | (pick1_64 as u128);
+    (b1 & pick1) | (b0 & !pick1)
 }
 
-fn encode_512bits_e8(msg: &[u8; 64]) -> [u16; PLWE_C_ENTRIES] {
+fn encode_512bits_leech24(msg: &[u8; 64]) -> [u16; PLWE_C_ENTRIES] {
     let mut out = [0u16; PLWE_C_ENTRIES];
-    for blk in 0..PLWE_E8_BLOCKS {
-        let bits32 = u32::from_le_bytes([
-            msg[4 * blk],
-            msg[4 * blk + 1],
-            msg[4 * blk + 2],
-            msg[4 * blk + 3],
-        ]);
-        let enc = e8_encode_u32(bits32);
-        out[blk * 8..(blk + 1) * 8].copy_from_slice(&enc);
+    let mut off = 0usize;
+    for blk in 0..PLWE_LEECH_BLOCKS {
+        let len = if blk < 4 { 13 } else { 12 };
+        let mut raw = [0u8; 16];
+        raw[..len].copy_from_slice(&msg[off..off + len]);
+        let bits108 = u128::from_le_bytes(raw);
+        let mut enc = leech24_encode_ct(bits108);
+        out[blk * 24..(blk + 1) * 24].copy_from_slice(&enc);
+        zeroize_u16(&mut enc);
+        zeroize_bytes(&mut raw);
+        off += len;
     }
     out
 }
 
-fn decode_512bits_e8(mat: &[u16; PLWE_C_ENTRIES]) -> [u8; 64] {
+fn decode_512bits_leech24(mat: &[u16; PLWE_C_ENTRIES]) -> [u8; 64] {
     let mut out = [0u8; 64];
-    for blk in 0..PLWE_E8_BLOCKS {
-        let mut block = [0u16; 8];
-        block.copy_from_slice(&mat[blk * 8..(blk + 1) * 8]);
-        let bits32 = e8_decode_u32_ct(&block);
+    let mut off = 0usize;
+    for blk in 0..PLWE_LEECH_BLOCKS {
+        let len = if blk < 4 { 13 } else { 12 };
+        let mut block = [0u16; 24];
+        block.copy_from_slice(&mat[blk * 24..(blk + 1) * 24]);
+        let bits108 = leech24_decode_ct(&block);
+        let mut raw = bits108.to_le_bytes();
+        out[off..off + len].copy_from_slice(&raw[..len]);
         zeroize_u16(&mut block);
-        out[4 * blk..4 * blk + 4].copy_from_slice(&bits32.to_le_bytes());
+        zeroize_bytes(&mut raw);
+        off += len;
     }
     out
 }
 
 #[inline]
-pub fn compress_c10(x: u16) -> u16 {
-    (x.wrapping_add(32) >> 6) & 0x03FF
+pub fn compress_c8(x: u16) -> u8 {
+    ((x.wrapping_add(128)) >> 8) as u8
 }
 
 #[inline]
-pub fn decompress_c10(c: u16) -> u16 {
-    (c & 0x03FF) << 6
-}
-
-pub fn pack_10bit(v: &[u16; PLWE_C_ENTRIES]) -> [u8; PLWE_C_PACKED_BYTES] {
-    let mut out = [0u8; PLWE_C_PACKED_BYTES];
-    for g in 0..(PLWE_C_ENTRIES / 4) {
-        let mut buf = 0u64;
-        for i in 0..4 {
-            buf |= ((v[4 * g + i] & 0x03FF) as u64) << (i * 10);
-        }
-        let b = buf.to_le_bytes();
-        out[5 * g..5 * g + 5].copy_from_slice(&b[..5]);
-    }
-    out
-}
-
-pub fn unpack_10bit(bytes: &[u8; PLWE_C_PACKED_BYTES]) -> [u16; PLWE_C_ENTRIES] {
-    let mut out = [0u16; PLWE_C_ENTRIES];
-    for g in 0..(PLWE_C_ENTRIES / 4) {
-        let mut raw = [0u8; 8];
-        raw[..5].copy_from_slice(&bytes[5 * g..5 * g + 5]);
-        let buf = u64::from_le_bytes(raw);
-        for i in 0..4 {
-            out[4 * g + i] = ((buf >> (i * 10)) & 0x03FF) as u16;
-        }
-    }
-    out
+pub fn decompress_c8(c: u8) -> u16 {
+    (c as u16) << 8
 }
 
 #[inline]
@@ -353,20 +556,39 @@ impl PlainLweCiphertext {
 }
 
 pub fn keygen_from_seed(mut seed: [u8; 64]) -> (PlainLwePublicKey, PlainLweSecretKey) {
-    let seed_a = bastion_hash_512_chunks(b"BASTION-PLWE-SEEDA-v10", &[&seed]);
-    let mut seed_se = bastion_hash_512_chunks(b"BASTION-PLWE-SEEDSE-v10", &[&seed]);
-    let z_implicit = bastion_hash_512_chunks(b"BASTION-PLWE-SEEDZ-v10", &[&seed]);
+    let seed_a = bastion_hash_512_chunks(b"BASTION-PLWE-SEEDA-v11", &[&seed]);
+    let mut seed_se = bastion_hash_512_chunks(b"BASTION-PLWE-SEEDSE-v11", &[&seed]);
+    let z_implicit = bastion_hash_512_chunks(b"BASTION-PLWE-SEEDZ-v11", &[&seed]);
     zeroize_bytes(&mut seed);
 
-    let s_mat = sample_cbd_eta2(b"BASTION-PLWE-S-v10", &seed_se, PLWE_N * PLWE_NBAR);
-    let mut b_mat = sample_cbd_eta2(b"BASTION-PLWE-E-v10", &seed_se, PLWE_N * PLWE_NBAR);
+    let s_mat = sample_cbd_eta2(b"BASTION-PLWE-S-v11", &seed_se, PLWE_N * PLWE_NBAR);
+    let mut b_mat = sample_cbd_eta2(b"BASTION-PLWE-E-v11", &seed_se, PLWE_N * PLWE_NBAR);
     zeroize_bytes(&mut seed_se);
 
     let threads = std::thread::available_parallelism()
         .map(|n| n.get())
         .unwrap_or(1)
-        .min(16);
-    let rows_per_chunk = (PLWE_N + threads - 1) / threads;
+        .clamp(1, 16);
+    const CHUNK_SIZES: [usize; 17] = [
+        PLWE_N,
+        PLWE_N,
+        (PLWE_N + 1) / 2,
+        (PLWE_N + 2) / 3,
+        (PLWE_N + 3) / 4,
+        (PLWE_N + 4) / 5,
+        (PLWE_N + 5) / 6,
+        (PLWE_N + 6) / 7,
+        (PLWE_N + 7) / 8,
+        (PLWE_N + 8) / 9,
+        (PLWE_N + 9) / 10,
+        (PLWE_N + 10) / 11,
+        (PLWE_N + 11) / 12,
+        (PLWE_N + 12) / 13,
+        (PLWE_N + 13) / 14,
+        (PLWE_N + 14) / 15,
+        (PLWE_N + 15) / 16,
+    ];
+    let rows_per_chunk = CHUNK_SIZES[threads];
     let s_ref = &s_mat;
     let seed_a_ref = &seed_a;
 
@@ -412,15 +634,34 @@ fn pke_encrypt(
     msg: &[u8; 64],
     coins: &[u8; 64],
 ) -> PlainLweCiphertext {
-    let mut sp = sample_cbd_eta2(b"BASTION-PLWE-SP-v10", coins, PLWE_MBAR * PLWE_N);
-    let ep = sample_cbd_eta2(b"BASTION-PLWE-EP-v10", coins, PLWE_MBAR * PLWE_N);
-    let mut epp = sample_cbd_eta2(b"BASTION-PLWE-EPP-v10", coins, PLWE_C_ENTRIES);
+    let mut sp = sample_cbd_eta2(b"BASTION-PLWE-SP-v11", coins, PLWE_MBAR * PLWE_N);
+    let ep = sample_cbd_eta2(b"BASTION-PLWE-EP-v11", coins, PLWE_MBAR * PLWE_N);
+    let mut epp = sample_cbd_eta2(b"BASTION-PLWE-EPP-v11", coins, PLWE_C_ENTRIES);
 
     let threads = std::thread::available_parallelism()
         .map(|n| n.get())
         .unwrap_or(1)
-        .min(16);
-    let rows_per_chunk = (PLWE_N + threads - 1) / threads;
+        .clamp(1, 16);
+    const CHUNK_SIZES: [usize; 17] = [
+        PLWE_N,
+        PLWE_N,
+        (PLWE_N + 1) / 2,
+        (PLWE_N + 2) / 3,
+        (PLWE_N + 3) / 4,
+        (PLWE_N + 4) / 5,
+        (PLWE_N + 5) / 6,
+        (PLWE_N + 6) / 7,
+        (PLWE_N + 7) / 8,
+        (PLWE_N + 8) / 9,
+        (PLWE_N + 9) / 10,
+        (PLWE_N + 10) / 11,
+        (PLWE_N + 11) / 12,
+        (PLWE_N + 12) / 13,
+        (PLWE_N + 13) / 14,
+        (PLWE_N + 14) / 15,
+        (PLWE_N + 15) / 16,
+    ];
+    let rows_per_chunk = CHUNK_SIZES[threads];
     let sp_ref = &sp;
     let seed_a_ref = &pk.seed_a;
 
@@ -458,8 +699,8 @@ fn pke_encrypt(
         *x = round_14bit(*x);
     }
 
-    let mut encoded = encode_512bits_e8(msg);
-    let mut c_vals = [0u16; PLWE_C_ENTRIES];
+    let mut encoded = encode_512bits_leech24(msg);
+    let mut c_mat = [0u8; PLWE_C_PACKED_BYTES];
     let b_ok = pk.b_mat.len() == PLWE_N * PLWE_NBAR;
     for idx in 0..PLWE_C_ENTRIES {
         let i = idx / PLWE_NBAR;
@@ -472,14 +713,12 @@ fn pke_encrypt(
                 );
             }
         }
-        c_vals[idx] = compress_c10(acc);
+        c_mat[idx] = compress_c8(acc);
     }
-    let c_mat = pack_10bit(&c_vals);
 
     zeroize_u16(&mut sp);
     zeroize_u16(&mut epp);
     zeroize_u16(&mut encoded);
-    zeroize_u16(&mut c_vals);
     for partial in &mut partials {
         zeroize_u16(partial);
     }
@@ -488,9 +727,9 @@ fn pke_encrypt(
 }
 
 fn pke_decrypt(sk: &PlainLweSecretKey, ct: &PlainLweCiphertext) -> [u8; 64] {
-    let mut mask_seed = fresh_mask_seed(b"BASTION-PLWE-DPA-MASK-v10", &sk.z_implicit, &ct.c_mat);
+    let mut mask_seed = fresh_mask_seed(b"BASTION-PLWE-DPA-MASK-v11", &sk.z_implicit, &ct.c_mat);
     let mut raw_mask = vec![0u8; PLWE_N * PLWE_NBAR * 2];
-    bastion_xof_chunks(b"BASTION-PLWE-DPA-SHARES-v10", &[&mask_seed], &mut raw_mask);
+    bastion_xof_chunks(b"BASTION-PLWE-DPA-SHARES-v11", &[&mask_seed], &mut raw_mask);
     let mut s0 = vec![0u16; PLWE_N * PLWE_NBAR];
     let mut s1 = vec![0u16; PLWE_N * PLWE_NBAR];
     for idx in 0..(PLWE_N * PLWE_NBAR) {
@@ -501,7 +740,6 @@ fn pke_decrypt(sk: &PlainLweSecretKey, ct: &PlainLweCiphertext) -> [u8; 64] {
     zeroize_bytes(&mut mask_seed);
     zeroize_bytes(&mut raw_mask);
 
-    let mut c_vals = unpack_10bit(&ct.c_mat);
     let mut m_mat = [0u16; PLWE_C_ENTRIES];
     let bp_ok = ct.bp_mat.len() == PLWE_MBAR * PLWE_N;
     for idx in 0..PLWE_C_ENTRIES {
@@ -516,11 +754,10 @@ fn pke_decrypt(sk: &PlainLweSecretKey, ct: &PlainLweCiphertext) -> [u8; 64] {
                 acc1 = acc1.wrapping_add(bp.wrapping_mul(s1[k * PLWE_NBAR + j]));
             }
         }
-        let c_val = decompress_c10(c_vals[idx]);
+        let c_val = decompress_c8(ct.c_mat[idx]);
         m_mat[idx] = c_val.wrapping_sub(acc0).wrapping_sub(acc1);
     }
-    let msg = decode_512bits_e8(&m_mat);
-    zeroize_u16(&mut c_vals);
+    let msg = decode_512bits_leech24(&m_mat);
     zeroize_u16(&mut s0);
     zeroize_u16(&mut s1);
     zeroize_u16(&mut m_mat);
@@ -532,11 +769,11 @@ pub fn encaps_from_seed(
     mut m: [u8; 64],
 ) -> (PlainLweCiphertext, [u8; 64]) {
     let pk_bytes = pk.to_bytes();
-    let pk_hash = bastion_hash_512_chunks(b"BASTION-PLWE-PKH-v10", &[&pk_bytes]);
-    let mut coins = bastion_hash_512_chunks(b"BASTION-PLWE-COINS-v10", &[&m, &pk_hash]);
+    let pk_hash = bastion_hash_512_chunks(b"BASTION-PLWE-PKH-v11", &[&pk_bytes]);
+    let mut coins = bastion_hash_512_chunks(b"BASTION-PLWE-COINS-v11", &[&m, &pk_hash]);
     let ct = pke_encrypt(pk, &m, &coins);
     let ct_bytes = ct.to_bytes();
-    let ss = bastion_hash_512_chunks(b"BASTION-PLWE-SS-v10", &[&m, &ct_bytes, &pk_hash]);
+    let ss = bastion_hash_512_chunks(b"BASTION-PLWE-SS-v11", &[&m, &ct_bytes, &pk_hash]);
     zeroize_bytes(&mut coins);
     zeroize_bytes(&mut m);
     (ct, ss)
@@ -544,9 +781,9 @@ pub fn encaps_from_seed(
 
 pub fn decaps(sk: &PlainLweSecretKey, ct: &PlainLweCiphertext) -> [u8; 64] {
     let pk_bytes = sk.pk.to_bytes();
-    let pk_hash = bastion_hash_512_chunks(b"BASTION-PLWE-PKH-v10", &[&pk_bytes]);
+    let pk_hash = bastion_hash_512_chunks(b"BASTION-PLWE-PKH-v11", &[&pk_bytes]);
     let mut m_prime = pke_decrypt(sk, ct);
-    let mut coins_prime = bastion_hash_512_chunks(b"BASTION-PLWE-COINS-v10", &[&m_prime, &pk_hash]);
+    let mut coins_prime = bastion_hash_512_chunks(b"BASTION-PLWE-COINS-v11", &[&m_prime, &pk_hash]);
     let mut ct_prime = pke_encrypt(&sk.pk, &m_prime, &coins_prime);
 
     let ct_bytes = ct.to_bytes();
@@ -559,9 +796,9 @@ pub fn decaps(sk: &PlainLweSecretKey, ct: &PlainLweCiphertext) -> [u8; 64] {
     let eq_ok = ct_eq(&ct_bytes, &ct_prime_bytes) as u8;
     let valid = ct_barrier_u8(eq_ok & canon_ok) == 1;
 
-    let mut ss_real = bastion_hash_512_chunks(b"BASTION-PLWE-SS-v10", &[&m_prime, &ct_bytes, &pk_hash]);
+    let mut ss_real = bastion_hash_512_chunks(b"BASTION-PLWE-SS-v11", &[&m_prime, &ct_bytes, &pk_hash]);
     let mut ss_rej = bastion_hash_512_chunks(
-        b"BASTION-PLWE-REJ-v10",
+        b"BASTION-PLWE-REJ-v11",
         &[&sk.z_implicit, &ct_bytes, &pk_hash],
     );
 

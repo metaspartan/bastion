@@ -281,41 +281,59 @@ fn prop_ct_sort_usize_all_lengths_0_to_65_duplicates_and_max() {
 
 #[cfg(feature = "plain-lwe")]
 #[test]
-fn prop_e8_quantizer_10000_trials_and_coding_gain_boundary() {
+fn prop_leech24_quantizer_2000_trials_and_coding_gain_spikes() {
+    let mask108: u128 = (1u128 << 108) - 1;
     let mut state = 0xD1B5_4A32_D192_ED03u64;
-    let mut next_u32 = || {
+    let mut next_u64 = || {
         state = state
             .wrapping_mul(6364136223846793005)
             .wrapping_add(1442695040888963407);
-        (state >> 32) as u32
+        state
     };
-    for edge in [0u32, 1, 0xFFFF_FFFF, 0x8000_0000, 0x7FFF_FFFF, 0xA5A5_5A5A, 0x1234_5678] {
-        let enc = plain_lwe_kem::e8_encode_u32(edge);
-        assert_eq!(plain_lwe_kem::e8_decode_u32_ct(&enc), edge);
+    for edge in [
+        0u128,
+        1,
+        mask108,
+        1u128 << 107,
+        (1u128 << 107) - 1,
+        0xA5A5_5A5A_1234_5678_9ABC_DEF0_135u128 & mask108,
+    ] {
+        let enc = plain_lwe_kem::leech24_encode_ct(edge);
+        assert_eq!(plain_lwe_kem::leech24_decode_ct(&enc), edge);
     }
-    for _ in 0..10_000 {
-        let msg = next_u32();
-        let enc = plain_lwe_kem::e8_encode_u32(msg);
-        assert_eq!(plain_lwe_kem::e8_decode_u32_ct(&enc), msg);
+    for _ in 0..2_000 {
+        let lo = next_u64() as u128;
+        let hi = next_u64() as u128;
+        let msg = ((hi << 64) | lo) & mask108;
+        let enc = plain_lwe_kem::leech24_encode_ct(msg);
+        assert_eq!(plain_lwe_kem::leech24_decode_ct(&enc), msg);
 
         let mut noisy = enc;
         for c in &mut noisy {
-            let e = ((next_u32() % 2001) as i32) - 1000;
+            let e = ((next_u64() % 1801) as i32) - 900;
             *c = c.wrapping_add(e as i16 as u16);
         }
-        assert_eq!(plain_lwe_kem::e8_decode_u32_ct(&noisy), msg);
+        assert_eq!(plain_lwe_kem::leech24_decode_ct(&noisy), msg);
 
         let mut spike = enc;
-        let idx = (next_u32() & 7) as usize;
-        let sign = if (next_u32() & 1) == 0 { 2800i16 } else { -2800i16 };
+        let idx = (next_u64() % 24) as usize;
+        let sign = if (next_u64() & 1) == 0 { 2800i16 } else { -2800i16 };
         spike[idx] = spike[idx].wrapping_add(sign as u16);
-        assert_eq!(plain_lwe_kem::e8_decode_u32_ct(&spike), msg);
+        assert_eq!(plain_lwe_kem::leech24_decode_ct(&spike), msg);
+
+        let mut sp8 = enc;
+        for k in 0..8 {
+            let pos = (idx + k * 3) % 24;
+            let s8 = if ((next_u64() >> k) & 1) == 0 { 950i16 } else { -950i16 };
+            sp8[pos] = sp8[pos].wrapping_add(s8 as u16);
+        }
+        assert_eq!(plain_lwe_kem::leech24_decode_ct(&sp8), msg);
     }
 }
 
 #[cfg(feature = "plain-lwe")]
 #[test]
-fn prop_plain_lwe_13bit_and_10bit_exhaustive_roundtrip() {
+fn prop_plain_lwe_13bit_and_8bit_exhaustive_roundtrip() {
     let mut all13 = Vec::with_capacity(8192);
     for v in 0u16..8192 {
         all13.push(v << 3);
@@ -324,12 +342,8 @@ fn prop_plain_lwe_13bit_and_10bit_exhaustive_roundtrip() {
     assert_eq!(packed13.len(), 8192 * 13 / 8);
     assert_eq!(plain_lwe_kem::unpack_13bit(&packed13), all13);
 
-    for base in (0u16..1024).step_by(plain_lwe_kem::PLWE_C_ENTRIES) {
-        let mut block = [0u16; plain_lwe_kem::PLWE_C_ENTRIES];
-        for i in 0..plain_lwe_kem::PLWE_C_ENTRIES {
-            block[i] = (base + i as u16) & 0x03FF;
-        }
-        let packed10 = plain_lwe_kem::pack_10bit(&block);
-        assert_eq!(plain_lwe_kem::unpack_10bit(&packed10), block);
+    for v in 0u8..=255 {
+        let dec = plain_lwe_kem::decompress_c8(v);
+        assert_eq!(plain_lwe_kem::compress_c8(dec), v);
     }
 }

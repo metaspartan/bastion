@@ -317,4 +317,231 @@ def e8DecodeU32Spec (v : Array UInt16) : UInt32 := Id.run do
     out := out ||| ((1 : UInt32) <<< 31)
   return out
 
+def f4MulSpec (a b : Nat) : Nat :=
+  match a % 4, b % 4 with
+  | 0, _ => 0
+  | _, 0 => 0
+  | 1, x => x
+  | x, 1 => x
+  | 2, 2 => 3
+  | 2, 3 => 1
+  | 3, 2 => 1
+  | 3, 3 => 2
+  | _, _ => 0
+
+def hexWordSpec (hIdx : Nat) : Array Nat :=
+  let a := hIdx % 4
+  let b := (hIdx / 4) % 4
+  let c := (hIdx / 16) % 4
+  let g0 : Array Nat := #[1, 0, 0, 1, 2, 3]
+  let g1 : Array Nat := #[0, 1, 0, 1, 3, 2]
+  let g2 : Array Nat := #[0, 0, 1, 1, 1, 1]
+  Id.run do
+    let mut out : Array Nat := #[]
+    for j in [:6] do
+      let v := (f4MulSpec a (g0.getD j 0)) ^^^ (f4MulSpec b (g1.getD j 0)) ^^^ (f4MulSpec c (g2.getD j 0))
+      out := out.push v
+    return out
+
+def colLutSpec (p w s : Nat) : Nat := Id.run do
+  let mut ans : Nat := 0
+  for bits in [:16] do
+    let r0 := bits &&& 1
+    let r1 := (bits >>> 1) &&& 1
+    let r2 := (bits >>> 2) &&& 1
+    let r3 := (bits >>> 3) &&& 1
+    let bp := (r0 + r1 + r2 + r3) &&& 1
+    let bw := r1 ^^^ (r2 <<< 1) ^^^ (r3 ^^^ (r3 <<< 1))
+    if bp == (p &&& 1) && bw == (w &&& 3) && r0 == (s &&& 1) then
+      ans := bits
+  return ans
+
+def leech24EncodeSpec (bits108 : Nat) : Array UInt16 := Id.run do
+  let m := bits108 &&& 1
+  let hIdx := (bits108 >>> 1) &&& 63
+  let p := (bits108 >>> 7) &&& 1
+  let mut sb := (bits108 >>> 8) &&& 31
+  let hw := hexWordSpec hIdx
+  let mut sArr := Array.replicate 6 0
+  let mut sPar := p
+  for c in [:5] do
+    let sc := sb &&& 1
+    sArr := sArr.set! c sc
+    sPar := sPar ^^^ sc
+    sb := sb >>> 1
+  sArr := sArr.set! 5 sPar
+  let mut gBits := Array.replicate 24 0
+  for c in [:6] do
+    let col := colLutSpec p (hw.getD c 0) (sArr.getD c 0)
+    gBits := gBits.set! (4 * c) (col &&& 1)
+    gBits := gBits.set! (4 * c + 1) ((col >>> 1) &&& 1)
+    gBits := gBits.set! (4 * c + 2) ((col >>> 2) &&& 1)
+    gBits := gBits.set! (4 * c + 3) ((col >>> 3) &&& 1)
+  let mut qArr := Array.replicate 24 0
+  let mut qPar : Nat := 0
+  let mut rem := bits108 >>> 13
+  for i in [:23] do
+    let qi := rem &&& 15
+    qArr := qArr.set! i qi
+    qPar := qPar ^^^ (qi &&& 1)
+    rem := rem >>> 4
+  let q23Hi := rem &&& 7
+  qArr := qArr.set! 23 ((q23Hi <<< 1) ||| (qPar ^^^ m))
+  let mut out : Array UInt16 := #[]
+  for i in [:24] do
+    let xi := ((qArr.getD i 0 <<< 2) + (gBits.getD i 0 <<< 1) + m) &&& 63
+    out := out.push (xi.toUInt16 <<< 10)
+  return out
+
+def decodeHalfLeechSpec (v : Array UInt16) (m : Nat) : Nat × Int := Id.run do
+  let inf : Int := 1000000000000000000
+  let mut qVal := Array.replicate (24 * 4) 0
+  let mut cVal := Array.replicate (24 * 4) (0 : Int)
+  for i in [:24] do
+    let vi := v.getD i 0
+    for g in [:2] do
+      for qp in [:2] do
+        let off : UInt16 := ((qp <<< 2) + (g <<< 1)).toUInt16 <<< 10
+        let t := ((vi - off + 4096) >>> 13).toNat
+        let qi := ((t <<< 1) ||| qp) &&& 15
+        let target : UInt16 := ((qi <<< 2) + (g <<< 1)).toUInt16 <<< 10
+        let err := signedErr16 (vi - target)
+        let idx := i * 4 + g * 2 + qp
+        qVal := qVal.set! idx qi
+        cVal := cVal.set! idx (err * err)
+  let mut colCost := Array.replicate (2 * 6 * 4 * 2 * 2) inf
+  let mut colQmask := Array.replicate (2 * 6 * 4 * 2 * 2) 0
+  for p in [:2] do
+    for c in [:6] do
+      for w in [:4] do
+        for s in [:2] do
+          let col := colLutSpec p w s
+          let g0 := col &&& 1
+          let g1 := (col >>> 1) &&& 1
+          let g2 := (col >>> 2) &&& 1
+          let g3 := (col >>> 3) &&& 1
+          let mut b0 := inf
+          let mut b1 := inf
+          let mut m0 := 0
+          let mut m1 := 0
+          for qm in [:16] do
+            let qp0 := qm &&& 1
+            let qp1 := (qm >>> 1) &&& 1
+            let qp2 := (qm >>> 2) &&& 1
+            let qp3 := (qm >>> 3) &&& 1
+            let qpSum := (qp0 ^^^ qp1 ^^^ qp2 ^^^ qp3) &&& 1
+            let cost := cVal.getD ((4 * c) * 4 + g0 * 2 + qp0) 0
+              + cVal.getD ((4 * c + 1) * 4 + g1 * 2 + qp1) 0
+              + cVal.getD ((4 * c + 2) * 4 + g2 * 2 + qp2) 0
+              + cVal.getD ((4 * c + 3) * 4 + g3 * 2 + qp3) 0
+            if qpSum == 0 then
+              if cost < b0 then
+                b0 := cost
+                m0 := qm
+            else
+              if cost < b1 then
+                b1 := cost
+                m1 := qm
+          let base := (((p * 6 + c) * 4 + w) * 2 + s) * 2
+          colCost := colCost.set! base b0
+          colCost := colCost.set! (base + 1) b1
+          colQmask := colQmask.set! base m0
+          colQmask := colQmask.set! (base + 1) m1
+  let mut bestTotal := inf
+  let mut bestP := 0
+  let mut bestH := 0
+  let mut bestChoices := 0
+  for p in [:2] do
+    let finalSt := (p <<< 1) ||| (m &&& 1)
+    for hIdx in [:64] do
+      let hw := hexWordSpec hIdx
+      let mut dp : Array Int := #[0, inf, inf, inf]
+      let mut bt : Array Nat := #[0, 0, 0, 0]
+      for c in [:6] do
+        let w := hw.getD c 0
+        let base0 := (((p * 6 + c) * 4 + w) * 2) * 2
+        let cc00 := colCost.getD base0 inf
+        let cc01 := colCost.getD (base0 + 1) inf
+        let cc10 := colCost.getD (base0 + 2) inf
+        let cc11 := colCost.getD (base0 + 3) inf
+        let mut ndp := Array.replicate 4 inf
+        let mut nbt := Array.replicate 4 0
+        for nst in [:4] do
+          let mut bd := dp.getD nst inf + cc00
+          let mut bb := (bt.getD nst 0 <<< 2) ||| 0
+          let c1 := dp.getD (nst ^^^ 1) inf + cc01
+          if c1 < bd then
+            bd := c1
+            bb := (bt.getD (nst ^^^ 1) 0 <<< 2) ||| 1
+          let c2 := dp.getD (nst ^^^ 2) inf + cc10
+          if c2 < bd then
+            bd := c2
+            bb := (bt.getD (nst ^^^ 2) 0 <<< 2) ||| 2
+          let c3 := dp.getD (nst ^^^ 3) inf + cc11
+          if c3 < bd then
+            bd := c3
+            bb := (bt.getD (nst ^^^ 3) 0 <<< 2) ||| 3
+          ndp := ndp.set! nst bd
+          nbt := nbt.set! nst bb
+        dp := ndp
+        bt := nbt
+      let cand := dp.getD finalSt inf
+      if cand < bestTotal then
+        bestTotal := cand
+        bestP := p
+        bestH := hIdx
+        bestChoices := bt.getD finalSt 0
+  let hw := hexWordSpec bestH
+  let mut colS := Array.replicate 6 0
+  let mut colQp := Array.replicate 6 0
+  let mut chRem := bestChoices
+  for k in [:6] do
+    let c := 5 - k
+    let ch := chRem &&& 3
+    colQp := colQp.set! c (ch &&& 1)
+    colS := colS.set! c ((ch >>> 1) &&& 1)
+    chRem := chRem >>> 2
+  let mut qOut := Array.replicate 24 0
+  for c in [:6] do
+    let sc := colS.getD c 0
+    let qpc := colQp.getD c 0
+    let wc := hw.getD c 0
+    let colBits := colLutSpec bestP wc sc
+    let base := (((bestP * 6 + c) * 4 + wc) * 2 + sc) * 2 + qpc
+    let qm := colQmask.getD base 0
+    for r in [:4] do
+      let idx := 4 * c + r
+      let gr := (colBits >>> r) &&& 1
+      let qpr := (qm >>> r) &&& 1
+      qOut := qOut.set! idx (qVal.getD (idx * 4 + gr * 2 + qpr) 0)
+  let mut bits108 : Nat := (qOut.getD 23 0 >>> 1) &&& 7
+  for k in [:23] do
+    let i := 22 - k
+    bits108 := (bits108 <<< 4) ||| (qOut.getD i 0 &&& 15)
+  let mut sBits : Nat := 0
+  for k in [:5] do
+    let c := 4 - k
+    sBits := (sBits <<< 1) ||| (colS.getD c 0 &&& 1)
+  bits108 := (bits108 <<< 5) ||| sBits
+  bits108 := (bits108 <<< 1) ||| (bestP &&& 1)
+  bits108 := (bits108 <<< 6) ||| (bestH &&& 63)
+  bits108 := (bits108 <<< 1) ||| (m &&& 1)
+  return (bits108, bestTotal)
+
+def leech24DecodeSpec (v : Array UInt16) : Nat := Id.run do
+  let (b0, d0) := decodeHalfLeechSpec v 0
+  let mut shifted : Array UInt16 := #[]
+  for i in [:24] do
+    shifted := shifted.push (v.getD i 0 - 1024)
+  let (b1, d1) := decodeHalfLeechSpec shifted 1
+  if d1 < d0 then b1 else b0
+
+def natToHex27 (n : Nat) : String := Id.run do
+  let mut s := ""
+  for k in [:27] do
+    let shift := (26 - k) * 4
+    let nib := ((n >>> shift) &&& 0x0F).toUInt8
+    s := s.push (hexChar nib)
+  return s
+
 end BastionProofs.ExecutableSpec

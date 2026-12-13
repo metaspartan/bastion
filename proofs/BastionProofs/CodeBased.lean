@@ -86,4 +86,14 @@ theorem bounded_distance_decoding_unique
 theorem bastion_rm_min_distance : 2 * 351 + 1 ≤ 704 := by decide
 theorem bastion_rs_min_distance : 2 * 32 + 1 ≤ 65 := by decide
 
+theorem bastion_rs126_v11_vtrunc_and_min_distance :
+    126 - 64 = 62 ∧
+    2 * 31 + 1 ≤ 63 ∧
+    126 * 11 * 128 = 177408 ∧
+    177408 % 64 = 0 ∧
+    177408 / 8 = 22176 ∧
+    22533 + 22176 + 64 = 44773 ∧
+    44773 < 45130 := by
+  decide
+
 end BastionProofs.CodeBased

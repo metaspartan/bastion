@@ -79,13 +79,13 @@ fn print_info() {
         dual_mq_sig::DUAL_MQ_SIG_BYTES
     );
     println!(
-        "  ZKP (0% Lat): BastionZKP-SD-512 [Full 262.5b QROM] (pk={} B, sig={} B, wire={} B)",
+        "  ZKP (0% Lat): BastionZKP-SD-512 [Full 263.5b QROM] (pk={} B, sig={} B, wire={} B)",
         zkp_sd_sig::ZKP_PK_BYTES,
         zkp_sd_sig::ZKP_SIG_BYTES,
         zkp_sd_sig::ZKP_PK_BYTES + zkp_sd_sig::ZKP_SIG_BYTES
     );
     println!(
-        "  MQ  (0% Lat): BastionMQ-512 Tiny (sig={} B: 2.31x < Falcon-1024, 8.37x < ML-DSA-87!) | Short (sig={} B) | Balanced (sig={} B) | Compact (wire={} B)",
+        "  MQ  (0% Lat): BastionMQ-512 Tiny (sig={} B: 2.35x < Falcon-1024, 8.51x < ML-DSA-87!) | Short (sig={} B) | Balanced (sig={} B) | Compact (wire={} B)",
         mq_sig::MQ_TINY_SIG_BYTES,
         mq_sig::MQ_SHORT_SIG_BYTES,
         mq_sig::MQ_SIG_BYTES,
@@ -401,7 +401,7 @@ fn run_benchmark() {
 
     println!("BastionPQ-512 v{} Full-Stack Benchmark Results:", SUITE_VERSION);
     println!(
-        "  BastionCode-512 (CT):       keygen={:?}, encaps={:?}, decaps={:?} (pk={} B, ct={} B, wire={} B)",
+        "  BastionCode-512 v11 (HQC):  keygen={:?}, encaps={:?}, decaps={:?} (pk={} B, ct={} B, wire={} B)",
         t_code_kg,
         t_code_enc,
         t_code_dec,
@@ -410,7 +410,7 @@ fn run_benchmark() {
         code_kem::CODE_PK_BYTES + code_kem::CODE_CT_BYTES
     );
     println!(
-        "  BastionPlainLWE-1856 v10:   keygen={:?}, encaps={:?}, decaps={:?} (pk={} B, ct={} B, wire={} B)",
+        "  BastionPlainLWE-1856 v11:   keygen={:?}, encaps={:?}, decaps={:?} (pk={} B, ct={} B, wire={} B)",
         t_plwe_kg,
         t_plwe_enc,
         t_plwe_dec,
@@ -423,11 +423,11 @@ fn run_benchmark() {
         t_slh_kg, t_slh_sign, t_slh_ver, slh_sig::SLH_PK_BYTES, slh_s.len()
     );
     println!(
-        "  BastionZKP-SD-512 v10:      keygen={:?}, sign={:?}, verify={:?} (pk={} B, sig={} B)",
+        "  BastionZKP-SD-512 v11:      keygen={:?}, sign={:?}, verify={:?} (pk={} B, sig={} B)",
         t_zkp_kg, t_zkp_sign, t_zkp_ver, zkp_sd_sig::ZKP_PK_BYTES, zkp_s.len()
     );
     println!(
-        "  BastionZKP-SD-512-Q256 v10: keygen={:?}, sign={:?}, verify={:?} (pk={} B, sig={} B)",
+        "  BastionZKP-SD-512-Q256 v11: keygen={:?}, sign={:?}, verify={:?} (pk={} B, sig={} B)",
         t_zkp_kg, t_zkp_q_sign, t_zkp_q_ver, zkp_sd_sig::ZKP_PK_BYTES, zkp_q_s.len()
     );
     println!(
@@ -440,11 +440,11 @@ fn run_benchmark() {
         mdpc_kem::BIKE_PK_BYTES + mdpc_kem::BIKE_CT_BYTES
     );
     println!(
-        "  BastionMQ-512 v7 (UOV F16): keygen={:?}, sign={:?}, verify={:?} (pk={} B, sig={} B)",
+        "  BastionMQ-512 v11 (UOV F16): keygen={:?}, sign={:?}, verify={:?} (pk={} B, sig={} B)",
         t_mq_kg, t_mq_sign, t_mq_ver, mq_sig::MQ_PK_BYTES, mq_s.len()
     );
     println!(
-        "  BastionMQ-512-Tiny v8.1:    keygen={:?}, sign={:?}, verify={:?}, batch8={:?} ({:.2} ms/sig) (pk={} B, sig={} B)",
+        "  BastionMQ-512-Tiny v11:     keygen={:?}, sign={:?}, verify={:?}, batch8={:?} ({:.2} ms/sig) (pk={} B, sig={} B)",
         t_mqt_kg,
         t_mqt_sign,
         t_mqt_ver,
@@ -454,11 +454,11 @@ fn run_benchmark() {
         mqt_s.len()
     );
     println!(
-        "  BastionMQ-512-Short v8:     keygen={:?}, sign={:?}, verify={:?} (pk={} B, sig={} B)",
+        "  BastionMQ-512-Short v11:    keygen={:?}, sign={:?}, verify={:?} (pk={} B, sig={} B)",
         t_mqs_kg, t_mqs_sign, t_mqs_ver, mq_sig::MQ_SHORT_PK_BYTES, mqs_s.len()
     );
     println!(
-        "  BastionMQ-512-Compact v8:   keygen={:?}, sign={:?}, verify={:?} (pk={} B, sig={} B, wire={} B)",
+        "  BastionMQ-512-Compact v11:  keygen={:?}, sign={:?}, verify={:?} (pk={} B, sig={} B, wire={} B)",
         t_mqc_kg,
         t_mqc_sign,
         t_mqc_ver,
@@ -781,12 +781,13 @@ fn emit_lean_check_json() {
     ];
     let packed13 = plain_lwe_kem::pack_13bit(&vals13);
     let unpacked13 = plain_lwe_kem::unpack_13bit(&packed13);
-    let e8_in: u32 = 0xA53C_91E7;
-    let e8_enc = plain_lwe_kem::e8_encode_u32(e8_in);
-    let mut e8_noisy = e8_enc;
-    e8_noisy[0] = e8_noisy[0].wrapping_add(2750u16);
-    e8_noisy[3] = e8_noisy[3].wrapping_sub(600u16);
-    let e8_dec = plain_lwe_kem::e8_decode_u32_ct(&e8_noisy);
+    let leech_in: u128 = 0x0A53_C91E_74B2_8D6F_019E_2A4C_771u128;
+    let leech_enc = plain_lwe_kem::leech24_encode_ct(leech_in);
+    let mut leech_noisy = leech_enc;
+    leech_noisy[0] = leech_noisy[0].wrapping_add(2750u16);
+    leech_noisy[7] = leech_noisy[7].wrapping_sub(600u16);
+    leech_noisy[19] = leech_noisy[19].wrapping_add(500u16);
+    let leech_dec = plain_lwe_kem::leech24_decode_ct(&leech_noisy);
 
     let mut wots_msg = [0u8; 64];
     for i in 0..64 {
@@ -856,11 +857,11 @@ fn emit_lean_check_json() {
         unpacked13[4], unpacked13[5], unpacked13[6], unpacked13[7]
     );
     println!(
-        "  \"e8_enc\": [{}, {}, {}, {}, {}, {}, {}, {}],",
-        e8_enc[0], e8_enc[1], e8_enc[2], e8_enc[3],
-        e8_enc[4], e8_enc[5], e8_enc[6], e8_enc[7]
+        "  \"leech24_enc_first8\": [{}, {}, {}, {}, {}, {}, {}, {}],",
+        leech_enc[0], leech_enc[1], leech_enc[2], leech_enc[3],
+        leech_enc[4], leech_enc[5], leech_enc[6], leech_enc[7]
     );
-    println!("  \"e8_dec\": {},", e8_dec);
+    println!("  \"leech24_dec_hex\": \"{:027x}\",", leech_dec);
     println!("  \"wots_c_sum\": {},", wots_sum);
     println!("  \"wots_first4\": [{}, {}, {}, {}],", wots_digits[0], wots_digits[1], wots_digits[2], wots_digits[3]);
     println!("  \"shamir_3of5_lagrange_zero\": {},", shamir_zero);
@@ -1192,23 +1193,24 @@ fn run_timing_audit() -> Result<(), String> {
         },
     );
 
-    let e8_a = plain_lwe_kem::e8_encode_u32(0x0000_0000);
-    let mut e8_b = plain_lwe_kem::e8_encode_u32(0xFFFF_FFFF);
-    e8_b[0] = e8_b[0].wrapping_add(2750);
-    let t_e8_decode = measure_dudect(
-        2000,
-        100,
+    let leech_a = plain_lwe_kem::leech24_encode_ct(0u128);
+    let mut leech_b = plain_lwe_kem::leech24_encode_ct((1u128 << 108) - 1);
+    leech_b[0] = leech_b[0].wrapping_add(2750);
+    let t_leech_decode = measure_dudect(
+        1000,
+        2,
         |cls, i| {
             if cls {
-                e8_a
+                leech_a
             } else {
-                let mut v = e8_b;
-                v[(i as usize) & 7] = v[(i as usize) & 7].wrapping_add((i & 0xFF) as u16);
+                let mut v = leech_b;
+                let idx = (i as usize) % 24;
+                v[idx] = v[idx].wrapping_add((i & 0xFF) as u16);
                 v
             }
         },
-        |vec8| {
-            black_box(plain_lwe_kem::e8_decode_u32_ct(black_box(vec8)));
+        |vec24| {
+            black_box(plain_lwe_kem::leech24_decode_ct(black_box(vec24)));
         },
     );
 
@@ -1222,7 +1224,7 @@ fn run_timing_audit() -> Result<(), String> {
     println!("  \"f264_mul_t\": {:.3},", t_f264_mul);
     println!("  \"f520_mul_t\": {:.3},", t_f520_mul);
     println!("  \"ct_eq_64b_t\": {:.3},", t_ct_eq);
-    println!("  \"rs_decode_0err_vs_32err_t\": {:.3},", t_rs_decode);
+    println!("  \"rs_decode_0err_vs_31err_t\": {:.3},", t_rs_decode);
     println!("  \"mq_solve_linear_ct_t\": {:.3},", t_mq_solve);
     println!("  \"ct_sort_network_558_t\": {:.3},", t_ct_sort);
     println!("  \"bike_rotate_oblivious_t\": {:.3},", t_bike_rot);
@@ -1231,7 +1233,7 @@ fn run_timing_audit() -> Result<(), String> {
     println!("  \"code_sample_fixed_weight_ct_t\": {:.3},", t_code_sample);
     println!("  \"bike_sample_error_pair_oblivious_t\": {:.3},", t_bike_err);
     println!("  \"zkp_sample_secret_vector_ct_t\": {:.3},", t_zkp_sample);
-    println!("  \"e8_lattice_decode_ct_t\": {:.3},", t_e8_decode);
+    println!("  \"leech24_lattice_decode_ct_t\": {:.3},", t_leech_decode);
     println!("  \"code_kem_decaps_valid_vs_invalid_t\": {:.3},", t_code_decaps);
     println!("  \"plain_lwe_decaps_valid_vs_invalid_t\": {:.3},", t_lwe_decaps);
     println!("  \"bike_decaps_valid_vs_invalid_t\": {:.3},", t_bike_decaps);
@@ -1252,7 +1254,7 @@ fn run_timing_audit() -> Result<(), String> {
         t_code_sample.abs(),
         t_bike_err.abs(),
         t_zkp_sample.abs(),
-        t_e8_decode.abs(),
+        t_leech_decode.abs(),
         t_code_decaps.abs(),
         t_lwe_decaps.abs(),
         t_bike_decaps.abs(),
