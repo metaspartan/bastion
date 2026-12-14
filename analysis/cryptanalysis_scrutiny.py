@@ -694,7 +694,7 @@ def scrutiny_structural_collapse_and_side_channel_matrix():
 def main():
     report = {
         "suite": "BastionPQ-512",
-        "version": "14.0.0",
+        "version": "15.0.0",
         "scrutiny_1_algebraic_xl_and_minrank_on_zkp": scrutiny_algebraic_xl_on_zkp_sd(),
         "scrutiny_2_albrecht_lattice_suite_on_plain_lwe": scrutiny_albrecht_lattice_suite(),
         "scrutiny_3_qc_sd_doom_bjmm_bothmay_gjs": scrutiny_code_kem_attacks(),

@@ -56,8 +56,17 @@ pub fn bastion_hash_512_chunks(domain: &[u8], chunks: &[&[u8]]) -> [u8; 64] {
 }
 
 pub fn bastion_tweak_512(domain: &[u8], a: &[u8], b: &[u8], c: &[u8], d: &[u8]) -> [u8; 64] {
-    let mut s1 = sha3_512_chunks(&[b"\x04", domain, a, b, c, d]);
-    let mut s2 = blake3_512_chunks(&[b"\x05", domain, a, b, c, d]);
+    let dl = (domain.len() as u64).to_le_bytes();
+    let al = (a.len() as u64).to_le_bytes();
+    let bl = (b.len() as u64).to_le_bytes();
+    let cl = (c.len() as u64).to_le_bytes();
+    let d_len = (d.len() as u64).to_le_bytes();
+    let mut s1 = sha3_512_chunks(&[
+        b"\x04", &dl, domain, &al, a, &bl, b, &cl, c, &d_len, d,
+    ]);
+    let mut s2 = blake3_512_chunks(&[
+        b"\x05", &dl, domain, &al, a, &bl, b, &cl, c, &d_len, d,
+    ]);
     let mut out = [0u8; 64];
     for i in 0..64 {
         out[i] = s1[i] ^ s2[i];

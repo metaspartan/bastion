@@ -25,6 +25,7 @@ pub fn fill_os_random(dest: &mut [u8]) -> Result<(), &'static str> {
             )
         };
         if status < 0 {
+            zeroize_bytes(dest);
             return Err("OS CSPRNG failure");
         }
     }
@@ -38,8 +39,15 @@ pub fn fill_os_random(dest: &mut [u8]) -> Result<(), &'static str> {
     }
     use std::fs::File;
     use std::io::Read;
-    let mut f = File::open("/dev/urandom").map_err(|_| "OS CSPRNG open failure")?;
-    f.read_exact(dest).map_err(|_| "OS CSPRNG read failure")
+    let mut f = File::open("/dev/urandom").map_err(|_| {
+        zeroize_bytes(dest);
+        "OS CSPRNG open failure"
+    })?;
+    if f.read_exact(dest).is_err() {
+        zeroize_bytes(dest);
+        return Err("OS CSPRNG read failure");
+    }
+    Ok(())
 }
 
 pub struct BastionDrbg {

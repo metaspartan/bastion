@@ -2042,3 +2042,177 @@ fn adv_mqom_512_zero_trapdoor_39kb_determinism_section_tamper_and_cross_key() {
     assert!(!bastion_pq::mqom_sig::verify(&pk1_rt, msg, &[]));
     assert!(!bastion_pq::mqom_sig::verify(&pk1_rt, msg, &vec![0u8; 38_452]));
 }
+
+#[test]
+fn adv_tweak_512_length_prefixed_blocks_boundary_collision() {
+    let h1 = hash::bastion_tweak_512(b"DOM", b"A", b"BC", b"", b"");
+    let h2 = hash::bastion_tweak_512(b"DOM", b"AB", b"C", b"", b"");
+    let h3 = hash::bastion_tweak_512(b"DOMA", b"BC", b"", b"", b"");
+    let h4 = hash::bastion_tweak_512(b"DOM", b"", b"A", b"BC", b"");
+    assert_ne!(h1, h2);
+    assert_ne!(h1, h3);
+    assert_ne!(h1, h4);
+    assert_ne!(h2, h3);
+}
+
+#[test]
+fn adv_cert_control_char_subject_self_issuance_and_window_escalation_blocked() {
+    let mut drbg = rng::BastionDrbg::from_seed([0xD5u8; 64]);
+    let (ca_pk, ca_sk) = hybrid_sig::keygen_from_seed(drbg.next_64());
+    let (leaf_pk, _) = hybrid_sig::keygen_from_seed(drbg.next_64());
+    let ca_cpk = hybrid_sig::CompactSigPublicKey::from_full(&ca_pk);
+    let leaf_cpk = hybrid_sig::CompactSigPublicKey::from_full(&leaf_pk);
+
+    for bad_subj in ["line1\nCN=evil", "host\r\nInject", "ansi\x1b[31mred", "del\x7fname"] {
+        assert!(cert::BastionCertificate::try_issue_hedged(
+            &ca_sk,
+            1,
+            1_000,
+            2_000,
+            cert::CAP_SIGN,
+            bad_subj,
+            leaf_cpk.clone(),
+            [0x11u8; 64],
+            &drbg.next_64(),
+        )
+        .is_err());
+        let raw_bad = cert::BastionCertificate::issue_hedged(
+            &ca_sk,
+            1,
+            1_000,
+            2_000,
+            cert::CAP_SIGN,
+            bad_subj,
+            leaf_cpk.clone(),
+            [0x11u8; 64],
+            &drbg.next_64(),
+        );
+        assert!(!raw_bad.verify_at(&ca_cpk, 1_500));
+        assert!(cert::BastionCertificate::from_bytes(&raw_bad.to_bytes()).is_err());
+    }
+
+    let ca_cert = cert::BastionCertificate::try_issue_hedged(
+        &ca_sk,
+        2,
+        1_000,
+        2_000,
+        cert::CAP_CA | cert::CAP_SIGN,
+        "root-ca.bastion",
+        ca_cpk.clone(),
+        [0x22u8; 64],
+        &drbg.next_64(),
+    )
+    .unwrap();
+    assert!(ca_cert.verify_at(&ca_cpk, 1_500));
+    assert!(!ca_cert.verify_issued_by(&ca_cert, 1_500));
+
+    let wider_after = cert::BastionCertificate::try_issue_hedged(
+        &ca_sk,
+        3,
+        1_000,
+        2_500,
+        cert::CAP_SIGN,
+        "wider-after.bastion",
+        leaf_cpk.clone(),
+        [0x33u8; 64],
+        &drbg.next_64(),
+    )
+    .unwrap();
+    assert!(!wider_after.verify_issued_by(&ca_cert, 1_500));
+
+    let wider_before = cert::BastionCertificate::try_issue_hedged(
+        &ca_sk,
+        4,
+        500,
+        2_000,
+        cert::CAP_SIGN,
+        "wider-before.bastion",
+        leaf_cpk.clone(),
+        [0x44u8; 64],
+        &drbg.next_64(),
+    )
+    .unwrap();
+    assert!(!wider_before.verify_issued_by(&ca_cert, 1_500));
+
+    let valid_leaf = cert::BastionCertificate::try_issue_hedged(
+        &ca_sk,
+        5,
+        1_100,
+        1_900,
+        cert::CAP_SIGN,
+        "valid-leaf.bastion",
+        leaf_cpk,
+        [0x55u8; 64],
+        &drbg.next_64(),
+    )
+    .unwrap();
+    assert!(valid_leaf.verify_issued_by(&ca_cert, 1_500));
+}
+
+#[test]
+fn adv_ratchet_malformed_pk_and_noncanonical_ct_rekey_rejected() {
+    let mut drbg = rng::BastionDrbg::from_seed([0xE6u8; 64]);
+    let ss = drbg.next_64();
+    let (mut alice, mut bob) = ratchet::BastionRatchetSession::init_pair(&ss);
+    let (mut bad_pk, mut bad_sk) = code_kem::keygen_from_seed(drbg.next_64());
+    let s_last = bad_pk.s_bytes.len() - 1;
+    bad_pk.s_bytes[s_last] |= 0x80;
+    assert!(alice.try_rekey_initiate(&bad_pk, drbg.next_64()).is_err());
+    assert!(alice
+        .try_rekey_initiate_authenticated(&bad_pk, drbg.next_64())
+        .is_err());
+    assert_eq!(alice.epoch(), 0);
+
+    let (good_pk, good_sk) = code_kem::keygen_from_seed(drbg.next_64());
+    let mut bad_ct = alice.try_rekey_initiate(&good_pk, drbg.next_64()).unwrap();
+    let u_last = bad_ct.u_bytes.len() - 1;
+    bad_ct.u_bytes[u_last] |= 0x80;
+    assert!(bob.try_rekey_respond(&good_sk, &bad_ct).is_err());
+    assert_eq!(bob.epoch(), 0);
+
+    bad_sk.pk.s_bytes[s_last] |= 0x80;
+    let valid_ct = code_kem::encaps_from_seed(&good_pk, drbg.next_64()).0;
+    assert!(bob.try_rekey_respond(&bad_sk, &valid_ct).is_err());
+}
+
+#[test]
+fn adv_plain_lwe_trailing_bp_mat_rejected_and_dual_mq_variant_enforced() {
+    #[cfg(feature = "plain-lwe")]
+    {
+        let (pk, sk) = bastion_pq::plain_lwe_kem::keygen_from_seed([0x71u8; 64]);
+        let (ct, ss_ok) = bastion_pq::plain_lwe_kem::encaps_from_seed(&pk, [0x72u8; 64]);
+        let mut trailing_ct = ct.clone();
+        trailing_ct.bp_mat.push(0);
+        assert_ne!(bastion_pq::plain_lwe_kem::decaps(&sk, &trailing_ct), ss_ok);
+    }
+    let (mut dpk, dsk) = bastion_pq::dual_mq_sig::keygen_from_seed([0x73u8; 64]);
+    let sig = bastion_pq::dual_mq_sig::sign_hedged(&dsk, b"ctx", b"msg", &[0x74u8; 64]);
+    assert!(bastion_pq::dual_mq_sig::verify(&dpk, b"ctx", b"msg", &sig));
+    dpk.mq_pk.variant = mq_sig::MqVariant::Balanced272;
+    assert!(!bastion_pq::dual_mq_sig::verify(&dpk, b"ctx", b"msg", &sig));
+}
+
+#[test]
+fn adv_easy_open_verify_rejects_malformed_public_keys_and_post_covers_v15() {
+    assert!(bastion_pq::easy::run_power_on_self_test().is_ok());
+    let (bike_pk, mut bike_sk) = bastion_pq::easy::generate_encryption_keypair().unwrap();
+    let (mut mq_pk, mq_sk) = bastion_pq::easy::generate_signing_keypair().unwrap();
+    let framed = bastion_pq::easy::sign_tiny_framed(&mq_sk, b"hello").unwrap();
+    let sealed = bastion_pq::easy::seal_box(&bike_pk, &mq_sk, b"aad", b"secret").unwrap();
+    mq_pk.p3_bytes.pop();
+    assert_eq!(
+        bastion_pq::easy::verify_tiny_framed(&mq_pk, &framed),
+        Err(bastion_pq::easy::BastionError::KeyParseError)
+    );
+    assert_eq!(
+        bastion_pq::easy::open_box(&bike_sk, &mq_pk, b"aad", &sealed),
+        Err(bastion_pq::easy::BastionError::KeyParseError)
+    );
+    let (good_mq_pk, _) = bastion_pq::easy::generate_signing_keypair().unwrap();
+    let b_last = bike_sk.pk.h_bytes.len() - 1;
+    bike_sk.pk.h_bytes[b_last] |= 0x80;
+    assert_eq!(
+        bastion_pq::easy::open_box(&bike_sk, &good_mq_pk, b"aad", &sealed),
+        Err(bastion_pq::easy::BastionError::KeyParseError)
+    );
+}

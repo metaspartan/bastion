@@ -33,6 +33,11 @@ fn ranges_overlap(a: *const u8, a_len: usize, b: *const u8, b_len: usize) -> boo
     a0 < b1 && b0 < a1
 }
 
+fn can_alloc(n: usize) -> bool {
+    let mut probe: Vec<u8> = Vec::new();
+    probe.try_reserve_exact(n).is_ok()
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn crypto_kem_keypair_derand(
     pk: *mut u8,
@@ -305,7 +310,21 @@ pub unsafe extern "C" fn crypto_sign_derand(
             Some(v) if v <= (isize::MAX as usize) => v,
             _ => return -1,
         };
-        if ranges_overlap(sm, total, smlen as *const u8, core::mem::size_of::<u64>()) {
+        if ranges_overlap(sm, total, smlen as *const u8, core::mem::size_of::<u64>())
+            || ranges_overlap(
+                smlen as *const u8,
+                core::mem::size_of::<u64>(),
+                sk,
+                hybrid_sig::COMPACT_SIG_SK_BYTES,
+            )
+            || ranges_overlap(smlen as *const u8, core::mem::size_of::<u64>(), opt_rand, 64)
+            || ranges_overlap(
+                smlen as *const u8,
+                core::mem::size_of::<u64>(),
+                m,
+                msg_slice.len(),
+            )
+        {
             return -1;
         }
         let mut msg_owned = Vec::new();
@@ -374,8 +393,28 @@ pub unsafe extern "C" fn crypto_sign_open(
         if mlen.is_null() || sm.is_null() || pk.is_null() {
             return -1;
         }
+        if ranges_overlap(
+            mlen as *const u8,
+            core::mem::size_of::<u64>(),
+            pk,
+            hybrid_sig::COMPACT_SIG_PK_BYTES,
+        ) {
+            return -1;
+        }
         let min_hdr = 4 + hybrid_sig::HYBRID_SIG_PK_BYTES;
-        if smlen > (isize::MAX as u64) || (smlen as usize) < min_hdr {
+        if smlen > (isize::MAX as u64) {
+            *mlen = 0;
+            return -1;
+        }
+        if ranges_overlap(
+            mlen as *const u8,
+            core::mem::size_of::<u64>(),
+            sm,
+            smlen as usize,
+        ) {
+            return -1;
+        }
+        if (smlen as usize) < min_hdr {
             *mlen = 0;
             return -1;
         }
@@ -457,12 +496,27 @@ pub unsafe extern "C" fn bastion_aead_encrypt(
             || ctlen.is_null()
             || key.is_null()
             || nonce.is_null()
+            || aadlen > (isize::MAX as u64)
             || ptlen > (isize::MAX as u64) - (aead::AEAD_TAG_BYTES as u64)
             || ranges_overlap(
                 ct,
                 (ptlen as usize) + aead::AEAD_TAG_BYTES,
                 ctlen as *const u8,
                 core::mem::size_of::<u64>(),
+            )
+            || ranges_overlap(ctlen as *const u8, core::mem::size_of::<u64>(), key, 64)
+            || ranges_overlap(ctlen as *const u8, core::mem::size_of::<u64>(), nonce, 32)
+            || ranges_overlap(
+                ctlen as *const u8,
+                core::mem::size_of::<u64>(),
+                aad,
+                aadlen as usize,
+            )
+            || ranges_overlap(
+                ctlen as *const u8,
+                core::mem::size_of::<u64>(),
+                pt,
+                ptlen as usize,
             )
         {
             return -1;
@@ -475,6 +529,9 @@ pub unsafe extern "C" fn bastion_aead_encrypt(
             Ok(v) => v,
             Err(e) => return e,
         };
+        if !can_alloc((ptlen as usize) + aead::AEAD_TAG_BYTES) {
+            return -1;
+        }
         let mut k = [0u8; 64];
         let mut n = [0u8; 32];
         k.copy_from_slice(slice::from_raw_parts(key, 64));
@@ -500,7 +557,36 @@ pub unsafe extern "C" fn bastion_aead_decrypt(
     ctlen: u64,
 ) -> i32 {
     ffi_guard(|| {
-        if ptlen.is_null() || key.is_null() || nonce.is_null() || ct.is_null() {
+        if ptlen.is_null()
+            || key.is_null()
+            || nonce.is_null()
+            || ct.is_null()
+            || ranges_overlap(ptlen as *const u8, core::mem::size_of::<u64>(), key, 64)
+            || ranges_overlap(ptlen as *const u8, core::mem::size_of::<u64>(), nonce, 32)
+        {
+            return -1;
+        }
+        if aadlen > (isize::MAX as u64) || ctlen > (isize::MAX as u64) {
+            *ptlen = 0;
+            return -1;
+        }
+        if ranges_overlap(
+            ptlen as *const u8,
+            core::mem::size_of::<u64>(),
+            aad,
+            aadlen as usize,
+        ) || ranges_overlap(
+            ptlen as *const u8,
+            core::mem::size_of::<u64>(),
+            ct,
+            ctlen as usize,
+        ) {
+            return -1;
+        }
+        if ctlen < (aead::AEAD_TAG_BYTES as u64)
+            || !can_alloc((ctlen as usize) - aead::AEAD_TAG_BYTES)
+        {
+            *ptlen = 0;
             return -1;
         }
         let aad_s = match opt_slice(aad, aadlen) {
@@ -711,6 +797,13 @@ pub unsafe extern "C" fn bastion_zkpsd512_sign_derand(
                 siglen as *const u8,
                 core::mem::size_of::<u64>(),
             )
+            || ranges_overlap(siglen as *const u8, core::mem::size_of::<u64>(), sk, 64)
+            || ranges_overlap(
+                siglen as *const u8,
+                core::mem::size_of::<u64>(),
+                opt_rand,
+                64,
+            )
         {
             return -1;
         }
@@ -718,6 +811,14 @@ pub unsafe extern "C" fn bastion_zkpsd512_sign_derand(
             Ok(v) => v,
             Err(e) => return e,
         };
+        if ranges_overlap(
+            siglen as *const u8,
+            core::mem::size_of::<u64>(),
+            m,
+            msg.len(),
+        ) {
+            return -1;
+        }
         let mut s = [0u8; 64];
         s.copy_from_slice(slice::from_raw_parts(sk, 64));
         let (_, full_sk) = zkp_sd_sig::keygen_from_seed(s);
@@ -741,17 +842,14 @@ pub unsafe extern "C" fn bastion_zkpsd512_verify(
     pk: *const u8,
 ) -> i32 {
     ffi_guard(|| {
-        if sig.is_null() || pk.is_null() {
+        if sig.is_null() || pk.is_null() || siglen != (zkp_sd_sig::ZKP_SIG_BYTES as u64) {
             return -1;
         }
         let msg = match opt_slice(m, mlen) {
             Ok(v) => v,
             Err(e) => return e,
         };
-        let sig_slice = match opt_slice(sig, siglen) {
-            Ok(v) => v,
-            Err(e) => return e,
-        };
+        let sig_slice = slice::from_raw_parts(sig, zkp_sd_sig::ZKP_SIG_BYTES);
         let pub_k = match zkp_sd_sig::ZkpSdPublicKey::from_bytes(slice::from_raw_parts(
             pk,
             zkp_sd_sig::ZKP_PK_BYTES,
@@ -787,6 +885,13 @@ pub unsafe extern "C" fn bastion_zkpsd512_q256_sign_derand(
                 siglen as *const u8,
                 core::mem::size_of::<u64>(),
             )
+            || ranges_overlap(siglen as *const u8, core::mem::size_of::<u64>(), sk, 64)
+            || ranges_overlap(
+                siglen as *const u8,
+                core::mem::size_of::<u64>(),
+                opt_rand,
+                64,
+            )
         {
             return -1;
         }
@@ -794,6 +899,14 @@ pub unsafe extern "C" fn bastion_zkpsd512_q256_sign_derand(
             Ok(v) => v,
             Err(e) => return e,
         };
+        if ranges_overlap(
+            siglen as *const u8,
+            core::mem::size_of::<u64>(),
+            m,
+            msg.len(),
+        ) {
+            return -1;
+        }
         let mut s = [0u8; 64];
         s.copy_from_slice(slice::from_raw_parts(sk, 64));
         let (_, full_sk) = zkp_sd_sig::keygen_from_seed(s);
@@ -817,17 +930,14 @@ pub unsafe extern "C" fn bastion_zkpsd512_q256_verify(
     pk: *const u8,
 ) -> i32 {
     ffi_guard(|| {
-        if sig.is_null() || pk.is_null() {
+        if sig.is_null() || pk.is_null() || siglen != (zkp_sd_sig::ZKP_Q256_SIG_BYTES as u64) {
             return -1;
         }
         let msg = match opt_slice(m, mlen) {
             Ok(v) => v,
             Err(e) => return e,
         };
-        let sig_slice = match opt_slice(sig, siglen) {
-            Ok(v) => v,
-            Err(e) => return e,
-        };
+        let sig_slice = slice::from_raw_parts(sig, zkp_sd_sig::ZKP_Q256_SIG_BYTES);
         let pub_k = match zkp_sd_sig::ZkpSdPublicKey::from_bytes(slice::from_raw_parts(
             pk,
             zkp_sd_sig::ZKP_PK_BYTES,
@@ -887,6 +997,13 @@ pub unsafe extern "C" fn bastion_mq512_sign_derand(
                 siglen as *const u8,
                 core::mem::size_of::<u64>(),
             )
+            || ranges_overlap(siglen as *const u8, core::mem::size_of::<u64>(), sk, 64)
+            || ranges_overlap(
+                siglen as *const u8,
+                core::mem::size_of::<u64>(),
+                opt_rand,
+                64,
+            )
         {
             return -1;
         }
@@ -894,6 +1011,14 @@ pub unsafe extern "C" fn bastion_mq512_sign_derand(
             Ok(v) => v,
             Err(e) => return e,
         };
+        if ranges_overlap(
+            siglen as *const u8,
+            core::mem::size_of::<u64>(),
+            m,
+            msg.len(),
+        ) {
+            return -1;
+        }
         let mut s = [0u8; 64];
         s.copy_from_slice(slice::from_raw_parts(sk, 64));
         let (_, full_sk) = mq_sig::keygen_from_seed(s);
@@ -917,17 +1042,14 @@ pub unsafe extern "C" fn bastion_mq512_verify(
     pk: *const u8,
 ) -> i32 {
     ffi_guard(|| {
-        if sig.is_null() || pk.is_null() {
+        if sig.is_null() || pk.is_null() || siglen != (mq_sig::MQ_SIG_BYTES as u64) {
             return -1;
         }
         let msg = match opt_slice(m, mlen) {
             Ok(v) => v,
             Err(e) => return e,
         };
-        let sig_slice = match opt_slice(sig, siglen) {
-            Ok(v) => v,
-            Err(e) => return e,
-        };
+        let sig_slice = slice::from_raw_parts(sig, mq_sig::MQ_SIG_BYTES);
         let pub_k =
             match mq_sig::MqPublicKey::from_bytes(slice::from_raw_parts(pk, mq_sig::MQ_PK_BYTES)) {
                 Ok(k) => k,
@@ -985,6 +1107,13 @@ pub unsafe extern "C" fn bastion_mq512_short_sign_derand(
                 siglen as *const u8,
                 core::mem::size_of::<u64>(),
             )
+            || ranges_overlap(siglen as *const u8, core::mem::size_of::<u64>(), sk, 64)
+            || ranges_overlap(
+                siglen as *const u8,
+                core::mem::size_of::<u64>(),
+                opt_rand,
+                64,
+            )
         {
             return -1;
         }
@@ -992,6 +1121,14 @@ pub unsafe extern "C" fn bastion_mq512_short_sign_derand(
             Ok(v) => v,
             Err(e) => return e,
         };
+        if ranges_overlap(
+            siglen as *const u8,
+            core::mem::size_of::<u64>(),
+            m,
+            msg.len(),
+        ) {
+            return -1;
+        }
         let mut s = [0u8; 64];
         s.copy_from_slice(slice::from_raw_parts(sk, 64));
         let (_, full_sk) = mq_sig::keygen_short_from_seed(s);
@@ -1015,17 +1152,14 @@ pub unsafe extern "C" fn bastion_mq512_short_verify(
     pk: *const u8,
 ) -> i32 {
     ffi_guard(|| {
-        if sig.is_null() || pk.is_null() {
+        if sig.is_null() || pk.is_null() || siglen != (mq_sig::MQ_SHORT_SIG_BYTES as u64) {
             return -1;
         }
         let msg = match opt_slice(m, mlen) {
             Ok(v) => v,
             Err(e) => return e,
         };
-        let sig_slice = match opt_slice(sig, siglen) {
-            Ok(v) => v,
-            Err(e) => return e,
-        };
+        let sig_slice = slice::from_raw_parts(sig, mq_sig::MQ_SHORT_SIG_BYTES);
         let pub_k = match mq_sig::MqPublicKey::from_bytes_variant(
             mq_sig::MqVariant::Short244,
             slice::from_raw_parts(pk, mq_sig::MQ_SHORT_PK_BYTES),
@@ -1085,6 +1219,13 @@ pub unsafe extern "C" fn bastion_mq512_compact_sign_derand(
                 siglen as *const u8,
                 core::mem::size_of::<u64>(),
             )
+            || ranges_overlap(siglen as *const u8, core::mem::size_of::<u64>(), sk, 64)
+            || ranges_overlap(
+                siglen as *const u8,
+                core::mem::size_of::<u64>(),
+                opt_rand,
+                64,
+            )
         {
             return -1;
         }
@@ -1092,6 +1233,14 @@ pub unsafe extern "C" fn bastion_mq512_compact_sign_derand(
             Ok(v) => v,
             Err(e) => return e,
         };
+        if ranges_overlap(
+            siglen as *const u8,
+            core::mem::size_of::<u64>(),
+            m,
+            msg.len(),
+        ) {
+            return -1;
+        }
         let mut s = [0u8; 64];
         s.copy_from_slice(slice::from_raw_parts(sk, 64));
         let (_, full_sk) = mq_sig::keygen_compact_from_seed(s);
@@ -1115,17 +1264,14 @@ pub unsafe extern "C" fn bastion_mq512_compact_verify(
     pk: *const u8,
 ) -> i32 {
     ffi_guard(|| {
-        if sig.is_null() || pk.is_null() {
+        if sig.is_null() || pk.is_null() || siglen != (mq_sig::MQ_WIRE_SIG_BYTES as u64) {
             return -1;
         }
         let msg = match opt_slice(m, mlen) {
             Ok(v) => v,
             Err(e) => return e,
         };
-        let sig_slice = match opt_slice(sig, siglen) {
-            Ok(v) => v,
-            Err(e) => return e,
-        };
+        let sig_slice = slice::from_raw_parts(sig, mq_sig::MQ_WIRE_SIG_BYTES);
         let pub_k = match mq_sig::MqPublicKey::from_bytes_variant(
             mq_sig::MqVariant::Compact256,
             slice::from_raw_parts(pk, mq_sig::MQ_WIRE_PK_BYTES),
@@ -1271,6 +1417,13 @@ pub unsafe extern "C" fn bastion_mq512_tiny_sign_derand(
                 siglen as *const u8,
                 core::mem::size_of::<u64>(),
             )
+            || ranges_overlap(siglen as *const u8, core::mem::size_of::<u64>(), sk, 64)
+            || ranges_overlap(
+                siglen as *const u8,
+                core::mem::size_of::<u64>(),
+                opt_rand,
+                64,
+            )
         {
             return -1;
         }
@@ -1278,6 +1431,14 @@ pub unsafe extern "C" fn bastion_mq512_tiny_sign_derand(
             Ok(v) => v,
             Err(e) => return e,
         };
+        if ranges_overlap(
+            siglen as *const u8,
+            core::mem::size_of::<u64>(),
+            m,
+            msg.len(),
+        ) {
+            return -1;
+        }
         let mut s = [0u8; 64];
         s.copy_from_slice(slice::from_raw_parts(sk, 64));
         let (_, full_sk) = mq_sig::keygen_tiny_from_seed(s);
@@ -1301,17 +1462,14 @@ pub unsafe extern "C" fn bastion_mq512_tiny_verify(
     pk: *const u8,
 ) -> i32 {
     ffi_guard(|| {
-        if sig.is_null() || pk.is_null() {
+        if sig.is_null() || pk.is_null() || siglen != (mq_sig::MQ_TINY_SIG_BYTES as u64) {
             return -1;
         }
         let msg = match opt_slice(m, mlen) {
             Ok(v) => v,
             Err(e) => return e,
         };
-        let sig_slice = match opt_slice(sig, siglen) {
-            Ok(v) => v,
-            Err(e) => return e,
-        };
+        let sig_slice = slice::from_raw_parts(sig, mq_sig::MQ_TINY_SIG_BYTES);
         let pub_k = match mq_sig::MqPublicKey::from_bytes_variant(
             mq_sig::MqVariant::Tiny240,
             slice::from_raw_parts(pk, mq_sig::MQ_TINY_PK_BYTES),
@@ -1431,12 +1589,27 @@ pub unsafe extern "C" fn bastion_aead_siv_encrypt(
             || ctlen.is_null()
             || key.is_null()
             || nonce.is_null()
+            || aadlen > (isize::MAX as u64)
             || ptlen > (isize::MAX as u64) - (aead::AEAD_TAG_BYTES as u64)
             || ranges_overlap(
                 ct,
                 (ptlen as usize) + aead::AEAD_TAG_BYTES,
                 ctlen as *const u8,
                 core::mem::size_of::<u64>(),
+            )
+            || ranges_overlap(ctlen as *const u8, core::mem::size_of::<u64>(), key, 64)
+            || ranges_overlap(ctlen as *const u8, core::mem::size_of::<u64>(), nonce, 32)
+            || ranges_overlap(
+                ctlen as *const u8,
+                core::mem::size_of::<u64>(),
+                aad,
+                aadlen as usize,
+            )
+            || ranges_overlap(
+                ctlen as *const u8,
+                core::mem::size_of::<u64>(),
+                pt,
+                ptlen as usize,
             )
         {
             return -1;
@@ -1449,6 +1622,9 @@ pub unsafe extern "C" fn bastion_aead_siv_encrypt(
             Ok(v) => v,
             Err(e) => return e,
         };
+        if !can_alloc((ptlen as usize) + aead::AEAD_TAG_BYTES) {
+            return -1;
+        }
         let mut k = [0u8; 64];
         let mut n = [0u8; 32];
         k.copy_from_slice(slice::from_raw_parts(key, 64));
@@ -1474,7 +1650,36 @@ pub unsafe extern "C" fn bastion_aead_siv_decrypt(
     ctlen: u64,
 ) -> i32 {
     ffi_guard(|| {
-        if ptlen.is_null() || key.is_null() || nonce.is_null() || ct.is_null() {
+        if ptlen.is_null()
+            || key.is_null()
+            || nonce.is_null()
+            || ct.is_null()
+            || ranges_overlap(ptlen as *const u8, core::mem::size_of::<u64>(), key, 64)
+            || ranges_overlap(ptlen as *const u8, core::mem::size_of::<u64>(), nonce, 32)
+        {
+            return -1;
+        }
+        if aadlen > (isize::MAX as u64) || ctlen > (isize::MAX as u64) {
+            *ptlen = 0;
+            return -1;
+        }
+        if ranges_overlap(
+            ptlen as *const u8,
+            core::mem::size_of::<u64>(),
+            aad,
+            aadlen as usize,
+        ) || ranges_overlap(
+            ptlen as *const u8,
+            core::mem::size_of::<u64>(),
+            ct,
+            ctlen as usize,
+        ) {
+            return -1;
+        }
+        if ctlen < (aead::AEAD_TAG_BYTES as u64)
+            || !can_alloc((ctlen as usize) - aead::AEAD_TAG_BYTES)
+        {
+            *ptlen = 0;
             return -1;
         }
         let aad_slice = match opt_slice(aad, aadlen) {
@@ -1572,6 +1777,13 @@ pub unsafe extern "C" fn bastion_mqom512_sign_derand(
                 siglen as *const u8,
                 core::mem::size_of::<u64>(),
             )
+            || ranges_overlap(siglen as *const u8, core::mem::size_of::<u64>(), sk, 64)
+            || ranges_overlap(
+                siglen as *const u8,
+                core::mem::size_of::<u64>(),
+                opt_rand,
+                64,
+            )
         {
             return -1;
         }
@@ -1579,6 +1791,14 @@ pub unsafe extern "C" fn bastion_mqom512_sign_derand(
             Ok(v) => v,
             Err(e) => return e,
         };
+        if ranges_overlap(
+            siglen as *const u8,
+            core::mem::size_of::<u64>(),
+            m,
+            msg.len(),
+        ) {
+            return -1;
+        }
         let mut s = [0u8; 64];
         let mut r = [0u8; 64];
         s.copy_from_slice(slice::from_raw_parts(sk, 64));

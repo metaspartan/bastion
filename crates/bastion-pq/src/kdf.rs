@@ -54,7 +54,12 @@ pub fn derive_password_key(
         &[password, salt, &params[0], &params[1]],
     );
 
-    let mut mem = vec![[0u8; 64]; mem_blocks];
+    let mut mem: Vec<[u8; 64]> = Vec::new();
+    if mem.try_reserve_exact(mem_blocks).is_err() {
+        zeroize_bytes(&mut seed);
+        return Err("Insufficient memory for password KDF");
+    }
+    mem.resize(mem_blocks, [0u8; 64]);
     for i in 0..mem_blocks {
         let ib = (i as u64).to_le_bytes();
         mem[i] = bastion_tweak_512(b"BASTION-PWKDF-FILL-v3", &seed, &ib, salt, &[]);

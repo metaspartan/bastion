@@ -8,9 +8,13 @@ use crate::hash::bastion_hash_512;
 use crate::hybrid_sig::{self, BastionSigPublicKey, BastionSigSecretKey, BastionSignature};
 use crate::mdpc_kem::{self, BikeCiphertext, BikePublicKey, BikeSecretKey};
 use crate::mq_sig::{self, MqPublicKey, MqSecretKey, MqVariant};
+use crate::mqom_sig;
+#[cfg(feature = "plain-lwe")]
+use crate::plain_lwe_kem;
 use crate::rng;
 #[cfg(feature = "plain-lwe")]
 use crate::tri_kem::{self, TriKemCiphertext, TriKemPublicKey, TriKemSecretKey};
+use crate::zkp_sd_sig;
 use core::fmt;
 
 pub const SEALED_BOX_MAGIC: [u8; 4] = *b"BPQ9";
@@ -117,6 +121,8 @@ pub fn verify_tiny_framed(pk: &MqPublicKey, framed: &[u8]) -> Result<Vec<u8>, Ba
     if pk.variant != MqVariant::Tiny240 {
         return Err(BastionError::KeyParseError);
     }
+    MqPublicKey::from_bytes_variant(MqVariant::Tiny240, &pk.to_bytes())
+        .map_err(|_| BastionError::KeyParseError)?;
     let min_len = 4 + mq_sig::MQ_TINY_SIG_BYTES;
     if framed.len() < min_len {
         return Err(BastionError::InvalidLength);
@@ -199,6 +205,9 @@ pub fn open_box(
     if sender_pk.variant != MqVariant::Tiny240 {
         return Err(BastionError::KeyParseError);
     }
+    BikePublicKey::from_bytes(&recipient_sk.pk.h_bytes).map_err(|_| BastionError::KeyParseError)?;
+    MqPublicKey::from_bytes_variant(MqVariant::Tiny240, &sender_pk.to_bytes())
+        .map_err(|_| BastionError::KeyParseError)?;
     let hdr_len = 4 + mdpc_kem::BIKE_CT_BYTES + 32;
     let min_len = hdr_len + aead::AEAD_TAG_BYTES + mq_sig::MQ_TINY_SIG_BYTES;
     if sealed.len() < min_len {
@@ -305,6 +314,10 @@ pub fn open_vault(
     aad: &[u8],
     sealed: &[u8],
 ) -> Result<Vec<u8>, BastionError> {
+    ZeroLatticeKemPublicKey::from_bytes(&recipient_sk.pk.to_bytes())
+        .map_err(|_| BastionError::KeyParseError)?;
+    BastionSigPublicKey::from_bytes(&sender_pk.to_bytes())
+        .map_err(|_| BastionError::KeyParseError)?;
     let hdr_len = 4 + dual_code_kem::ZL_KEM_CT_BYTES + 32;
     let min_len = hdr_len + aead::AEAD_TAG_BYTES + hybrid_sig::HYBRID_SIG_BYTES;
     if sealed.len() < min_len {
@@ -411,6 +424,10 @@ pub fn open_fortress(
     aad: &[u8],
     sealed: &[u8],
 ) -> Result<Vec<u8>, BastionError> {
+    TriKemPublicKey::from_bytes(&recipient_sk.pk.to_bytes())
+        .map_err(|_| BastionError::KeyParseError)?;
+    BastionSigPublicKey::from_bytes(&sender_pk.to_bytes())
+        .map_err(|_| BastionError::KeyParseError)?;
     let hdr_len = 4 + tri_kem::TRI_KEM_CT_BYTES + 32;
     let min_len = hdr_len + aead::AEAD_TAG_BYTES + hybrid_sig::HYBRID_SIG_BYTES;
     if sealed.len() < min_len {
@@ -500,6 +517,69 @@ pub fn run_power_on_self_test() -> Result<(), BastionError> {
     ct_sort_usize(&mut arr);
     if arr != [1, 2, 3, 4, 5, 7, 8, 9] {
         return Err(BastionError::SelfTestFailed);
+    }
+    let mut fa = [0u8; zkp_sd_sig::F512_BYTES];
+    let mut fb = [0u8; zkp_sd_sig::F512_BYTES];
+    let mut fc = [0u8; zkp_sd_sig::F512_BYTES];
+    for i in 0..zkp_sd_sig::F512_BYTES {
+        fa[i] = ((i * 31 + 7) & 0xFF) as u8;
+        fb[i] = ((i * 53 + 13) & 0xFF) as u8;
+        fc[i] = ((i * 71 + 29) & 0xFF) as u8;
+    }
+    let mut fbc = [0u8; zkp_sd_sig::F512_BYTES];
+    for i in 0..zkp_sd_sig::F512_BYTES {
+        fbc[i] = fb[i] ^ fc[i];
+    }
+    let lhs512 = zkp_sd_sig::f512_mul(&fa, &fbc);
+    let fab = zkp_sd_sig::f512_mul(&fa, &fb);
+    let fac = zkp_sd_sig::f512_mul(&fa, &fc);
+    let mut rhs512 = [0u8; zkp_sd_sig::F512_BYTES];
+    for i in 0..zkp_sd_sig::F512_BYTES {
+        rhs512[i] = fab[i] ^ fac[i];
+    }
+    if !ct_eq(&lhs512, &rhs512) {
+        return Err(BastionError::SelfTestFailed);
+    }
+    for a in 0u8..4 {
+        for b in 0u8..4 {
+            let p = mqom_sig::f4_mul_ct(a, b);
+            if mqom_sig::f4_to_f256_ct(p)
+                != gf256_mul_ct(mqom_sig::f4_to_f256_ct(a), mqom_sig::f4_to_f256_ct(b))
+            {
+                return Err(BastionError::SelfTestFailed);
+            }
+        }
+    }
+    for a in 0u8..16 {
+        for b in 0u8..16 {
+            let p = mq_sig::gf16_mul_ct(a, b);
+            if mqom_sig::f16_to_f256_ct(p)
+                != gf256_mul_ct(mqom_sig::f16_to_f256_ct(a), mqom_sig::f16_to_f256_ct(b))
+            {
+                return Err(BastionError::SelfTestFailed);
+            }
+        }
+    }
+    #[cfg(feature = "plain-lwe")]
+    {
+        let leech_msg: u128 = 0x0A53_C91E_74B2_8D6F_019E_2A4C_771u128;
+        let mut leech_v = plain_lwe_kem::leech24_encode_ct(leech_msg);
+        leech_v[0] = leech_v[0].wrapping_add(2500);
+        leech_v[11] = leech_v[11].wrapping_sub(600);
+        if plain_lwe_kem::leech24_decode_ct(&leech_v) != leech_msg {
+            return Err(BastionError::SelfTestFailed);
+        }
+        let mut rvals = [0u16; 20];
+        for i in 0..20 {
+            let c = plain_lwe_kem::compress_ct_9410((i as u16).wrapping_mul(3277).wrapping_add(19));
+            rvals[i] = plain_lwe_kem::decompress_ct_9410(c);
+        }
+        let packed = plain_lwe_kem::pack_radix9410_66bit(&rvals);
+        let unpacked = plain_lwe_kem::unpack_radix9410_66bit(&packed)
+            .map_err(|_| BastionError::SelfTestFailed)?;
+        if unpacked != rvals {
+            return Err(BastionError::SelfTestFailed);
+        }
     }
     Ok(())
 }

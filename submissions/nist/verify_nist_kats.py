@@ -61,8 +61,8 @@ def main():
         seen_pk.add(rs["pk"])
 
     print("NIST PQC KAT (.req / .rsp) VERIFICATION PASSED:")
-    print(f"  KEM KAT records verified: {len(kem_rsp)} (BastionKEM-512 v14.0.0, PK=58853 B, CT=75483 B, SS=64 B)")
-    print(f"  SIG KAT records verified: {len(sig_rsp)} (BastionSig-512 v14.0.0, Compact PK=64 B, Full PK=737 B, Sig=132837 B)")
+    print(f"  KEM KAT records verified: {len(kem_rsp)} (BastionKEM-512 v15.0.0, PK=58853 B, CT=75483 B, SS=64 B)")
+    print(f"  SIG KAT records verified: {len(sig_rsp)} (BastionSig-512 v15.0.0, Compact PK=64 B, Full PK=737 B, Sig=132837 B)")
     return 0
 
 

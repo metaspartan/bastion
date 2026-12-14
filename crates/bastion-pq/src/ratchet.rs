@@ -157,6 +157,10 @@ impl BastionRatchetSession {
             zeroize_bytes(&mut seed);
             return Err("Ratchet epoch counter exhausted");
         }
+        if CodePublicKey::from_bytes(&peer_code_pk.to_bytes()).is_err() {
+            zeroize_bytes(&mut seed);
+            return Err("Malformed peer CodePublicKey in ratchet rekey");
+        }
         let (ct, mut fresh_ss) = code_kem::encaps_from_seed(peer_code_pk, seed);
         zeroize_bytes(&mut seed);
         let res = self.apply_rekey(&fresh_ss, true);
@@ -182,6 +186,12 @@ impl BastionRatchetSession {
         if self.epoch == u64::MAX {
             return Err("Ratchet epoch counter exhausted");
         }
+        if CodePublicKey::from_bytes(&my_code_sk.pk.to_bytes()).is_err() {
+            return Err("Malformed responder CodePublicKey in ratchet rekey");
+        }
+        if CodeCiphertext::from_bytes(&ct.to_bytes()).is_err() {
+            return Err("Malformed or non-canonical CodeCiphertext in ratchet rekey");
+        }
         let mut fresh_ss = code_kem::decaps(my_code_sk, ct);
         let res = self.apply_rekey(&fresh_ss, false);
         zeroize_bytes(&mut fresh_ss);
@@ -201,6 +211,10 @@ impl BastionRatchetSession {
         if self.epoch == u64::MAX {
             zeroize_bytes(&mut seed);
             return Err("Ratchet epoch counter exhausted");
+        }
+        if CodePublicKey::from_bytes(&peer_code_pk.to_bytes()).is_err() {
+            zeroize_bytes(&mut seed);
+            return Err("Malformed peer CodePublicKey in authenticated ratchet rekey");
         }
         let cur_epoch = self.epoch;
         let (ct, mut fresh_ss) = code_kem::encaps_from_seed(peer_code_pk, seed);
@@ -242,7 +256,13 @@ impl BastionRatchetSession {
             return Err("Ratchet epoch counter exhausted");
         }
         let ct_bytes = pkt.ct.to_bytes();
+        if CodeCiphertext::from_bytes(&ct_bytes).is_err() {
+            return Err("Malformed or non-canonical CodeCiphertext in authenticated ratchet rekey");
+        }
         let my_pk_bytes = my_code_sk.pk.to_bytes();
+        if CodePublicKey::from_bytes(&my_pk_bytes).is_err() {
+            return Err("Malformed responder CodePublicKey in authenticated ratchet rekey");
+        }
         let mut expected_tag = bastion_hash_512_chunks(
             b"BASTION-RATCHET-REKEY-MAC-v98",
             &[&self.root_key, &self.epoch.to_le_bytes(), &my_pk_bytes, &ct_bytes],

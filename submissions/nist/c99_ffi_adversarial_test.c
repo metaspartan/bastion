@@ -139,11 +139,28 @@ int main(void) {
     CHECK(bastion_mqom512_verify(mqom_sig, siglen - 1, NULL, 0, mqom_pk) == -1, "mqom verify truncated");
     free(mqom_sig);
 
+    uint64_t huge_siglen = ((uint64_t)1 << 50);
+    CHECK(bastion_mq512_tiny_verify(mqt_sig, huge_siglen, NULL, 0, mqt_pk) == -1, "mqt verify forged huge siglen");
+    CHECK(bastion_mq512_verify(mqt_sig, huge_siglen, NULL, 0, mqt_pk) == -1, "mq verify forged huge siglen");
+    CHECK(bastion_mq512_short_verify(mqt_sig, huge_siglen, NULL, 0, mqt_pk) == -1, "mq short verify forged huge siglen");
+    CHECK(bastion_mq512_compact_verify(mqt_sig, huge_siglen, NULL, 0, mqt_pk) == -1, "mq compact verify forged huge siglen");
+    CHECK(bastion_zkpsd512_verify(mqt_sig, huge_siglen, NULL, 0, mqt_pk) == -1, "zkp verify forged huge siglen");
+    CHECK(bastion_zkpsd512_q256_verify(mqt_sig, huge_siglen, NULL, 0, mqt_pk) == -1, "zkp q256 verify forged huge siglen");
+
+    unsigned long long aligned_alias[16];
+    memset(aligned_alias, 0x5A, sizeof(aligned_alias));
+    CHECK(bastion_aead_encrypt(ct_buf, &aligned_alias[0], (const unsigned char *)aligned_alias, nonce, NULL, 0, msg, sizeof(msg)) == -1, "aead ctlen overlaps key");
+    CHECK(bastion_aead_decrypt(pt_buf, &aligned_alias[0], (const unsigned char *)aligned_alias, nonce, NULL, 0, ct_buf, ctlen) == -1, "aead ptlen overlaps key");
+    CHECK(bastion_aead_siv_encrypt(ct_buf, &aligned_alias[0], key, (const unsigned char *)aligned_alias, NULL, 0, msg, sizeof(msg)) == -1, "siv ctlen overlaps nonce");
+    CHECK(bastion_aead_siv_decrypt(pt_buf, &aligned_alias[0], (const unsigned char *)aligned_alias, nonce, NULL, 0, ct_buf, ctlen) == -1, "siv ptlen overlaps key");
+    CHECK(crypto_sign_open(opened, &aligned_alias[0], sm, smlen, (const unsigned char *)aligned_alias) == -1, "sign open mlen overlaps pk");
+    CHECK(bastion_mq512_tiny_sign_derand(mqt_sig, &aligned_alias[0], NULL, 0, (const unsigned char *)aligned_alias, rand64) == -1, "mqt siglen overlaps sk");
+
     free(kem_pk);
     free(kem_ct);
     free(mqt_pk);
     free(sm);
     free(opened);
-    printf("C99 ADVERSARIAL FFI TORTURE SUITE PASSED (53/53 checks)\n");
+    printf("C99 ADVERSARIAL FFI TORTURE SUITE PASSED (65/65 checks)\n");
     return 0;
 }

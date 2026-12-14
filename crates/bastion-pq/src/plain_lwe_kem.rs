@@ -928,8 +928,9 @@ pub fn decaps(sk: &PlainLweSecretKey, ct: &PlainLweCiphertext) -> [u8; 64] {
         non_canon |= x ^ decompress_ct_9410(compress_ct_9410(x));
     }
     let canon_ok = (ct_barrier_u16(non_canon) == 0) as u8;
+    let len_ok = ((ct.bp_mat.len() == PLWE_MBAR * PLWE_N) && (ct.c_mat.len() == PLWE_C_PACKED_BYTES)) as u8;
     let eq_ok = ct_eq(&ct_bytes, &ct_prime_bytes) as u8;
-    let valid = ct_barrier_u8(eq_ok & canon_ok) == 1;
+    let valid = ct_barrier_u8(eq_ok & canon_ok & len_ok) == 1;
 
     let mut ss_real = bastion_hash_512_chunks(b"BASTION-PLWE-SS-v13", &[&m_prime, &ct_bytes, &pk_hash]);
     let mut ss_rej = bastion_hash_512_chunks(

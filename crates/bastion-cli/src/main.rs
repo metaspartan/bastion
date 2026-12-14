@@ -79,13 +79,13 @@ fn print_info() {
         dual_mq_sig::DUAL_MQ_SIG_BYTES
     );
     println!(
-        "  ZKP (0% Lat): BastionZKP-SD-512 [Full 257.5b QROM] (pk={} B, sig={} B, wire={} B)",
+        "  ZKP (0% Lat): BastionZKP-SD-512 [Full 256.0b KZ QROM] (pk={} B, sig={} B, wire={} B)",
         zkp_sd_sig::ZKP_PK_BYTES,
         zkp_sd_sig::ZKP_SIG_BYTES,
         zkp_sd_sig::ZKP_PK_BYTES + zkp_sd_sig::ZKP_SIG_BYTES
     );
     println!(
-        "  MQOM (0% Lat): BastionMQOM-512 [Zero-Trapdoor F4 MQ + VOLEitH 257.5b QROM] (pk={} B, sig={} B, wire={} B)",
+        "  MQOM (0% Lat): BastionMQOM-512 [Zero-Trapdoor F4 MQ + VOLEitH 256.0b KZ QROM] (pk={} B, sig={} B, wire={} B)",
         mqom_sig::MQOM_PK_BYTES,
         mqom_sig::MQOM_SIG_BYTES,
         mqom_sig::MQOM_PK_BYTES + mqom_sig::MQOM_SIG_BYTES
@@ -432,7 +432,7 @@ fn run_benchmark() {
         code_kem::CODE_PK_BYTES + code_kem::CODE_CT_BYTES
     );
     println!(
-        "  BastionPlainLWE-1856 v13:   keygen={:?}, encaps={:?}, decaps={:?} (pk={} B, ct={} B, wire={} B)",
+        "  BastionPlainLWE-1856 v15:   keygen={:?}, encaps={:?}, decaps={:?} (pk={} B, ct={} B, wire={} B)",
         t_plwe_kg,
         t_plwe_enc,
         t_plwe_dec,
@@ -441,19 +441,19 @@ fn run_benchmark() {
         plain_lwe_kem::PLWE_PK_BYTES + plain_lwe_kem::PLWE_CT_BYTES
     );
     println!(
-        "  BastionSLH-512 v12 (W512+C): keygen={:?}, sign={:?}, verify={:?} (pk={} B, sig={} B)",
+        "  BastionSLH-512 v15 (W512+C): keygen={:?}, sign={:?}, verify={:?} (pk={} B, sig={} B)",
         t_slh_kg, t_slh_sign, t_slh_ver, slh_sig::SLH_PK_BYTES, slh_s.len()
     );
     println!(
-        "  BastionZKP-SD-512 v13:      keygen={:?}, sign={:?}, verify={:?} (pk={} B, sig={} B)",
+        "  BastionZKP-SD-512 v15:      keygen={:?}, sign={:?}, verify={:?} (pk={} B, sig={} B)",
         t_zkp_kg, t_zkp_sign, t_zkp_ver, zkp_sd_sig::ZKP_PK_BYTES, zkp_s.len()
     );
     println!(
-        "  BastionZKP-SD-512-Q256 v13: keygen={:?}, sign={:?}, verify={:?} (pk={} B, sig={} B)",
+        "  BastionZKP-SD-512-Q256 v15: keygen={:?}, sign={:?}, verify={:?} (pk={} B, sig={} B)",
         t_zkp_kg, t_zkp_q_sign, t_zkp_q_ver, zkp_sd_sig::ZKP_PK_BYTES, zkp_q_s.len()
     );
     println!(
-        "  BastionMQOM-512 v13 (37KB): keygen={:?}, sign={:?}, verify={:?} (pk={} B, sig={} B, wire={} B)",
+        "  BastionMQOM-512 v15 (37KB): keygen={:?}, sign={:?}, verify={:?} (pk={} B, sig={} B, wire={} B)",
         t_mqom_kg,
         t_mqom_sign,
         t_mqom_ver,
@@ -462,7 +462,7 @@ fn run_benchmark() {
         mqom_sig::MQOM_PK_BYTES + mqom_s.len()
     );
     println!(
-        "  BastionBIKE-512 v8 (MDPC):  keygen={:?}, encaps={:?}, decaps={:?} (pk={} B, ct={} B, wire={} B)",
+        "  BastionBIKE-512 v15 (MDPC): keygen={:?}, encaps={:?}, decaps={:?} (pk={} B, ct={} B, wire={} B)",
         t_bk_kg,
         t_bk_enc,
         t_bk_dec,
@@ -471,7 +471,7 @@ fn run_benchmark() {
         mdpc_kem::BIKE_PK_BYTES + mdpc_kem::BIKE_CT_BYTES
     );
     println!(
-        "  BastionMQ-512 v13 (UOV 256): keygen={:?}, sign={:?}, verify={:?} (pk={} B, sig={} B)",
+        "  BastionMQ-512 v15 (UOV 256): keygen={:?}, sign={:?}, verify={:?} (pk={} B, sig={} B)",
         t_mq_kg, t_mq_sign, t_mq_ver, mq_sig::MQ_PK_BYTES, mq_s.len()
     );
     println!(
@@ -577,14 +577,45 @@ fn write_secret_file(path: &str, data: &[u8]) -> Result<(), String> {
     let mut file = opts
         .open(path)
         .map_err(|e| format!("Refusing to overwrite or failed to create {}: {}", path, e))?;
+    if let Err(e) = file.write_all(data) {
+        let _ = fs::remove_file(path);
+        return Err(e.to_string());
+    }
+    Ok(())
+}
+
+fn write_new_file(path: &str, data: &[u8]) -> Result<(), String> {
+    use std::io::Write;
+    let mut opts = fs::OpenOptions::new();
+    opts.write(true).create_new(true);
+    let mut file = opts
+        .open(path)
+        .map_err(|e| format!("Refusing to overwrite or failed to create {}: {}", path, e))?;
+    if let Err(e) = file.write_all(data) {
+        let _ = fs::remove_file(path);
+        return Err(e.to_string());
+    }
+    Ok(())
+}
+
+fn write_private_output(path: &str, data: &[u8]) -> Result<(), String> {
+    use std::io::Write;
+    let mut opts = fs::OpenOptions::new();
+    opts.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    let mut file = opts.open(path).map_err(|e| e.to_string())?;
     file.write_all(data).map_err(|e| e.to_string())
 }
 
 fn cmd_keygen_sig(prefix: &str) -> Result<(), String> {
     let pub_path = format!("{}.pub", prefix);
     let sec_path = format!("{}.sec", prefix);
-    if std::path::Path::new(&pub_path).exists() {
-        return Err(format!("Refusing to overwrite existing {}", pub_path));
+    if std::path::Path::new(&pub_path).exists() || std::path::Path::new(&sec_path).exists() {
+        return Err(format!("Refusing to overwrite existing {} or {}", pub_path, sec_path));
     }
     let mut drbg = rng::BastionDrbg::from_os().map_err(|e| e.to_string())?;
     let mut seed = drbg.next_64();
@@ -596,9 +627,9 @@ fn cmd_keygen_sig(prefix: &str) -> Result<(), String> {
     let res = write_secret_file(&sec_path, sk_pem.as_bytes());
     unsafe { ct::zeroize_bytes(sk_pem.as_bytes_mut()); }
     res?;
-    if let Err(e) = fs::write(&pub_path, pk_pem) {
+    if let Err(e) = write_new_file(&pub_path, pk_pem.as_bytes()) {
         let _ = fs::remove_file(&sec_path);
-        return Err(e.to_string());
+        return Err(e);
     }
     println!("Generated 64-byte compact BastionSig-512 keypair: {} and {}", pub_path, sec_path);
     Ok(())
@@ -607,8 +638,8 @@ fn cmd_keygen_sig(prefix: &str) -> Result<(), String> {
 fn cmd_keygen_kem(prefix: &str) -> Result<(), String> {
     let pub_path = format!("{}.pub", prefix);
     let sec_path = format!("{}.sec", prefix);
-    if std::path::Path::new(&pub_path).exists() {
-        return Err(format!("Refusing to overwrite existing {}", pub_path));
+    if std::path::Path::new(&pub_path).exists() || std::path::Path::new(&sec_path).exists() {
+        return Err(format!("Refusing to overwrite existing {} or {}", pub_path, sec_path));
     }
     let mut drbg = rng::BastionDrbg::from_os().map_err(|e| e.to_string())?;
     let mut seed = drbg.next_64();
@@ -619,9 +650,9 @@ fn cmd_keygen_kem(prefix: &str) -> Result<(), String> {
     let res = write_secret_file(&sec_path, sk_pem.as_bytes());
     unsafe { ct::zeroize_bytes(sk_pem.as_bytes_mut()); }
     res?;
-    if let Err(e) = fs::write(&pub_path, pk_pem) {
+    if let Err(e) = write_new_file(&pub_path, pk_pem.as_bytes()) {
         let _ = fs::remove_file(&sec_path);
-        return Err(e.to_string());
+        return Err(e);
     }
     println!("Generated BastionKEM-512 keypair: {} ({} B) and {} (64 B)", pub_path, hybrid_kem::HYBRID_KEM_PK_BYTES, sec_path);
     Ok(())
@@ -742,7 +773,7 @@ fn cmd_decrypt_file(sk_path: &str, in_path: &str, out_path: &str) -> Result<(), 
     ct::zeroize_bytes(&mut ss);
     ct::zeroize_bytes(&mut nonce);
     let mut pt = dec_res.map_err(|e| e.to_string())?;
-    let write_res = fs::write(out_path, &pt).map_err(|e| e.to_string());
+    let write_res = write_private_output(out_path, &pt);
     let pt_len = pt.len();
     ct::zeroize_bytes(&mut pt);
     write_res?;

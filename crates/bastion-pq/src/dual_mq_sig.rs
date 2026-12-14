@@ -86,6 +86,8 @@ pub fn keygen_from_seed(mut seed: [u8; 64]) -> (DualMqPublicKey, DualMqSecretKey
 }
 
 pub fn sign_hedged(sk: &DualMqSecretKey, ctx: &[u8], msg: &[u8], opt_rand: &[u8; 64]) -> Vec<u8> {
+    assert_eq!(sk.mq_sk.variant, MqVariant::Tiny240);
+    assert_eq!(sk.pk.mq_pk.variant, MqVariant::Tiny240);
     let pk_commit = sk.pk.compact_commitment();
     let digest = bound_transcript(&pk_commit, ctx, msg);
     let mut r_mq = bastion_hash_512_chunks(b"BASTION-DUALMQ-RMQ-v9", &[opt_rand, &digest]);
@@ -101,7 +103,7 @@ pub fn sign_hedged(sk: &DualMqSecretKey, ctx: &[u8], msg: &[u8], opt_rand: &[u8;
 }
 
 pub fn verify(pk: &DualMqPublicKey, ctx: &[u8], msg: &[u8], sig: &[u8]) -> bool {
-    if sig.len() != DUAL_MQ_SIG_BYTES {
+    if pk.mq_pk.variant != MqVariant::Tiny240 || sig.len() != DUAL_MQ_SIG_BYTES {
         return false;
     }
     let pk_commit = pk.compact_commitment();

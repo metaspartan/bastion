@@ -1,6 +1,6 @@
 {
   "suite": "BastionPQ-512",
-  "version": "14.0.0",
+  "version": "15.0.0",
   "scrutiny_1_algebraic_xl_and_minrank_on_zkp": {
     "target": "BastionZKP-SD-512 / Q256 v14 (4-block F_256 SD: n=1008, k=463, m=545, w=420, GF(2^512))",
     "quadratic_system_variables": 883,

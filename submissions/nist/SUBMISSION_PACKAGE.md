@@ -1,16 +1,16 @@
-# NIST PQC / SUPERCOP / OQS Submission Package (`v14.0.0`)
+# NIST PQC / SUPERCOP / OQS Submission Package (`v15.0.0`)
 
 ## 1. NIST PQC Cover Sheet
 
 - **Name of Cryptosystem:** BastionPQ-512 (`BastionBIKE-512`, `BastionCode-512`, `BastionZeroLatticeKEM-512`, `BastionKEM-512`, `BastionTriKEM-512`, `BastionMQ-512` [Tiny/Short/Balanced/Compact], `BastionMQOM-512`, `BastionZKP-SD-512`, `BastionDualMQ-512`, `BastionSLH-512`, `BastionSig-512`, `BastionAEAD-512` / `SIV`)
-- **Version:** `14.0.0`
+- **Version:** `15.0.0`
 - **Target Security Category:** NIST Category 5+ ($\ge 512$-bit classical / $\ge 256$-bit quantum / QROM across 100% of suite primitives, exceeding the 10,000-year Solar Dyson Sphere Margolus-Levitin generic-search bound of $2^{238.72}$ quantum ops by $\ge 17.3$ bits)
 - **Principal Submitter & Author:** Carsen Klock
 - **Repository:** `https://github.com/metaspartan/bastion`
 - **License & Intellectual Property:** MIT License (Copyright (c) 2026 Carsen Klock)
 - **External Cryptographic Dependencies:** Zero (pure Rust `bastion-pq` + C99 ABI `bastion-capi`)
 
-## 2. Parameter Sets & Exact Wire Sizes (`v14.0.0`)
+## 2. Parameter Sets & Exact Wire Sizes (`v15.0.0`)
 
 | Primitive | Type | Security Floor (C / Q) | PK (Full / Commit) | SK | CT / Sig | Total Wire |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: |

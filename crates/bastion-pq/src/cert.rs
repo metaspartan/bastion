@@ -49,6 +49,45 @@ impl BastionCertificate {
         out
     }
 
+    fn valid_subject(subject: &str) -> bool {
+        !subject.is_empty()
+            && subject.len() <= CERT_MAX_SUBJECT_BYTES
+            && !subject.chars().any(|c| c.is_control())
+    }
+
+    pub fn try_issue_hedged(
+        issuer_sk: &BastionSigSecretKey,
+        serial: u64,
+        not_before_unix: u64,
+        not_after_unix: u64,
+        capabilities: u32,
+        subject: &str,
+        subject_sig_pk: CompactSigPublicKey,
+        subject_kem_pk_hash: [u8; 64],
+        opt_rand: &[u8; 64],
+    ) -> Result<Self, &'static str> {
+        if not_before_unix > not_after_unix {
+            return Err("Inverted certificate validity window");
+        }
+        if capabilities == 0 || (capabilities & !CAP_ALLOWED_MASK) != 0 {
+            return Err("Unknown or empty certificate capability bits");
+        }
+        if !Self::valid_subject(subject) {
+            return Err("Invalid or control-character certificate subject");
+        }
+        Ok(Self::issue_hedged(
+            issuer_sk,
+            serial,
+            not_before_unix,
+            not_after_unix,
+            capabilities,
+            subject,
+            subject_sig_pk,
+            subject_kem_pk_hash,
+            opt_rand,
+        ))
+    }
+
     pub fn issue_hedged(
         issuer_sk: &BastionSigSecretKey,
         serial: u64,
@@ -96,9 +135,7 @@ impl BastionCertificate {
             || current_unix_time > self.not_after_unix
             || self.capabilities == 0
             || (self.capabilities & !CAP_ALLOWED_MASK) != 0
-            || self.subject.is_empty()
-            || self.subject.len() > CERT_MAX_SUBJECT_BYTES
-            || self.subject.as_bytes().contains(&0)
+            || !Self::valid_subject(&self.subject)
         {
             return false;
         }
@@ -127,9 +164,13 @@ impl BastionCertificate {
             || issuer_cert.not_before_unix > issuer_cert.not_after_unix
             || current_unix_time < issuer_cert.not_before_unix
             || current_unix_time > issuer_cert.not_after_unix
-            || issuer_cert.subject.is_empty()
-            || issuer_cert.subject.len() > CERT_MAX_SUBJECT_BYTES
-            || issuer_cert.subject.as_bytes().contains(&0)
+            || self.not_before_unix < issuer_cert.not_before_unix
+            || self.not_after_unix > issuer_cert.not_after_unix
+            || !Self::valid_subject(&issuer_cert.subject)
+            || crate::ct::ct_eq(
+                &self.subject_sig_pk.commitment,
+                &issuer_cert.subject_sig_pk.commitment,
+            )
         {
             return false;
         }
@@ -234,12 +275,12 @@ impl BastionCertificate {
         if expected_tbs != tbs_len {
             return Err("Invalid certificate subject length");
         }
-        if tbs[34..34 + subj_len].contains(&0) {
-            return Err("NUL byte forbidden in certificate subject");
-        }
         let subject = core::str::from_utf8(&tbs[34..34 + subj_len])
             .map_err(|_| "Invalid UTF-8 subject")?
             .to_string();
+        if !Self::valid_subject(&subject) {
+            return Err("Control character forbidden in certificate subject");
+        }
         let pk_off = 34 + subj_len;
         let subject_sig_pk = CompactSigPublicKey::from_bytes(&tbs[pk_off..pk_off + 64])?;
         let mut subject_kem_pk_hash = [0u8; 64];
