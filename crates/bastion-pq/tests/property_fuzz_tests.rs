@@ -333,7 +333,7 @@ fn prop_leech24_quantizer_2000_trials_and_coding_gain_spikes() {
 
 #[cfg(feature = "plain-lwe")]
 #[test]
-fn prop_plain_lwe_13bit_and_8bit_exhaustive_roundtrip() {
+fn prop_plain_lwe_13bit_radix9741_and_10bit_exhaustive_roundtrip() {
     let mut all13 = Vec::with_capacity(8192);
     for v in 0u16..8192 {
         all13.push(v << 3);
@@ -342,8 +342,49 @@ fn prop_plain_lwe_13bit_and_8bit_exhaustive_roundtrip() {
     assert_eq!(packed13.len(), 8192 * 13 / 8);
     assert_eq!(plain_lwe_kem::unpack_13bit(&packed13), all13);
 
-    for v in 0u8..=255 {
-        let dec = plain_lwe_kem::decompress_c8(v);
-        assert_eq!(plain_lwe_kem::compress_c8(dec), v);
+    let mut all9741 = Vec::with_capacity(9760);
+    for c in 0u16..9741 {
+        let dec = plain_lwe_kem::decompress_ct_9741(c);
+        assert_eq!(plain_lwe_kem::compress_ct_9741(dec), c);
+        all9741.push(dec);
+    }
+    for extra in 0u16..19 {
+        all9741.push(plain_lwe_kem::decompress_ct_9741((extra * 512) % 9741));
+    }
+    let packed9741 = plain_lwe_kem::pack_radix9741_53bit(&all9741);
+    assert_eq!(packed9741.len(), (9760 / 4 * 53) / 8);
+    let unpacked9741 = plain_lwe_kem::unpack_radix9741_53bit(&packed9741).unwrap();
+    assert_eq!(unpacked9741, all9741);
+
+    let bad_chunk = [0xFFu8; 53];
+    assert!(plain_lwe_kem::unpack_radix9741_53bit(&bad_chunk).is_err());
+
+    for v in 0u16..1024 {
+        let dec = plain_lwe_kem::decompress_c10(v);
+        assert_eq!(plain_lwe_kem::compress_c10(dec), v);
+    }
+    for block in 0..9usize {
+        let mut arr = [0u16; plain_lwe_kem::PLWE_C_ENTRIES];
+        for i in 0..plain_lwe_kem::PLWE_C_ENTRIES {
+            arr[i] = ((block * 120 + i) % 1024) as u16;
+        }
+        let packed10 = plain_lwe_kem::pack_c10(&arr);
+        assert_eq!(packed10.len(), plain_lwe_kem::PLWE_C_PACKED_BYTES);
+        assert_eq!(plain_lwe_kem::unpack_c10(&packed10), arr);
+    }
+}
+
+#[test]
+fn prop_f16_to_f256_field_homomorphism_exhaustive_256_pairs() {
+    for a in 0u8..16 {
+        let fa = bastion_pq::mqom_sig::f16_to_f256_ct(a);
+        for b in 0u8..16 {
+            let fb = bastion_pq::mqom_sig::f16_to_f256_ct(b);
+            assert_eq!(bastion_pq::mqom_sig::f16_to_f256_ct(a ^ b), fa ^ fb);
+            assert_eq!(
+                bastion_pq::mqom_sig::f16_to_f256_ct(mq_sig::gf16_mul_ct(a, b)),
+                ct::gf256_mul_ct(fa, fb)
+            );
+        }
     }
 }

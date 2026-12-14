@@ -1,6 +1,6 @@
 {
   "suite": "BastionPQ-512",
-  "version": "11.0.0",
+  "version": "12.0.0",
   "scrutiny_1_algebraic_xl_and_minrank_on_zkp": {
     "target": "BastionZKP-SD-512 / Q256 (4-block F_256 SD: n=1016, k=468, m=548, w=424)",
     "quadratic_system_variables": 892,
@@ -16,7 +16,7 @@
     "dominant_attack": "Regular-BJMM ISD (526.9b C / 263.4b Q)"
   },
   "scrutiny_2_albrecht_lattice_suite_on_plain_lwe": {
-    "target": "BastionPlainLWE-1856 v11 (n=1856, q=65536, eta=2, 13b/14b/8b + 24D Leech Lattice Lambda24)",
+    "target": "BastionPlainLWE-1856 v12 (n=1856, q=65536, eta=2, 13b PK / radix-9741 13.25b CT / 10b C + 24D Leech Lattice Lambda24)",
     "primal_usvp_beta": 1271,
     "primal_usvp_0292_bits": 371.13,
     "primal_usvp_0265_bits": 336.81,
@@ -36,7 +36,7 @@
     "all_paranoid_attacks_clear_256b": true
   },
   "scrutiny_3_qc_sd_doom_bjmm_bothmay_gjs": {
-    "target": "BastionCode-512 v11 (QC-SD: p=180259, w=269, wr=275, RS(126,64) v-truncated o RM(1,7)^11)",
+    "target": "BastionCode-512 v12 (QC-SD: p=180259, w=269, wr=275, RS(126,64) v-truncated FO_m^perp o RM(1,7)^11)",
     "prange_classical_bits": 538.58,
     "doom_cyclic_shift_loss_bits": 8.73,
     "doom_adjusted_classical_bits": 529.85,
@@ -49,12 +49,13 @@
     "clears_256b_quantum_under_both_may_doom": true
   },
   "scrutiny_4_qrom_fiat_shamir_and_fors_c": {
-    "zkp_default_classical_fs_bits": 527,
-    "zkp_default_qrom_grover_bits": 263.5,
-    "zkp_default_sig_bytes": 65576,
-    "slh_wots_c_target_sum": 8160,
-    "slh_fors_c_classical_bits_at_2p64_sigs": 515.01,
-    "slh_fors_c_qrom_bits_at_2p64_sigs": 257.5,
+    "zkp_default_classical_fs_bits": 515,
+    "zkp_default_qrom_grover_bits": 257.5,
+    "zkp_default_sig_bytes": 63531,
+    "mqom_default_sig_bytes": 39599,
+    "slh_wots_c_target_sum": 14436,
+    "slh_fors_c_classical_bits_at_2p64_sigs": 515.37,
+    "slh_fors_c_qrom_bits_at_2p64_sigs": 257.69,
     "dual_sig_and_combiner_qrom_floor_bits": 256.0,
     "q256_standalone_clears_256b_qrom": true,
     "dual_sig_clears_256b_qrom": true
@@ -161,13 +162,26 @@
     "wire_smaller_than_bastioncode512_67727b": true,
     "clears_256b_quantum_under_doom_bjmm": true
   },
-  "scrutiny_7_live_toy_key_recovery_sanity": {
+  "scrutiny_7_zero_trapdoor_mqom512": {
+    "target": "BastionMQOM-512 v12 (Zero-Trapdoor Random Dense F16 MQ n=m=240 + VOLEitH 31x16+20)",
+    "trapdoor_free": true,
+    "uov_oil_subspace_attack_applicable": false,
+    "hybrid_xl_wiedemann_classical_bits": 523.24,
+    "hybrid_xl_wiedemann_quantum_bits": 379.61,
+    "voleith_qrom_soundness_bits": 257.5,
+    "pk_bytes": 184,
+    "sig_bytes": 39599,
+    "total_wire_bytes": 39783,
+    "smaller_than_slh_dsa_256f_49856b": true,
+    "clears_512b_classical_and_256b_quantum": true
+  },
+  "scrutiny_8_live_toy_key_recovery_sanity": {
     "toy_plain_lwe_dim": 4,
     "toy_secret_recovered_exact": true,
     "exhaustive_attempts": 50,
     "full_bastion_plain_lwe_1856_search_space_log2": 3768.8
   },
-  "scrutiny_8_structural_collapse_and_side_channel_matrix": {
+  "scrutiny_9_structural_collapse_and_side_channel_matrix": {
     "target": "BastionTriKEM-512 + BastionSig-512 (easy::seal_fortress)",
     "signature_structural_attack_surface": {
       "pillar_1_slh512": "Pure symmetric hash trees (SHA3-512 + BLAKE3-512): ZERO algebraic/ring/trapdoor structure",
@@ -188,7 +202,7 @@
       "first_order_boolean_and_arithmetic_dpa_masking": true,
       "nonce_misuse_resistant_siv_aead": true,
       "x86_64_release_asm_zero_secret_div_varshift_gate": true,
-      "dudect_audited_primitives": 20,
+      "dudect_audited_primitives": 22,
       "lean4_masking_and_tri_combiner_modules": 13
     }
   }

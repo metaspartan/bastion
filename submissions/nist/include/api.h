@@ -10,29 +10,33 @@ extern "C" {
 #define BASTION_KEM_ALGNAME "BastionKEM-512"
 #define BASTION_KEM_PUBLICKEYBYTES 58853
 #define BASTION_KEM_SECRETKEYBYTES 64
-#define BASTION_KEM_CIPHERTEXTBYTES 77373
+#define BASTION_KEM_CIPHERTEXTBYTES 75599
 #define BASTION_KEM_BYTES 64
 
 #define BASTION_TRIKEM_ALGNAME "BastionTriKEM-512"
 #define BASTION_TRIKEM_PUBLICKEYBYTES 77355
 #define BASTION_TRIKEM_SECRETKEYBYTES 64
-#define BASTION_TRIKEM_CIPHERTEXTBYTES 95939
+#define BASTION_TRIKEM_CIPHERTEXTBYTES 94165
 #define BASTION_TRIKEM_BYTES 64
 
 #define BASTION_CODE512_PUBLICKEYBYTES 22597
 #define BASTION_CODE512_SECRETKEYBYTES 64
-#define BASTION_CODE512_CIPHERTEXTBYTES 44773
+#define BASTION_CODE512_CIPHERTEXTBYTES 44709
 #define BASTION_CODE512_BYTES 64
 
 #define BASTION_SIGN_ALGNAME "BastionSig-512"
 #define BASTION_SIGN_PUBLICKEYBYTES 64
 #define BASTION_SIGN_SECRETKEYBYTES 64
-#define BASTION_SIGN_MAX_BYTES 145000
+#define BASTION_SIGN_MAX_BYTES 140000
 
 #define BASTION_ZKPSD512_PUBLICKEYBYTES 612
 #define BASTION_ZKPSD512_SECRETKEYBYTES 64
-#define BASTION_ZKPSD512_SIGBYTES 65576
-#define BASTION_ZKPSD512_Q256_SIGBYTES 65576
+#define BASTION_ZKPSD512_SIGBYTES 63531
+#define BASTION_ZKPSD512_Q256_SIGBYTES 63531
+
+#define BASTION_MQOM512_PUBLICKEYBYTES 184
+#define BASTION_MQOM512_SECRETKEYBYTES 64
+#define BASTION_MQOM512_SIGBYTES 39599
 
 #define BASTION_MQ512_PUBLICKEYBYTES 20872
 #define BASTION_MQ512_SECRETKEYBYTES 64
@@ -116,6 +120,10 @@ int bastion_trikem512_dec(unsigned char *ss, const unsigned char *ct, const unsi
 
 int bastion_aead_siv_encrypt(unsigned char *ct, unsigned long long *ctlen, const unsigned char *key, const unsigned char *nonce, const unsigned char *aad, unsigned long long aadlen, const unsigned char *pt, unsigned long long ptlen);
 int bastion_aead_siv_decrypt(unsigned char *pt, unsigned long long *ptlen, const unsigned char *key, const unsigned char *nonce, const unsigned char *aad, unsigned long long aadlen, const unsigned char *ct, unsigned long long ctlen);
+
+int bastion_mqom512_keypair_derand(unsigned char *pk, unsigned char *sk, const unsigned char *seed);
+int bastion_mqom512_sign_derand(unsigned char *sig, unsigned long long *siglen, const unsigned char *m, unsigned long long mlen, const unsigned char *sk, const unsigned char *opt_rand);
+int bastion_mqom512_verify(const unsigned char *sig, unsigned long long siglen, const unsigned char *m, unsigned long long mlen, const unsigned char *pk);
 
 #ifdef __cplusplus
 }

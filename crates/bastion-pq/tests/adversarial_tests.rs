@@ -42,9 +42,9 @@ fn adv_hybrid_kem_single_leg_compromise_and_cross_key_rejection() {
     let ss_wrong_sk = hybrid_kem::decaps(&sk_b, &ct_a);
     assert_ne!(ss_a, ss_wrong_sk);
 
-    let mut flip_code_tag = ct_a.clone();
-    flip_code_tag.code_ct.d_tag[31] ^= 0x40;
-    assert_ne!(ss_a, hybrid_kem::decaps(&sk_a, &flip_code_tag));
+    let mut flip_code_v = ct_a.clone();
+    flip_code_v.code_ct.v_bytes[31] ^= 0x40;
+    assert_ne!(ss_a, hybrid_kem::decaps(&sk_a, &flip_code_v));
 
     let mut flip_lwe_bp = ct_a.clone();
     flip_lwe_bp.plwe_ct.bp_mat[512] ^= 0x0004;
@@ -174,7 +174,7 @@ fn adv_voleith_quicksilver_every_section_forgery_and_truncation() {
     assert_eq!(pk.to_bytes().len(), 612);
     let msg = b"VOLEitH+QuickSilver adversarial section tamper coverage";
     let sig = zkp_sd_sig::sign_hedged(&sk, msg, &drbg.next_64());
-    assert_eq!(sig.len(), 65_576);
+    assert_eq!(sig.len(), 63_531);
     assert!(zkp_sd_sig::verify(&pk, msg, &sig));
 
     let section_offsets = [
@@ -185,8 +185,8 @@ fn adv_voleith_quicksilver_every_section_forgery_and_truncation() {
         136 + 65,
         136 + 65 + 892,
         136 + 65 + 892 + 15 * 957 + 100,
-        136 + 65 + 892 + 31 * 957,
-        136 + 65 + 892 + 31 * 957 + 1024,
+        136 + 65 + 892 + 30 * 957,
+        136 + 65 + 892 + 30 * 957 + 1024,
         zkp_sd_sig::ZKP_SIG_BYTES - 1088,
         zkp_sd_sig::ZKP_SIG_BYTES - 1,
     ];
@@ -218,7 +218,7 @@ fn adv_plain_lwe_13bit_14bit_leech24_packing_roundtrip_and_bit_tamper() {
 
     let (ct, ss_enc) = plain_lwe_kem::encaps_from_seed(&pk_rt, drbg.next_64());
     let ct_raw = ct.to_bytes();
-    assert_eq!(ct_raw.len(), 32_600);
+    assert_eq!(ct_raw.len(), 30_890);
     let ct_rt = plain_lwe_kem::PlainLweCiphertext::from_bytes(&ct_raw).unwrap();
     assert_eq!(ct_rt.to_bytes(), ct_raw);
     assert_eq!(plain_lwe_kem::decaps(&sk, &ct_rt), ss_enc);
@@ -234,9 +234,16 @@ fn adv_plain_lwe_13bit_14bit_leech24_packing_roundtrip_and_bit_tamper() {
     ] {
         let mut raw = ct_raw.clone();
         raw[byte_pos] ^= 0x01;
-        let bad_ct = plain_lwe_kem::PlainLweCiphertext::from_bytes(&raw).unwrap();
-        assert_ne!(plain_lwe_kem::decaps(&sk, &bad_ct), ss_enc);
+        match plain_lwe_kem::PlainLweCiphertext::from_bytes(&raw) {
+            Ok(bad_ct) => assert_ne!(plain_lwe_kem::decaps(&sk, &bad_ct), ss_enc),
+            Err(_) => {}
+        }
     }
+    let mut overflow_raw = ct_raw.clone();
+    for b in &mut overflow_raw[..7] {
+        *b = 0xFF;
+    }
+    assert!(plain_lwe_kem::PlainLweCiphertext::from_bytes(&overflow_raw).is_err());
 }
 
 #[test]
@@ -378,7 +385,7 @@ fn adv_voleith_q256_full_257b_qrom_and_slh_grinding_tamper() {
     let r = drbg.next_64();
     let q_sig1 = zkp_sd_sig::sign_q256_hedged(&z_sk, msg, &r);
     let q_sig2 = zkp_sd_sig::sign_q256_hedged(&z_sk, msg, &r);
-    assert_eq!(q_sig1.len(), 65_576);
+    assert_eq!(q_sig1.len(), 63_531);
     assert_eq!(q_sig1, q_sig2);
     assert!(zkp_sd_sig::verify_q256(&z_pk, msg, &q_sig1));
     assert!(!zkp_sd_sig::verify(&z_pk, msg, &q_sig1));
@@ -391,7 +398,7 @@ fn adv_voleith_q256_full_257b_qrom_and_slh_grinding_tamper() {
 
     let (s_pk, s_sk) = slh_sig::keygen_from_seed(drbg.next_64());
     let slh_sig = slh_sig::sign_hedged(&s_sk, msg, &drbg.next_64());
-    assert_eq!(slh_sig.len(), 74_344);
+    assert_eq!(slh_sig.len(), 69_608);
     assert!(slh_sig::verify(&s_pk, msg, &slh_sig));
 
     let mut bad_fors_ctr = slh_sig.clone();
@@ -399,7 +406,7 @@ fn adv_voleith_q256_full_257b_qrom_and_slh_grinding_tamper() {
     assert!(!slh_sig::verify(&s_pk, msg, &bad_fors_ctr));
 
     let mut bad_wots_ctr = slh_sig.clone();
-    bad_wots_ctr[64 + 8 + 36 * 16 * 64] ^= 0x01;
+    bad_wots_ctr[64 + 8 + 31 * 18 * 64] ^= 0x01;
     assert!(!slh_sig::verify(&s_pk, msg, &bad_wots_ctr));
 }
 
@@ -587,7 +594,7 @@ fn adv_zero_lattice_dual_code_kem_single_leg_tamper_and_combiner_isolation() {
     assert_eq!(pk1.to_bytes().len(), 41_099);
     let pk1_rt = bastion_pq::dual_code_kem::ZeroLatticeKemPublicKey::from_bytes(&pk1.to_bytes()).unwrap();
     let (ct, ss_enc) = bastion_pq::dual_code_kem::encaps_from_seed(&pk1_rt, drbg.next_64());
-    assert_eq!(ct.to_bytes().len(), 63_339);
+    assert_eq!(ct.to_bytes().len(), 63_275);
     let ct_rt = bastion_pq::dual_code_kem::ZeroLatticeKemCiphertext::from_bytes(&ct.to_bytes()).unwrap();
     assert_eq!(ss_enc, bastion_pq::dual_code_kem::decaps(&sk1, &ct_rt));
 
@@ -611,7 +618,7 @@ fn adv_dual_mq_512_independent_family_anti_stripping_and_context_binding() {
     let msg = b"BastionDualMQ-512 dual-family 100% lattice-free payload";
     let ctx = b"CTX-DUALMQ-v9";
     let sig = bastion_pq::dual_mq_sig::sign_hedged(&sk1, ctx, msg, &drbg.next_64());
-    assert_eq!(sig.len(), 66_120);
+    assert_eq!(sig.len(), 64_075);
     assert!(bastion_pq::dual_mq_sig::verify(&pk1, ctx, msg, &sig));
     assert!(!bastion_pq::dual_mq_sig::verify(&pk2, ctx, msg, &sig));
     assert!(!bastion_pq::dual_mq_sig::verify(&pk1, b"WRONG-CTX", msg, &sig));
@@ -1992,11 +1999,46 @@ fn adv_plain_lwe_in_memory_noncanonical_low_bits_implicitly_rejected() {
     assert_eq!(bastion_pq::plain_lwe_kem::decaps(&sk, &ct), ss_ok);
 
     let mut non_canon = ct.clone();
-    non_canon.bp_mat[0] |= 1;
+    non_canon.bp_mat[0] = non_canon.bp_mat[0].wrapping_add(1);
     assert_ne!(bastion_pq::plain_lwe_kem::decaps(&sk, &non_canon), ss_ok);
 
     let mut non_canon2 = ct.clone();
     let last = non_canon2.bp_mat.len() - 1;
-    non_canon2.bp_mat[last] |= 2;
+    non_canon2.bp_mat[last] = non_canon2.bp_mat[last].wrapping_add(2);
     assert_ne!(bastion_pq::plain_lwe_kem::decaps(&sk, &non_canon2), ss_ok);
+}
+
+#[test]
+fn adv_mqom_512_zero_trapdoor_39kb_determinism_section_tamper_and_cross_key() {
+    let mut drbg = rng::BastionDrbg::from_seed([0xABu8; 64]);
+    let s1 = drbg.next_64();
+    let s2 = drbg.next_64();
+    let r = drbg.next_64();
+    let (pk1, sk1) = bastion_pq::mqom_sig::keygen_from_seed(s1);
+    let (pk1_b, sk1_b) = bastion_pq::mqom_sig::keygen_from_seed(s1);
+    let (pk2, _) = bastion_pq::mqom_sig::keygen_from_seed(s2);
+
+    assert_eq!(pk1.to_bytes().len(), 184);
+    assert_eq!(pk1.to_bytes(), pk1_b.to_bytes());
+    let pk1_rt = bastion_pq::mqom_sig::MqomPublicKey::from_bytes(&pk1.to_bytes()).unwrap();
+    assert_eq!(pk1_rt.compact_commitment(), pk1.compact_commitment());
+    assert!(format!("{:?}", sk1).contains("REDACTED"));
+
+    let msg = b"BastionMQOM-512 v12 zero-trapdoor 39,599 B VOLEitH MQ signature";
+    let sig1 = bastion_pq::mqom_sig::sign_hedged(&sk1, msg, &r);
+    let sig1_b = bastion_pq::mqom_sig::sign_hedged(&sk1_b, msg, &r);
+    assert_eq!(sig1.len(), 39_599);
+    assert_eq!(sig1, sig1_b);
+    assert!(bastion_pq::mqom_sig::verify(&pk1_rt, msg, &sig1));
+    assert!(!bastion_pq::mqom_sig::verify(&pk2, msg, &sig1));
+    assert!(!bastion_pq::mqom_sig::verify(&pk1_rt, b"tampered", &sig1));
+
+    for pos in [0usize, 64, 128, 136, 201, 321, 5000, 15000, 38500, 39_598] {
+        let mut forged = sig1.clone();
+        forged[pos] ^= 0x01;
+        assert!(!bastion_pq::mqom_sig::verify(&pk1_rt, msg, &forged));
+    }
+    assert!(!bastion_pq::mqom_sig::verify(&pk1_rt, msg, &sig1[..39_598]));
+    assert!(!bastion_pq::mqom_sig::verify(&pk1_rt, msg, &[]));
+    assert!(!bastion_pq::mqom_sig::verify(&pk1_rt, msg, &vec![0u8; 39_599]));
 }

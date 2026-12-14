@@ -303,4 +303,18 @@ theorem leech24_coding_gain_and_v11_sizes :
     68856 < 72144 := by
   decide
 
+theorem barrett_9741_div_exact_all (v : Nat) (hv : v < 9741 ^ 4) :
+    (v * 30299548832702272) / 2 ^ 68 = v / 9741 := by
+  omega
+
+theorem radix9741_pack_capacity_and_v12_sizes :
+    9741 ^ 4 < 2 ^ 53 ∧
+    ((10 * 1856) / 4 * 53) % 8 = 0 ∧
+    ((10 * 1856) / 4 * 53) / 8 = 30740 ∧
+    (120 * 10) / 8 = 150 ∧
+    30740 + 150 = 30890 ∧
+    36256 + 30890 = 67146 ∧
+    67146 < 68856 := by
+  decide
+
 end BastionProofs.LatticeAlgebra

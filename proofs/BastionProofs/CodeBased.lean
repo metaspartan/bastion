@@ -96,4 +96,11 @@ theorem bastion_rs126_v11_vtrunc_and_min_distance :
     44773 < 45130 := by
   decide
 
+theorem bastion_code_v12_fo_44709b :
+    22533 + 22176 = 44709 ∧
+    44709 < 44773 ∧
+    22597 + 44709 = 67306 ∧
+    67306 < 67370 := by
+  decide
+
 end BastionProofs.CodeBased

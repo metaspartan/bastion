@@ -154,7 +154,7 @@ def scrutiny_albrecht_lattice_suite():
     bkw_min_bits = n * math.log2(q) / (math.log2(n) * 1.4)
 
     return {
-        "target": "BastionPlainLWE-1856 v11 (n=1856, q=65536, eta=2, 13b/14b/8b + 24D Leech Lattice Lambda24)",
+        "target": "BastionPlainLWE-1856 v12 (n=1856, q=65536, eta=2, 13b PK / radix-9741 13.25b CT / 10b C + 24D Leech Lattice Lambda24)",
         "primal_usvp_beta": primal_beta,
         "primal_usvp_0292_bits": round(0.292 * primal_beta, 2),
         "primal_usvp_0265_bits": round(0.265 * primal_beta, 2),
@@ -197,7 +197,7 @@ def scrutiny_code_kem_attacks():
     gjs_reaction_queries_needed_log2 = 262.30
 
     return {
-        "target": "BastionCode-512 v11 (QC-SD: p=180259, w=269, wr=275, RS(126,64) v-truncated o RM(1,7)^11)",
+        "target": "BastionCode-512 v12 (QC-SD: p=180259, w=269, wr=275, RS(126,64) v-truncated FO_m^perp o RM(1,7)^11)",
         "prange_classical_bits": round(prange_k, 2),
         "doom_cyclic_shift_loss_bits": round(doom_loss, 2),
         "doom_adjusted_classical_bits": round(doom_k, 2),
@@ -212,11 +212,11 @@ def scrutiny_code_kem_attacks():
 
 
 def scrutiny_qrom_and_fiat_shamir():
-    q256_trees, q256_d, q256_g = 32, 16, 16
+    q256_trees, q256_d, q256_g = 31, 16, 20
     q256_cl = q256_trees * q256_d + q256_g - 1
     q256_qrom = q256_cl / 2.0
 
-    slh_h, slh_k_eff, slh_a = 72, 37, 15
+    slh_h, slh_k_eff, slh_a = 72, 32, 17
     lam = 2.0 ** (64 - slh_h)
     prob = 0.0
     for r in range(1, 60):
@@ -229,8 +229,9 @@ def scrutiny_qrom_and_fiat_shamir():
     return {
         "zkp_default_classical_fs_bits": q256_cl,
         "zkp_default_qrom_grover_bits": q256_qrom,
-        "zkp_default_sig_bytes": 65576,
-        "slh_wots_c_target_sum": 8160,
+        "zkp_default_sig_bytes": 63531,
+        "mqom_default_sig_bytes": 39599,
+        "slh_wots_c_target_sum": 14436,
         "slh_fors_c_classical_bits_at_2p64_sigs": round(fors_cl, 2),
         "slh_fors_c_qrom_bits_at_2p64_sigs": round(fors_qrom, 2),
         "dual_sig_and_combiner_qrom_floor_bits": round(min(256.0, fors_qrom, q256_qrom), 2),
@@ -434,6 +435,54 @@ def live_toy_break_validation():
     }
 
 
+def scrutiny_mqom512_zero_trapdoor():
+    def d_reg_f16(nv: int, ne: int) -> int:
+        max_d = 120
+        c = [1] + [0] * max_d
+        for _ in range(ne):
+            nxt = list(c)
+            for d in range(2, max_d + 1):
+                nxt[d] -= c[d - 2]
+            c = nxt
+        for _ in range(nv):
+            nxt = list(c)
+            for d in range(16, max_d + 1):
+                nxt[d] -= c[d - 16]
+            c = nxt
+        for _ in range(nv):
+            for d in range(1, max_d + 1):
+                c[d] += c[d - 1]
+        for d in range(1, max_d + 1):
+            if c[d] <= 0:
+                return d
+        return max_d
+
+    n_mq = 240
+    m_mq = 240
+    best_cl = 1e9
+    best_q = 1e9
+    for a in range(0, m_mq - 10, 4):
+        nv = n_mq - a
+        dr = d_reg_f16(nv, m_mq)
+        cols = log2_comb(nv + dr, dr)
+        solve_bits = 2.0 * cols + math.log2(max(1, nv))
+        best_cl = min(best_cl, a * 4.0 + solve_bits)
+        best_q = min(best_q, a * 2.0 + solve_bits)
+    return {
+        "target": "BastionMQOM-512 v12 (Zero-Trapdoor Random Dense F16 MQ n=m=240 + VOLEitH 31x16+20)",
+        "trapdoor_free": True,
+        "uov_oil_subspace_attack_applicable": False,
+        "hybrid_xl_wiedemann_classical_bits": round(best_cl, 2),
+        "hybrid_xl_wiedemann_quantum_bits": round(best_q, 2),
+        "voleith_qrom_soundness_bits": 257.5,
+        "pk_bytes": 184,
+        "sig_bytes": 39599,
+        "total_wire_bytes": 39783,
+        "smaller_than_slh_dsa_256f_49856b": 39599 < 49856,
+        "clears_512b_classical_and_256b_quantum": best_cl >= 512.0 and best_q >= 256.0,
+    }
+
+
 def scrutiny_structural_collapse_and_side_channel_matrix():
     return {
         "target": "BastionTriKEM-512 + BastionSig-512 (easy::seal_fortress)",
@@ -456,7 +505,7 @@ def scrutiny_structural_collapse_and_side_channel_matrix():
             "first_order_boolean_and_arithmetic_dpa_masking": True,
             "nonce_misuse_resistant_siv_aead": True,
             "x86_64_release_asm_zero_secret_div_varshift_gate": True,
-            "dudect_audited_primitives": 20,
+            "dudect_audited_primitives": 22,
             "lean4_masking_and_tri_combiner_modules": 13,
         },
     }
@@ -465,15 +514,16 @@ def scrutiny_structural_collapse_and_side_channel_matrix():
 def main():
     report = {
         "suite": "BastionPQ-512",
-        "version": "11.0.0",
+        "version": "12.0.0",
         "scrutiny_1_algebraic_xl_and_minrank_on_zkp": scrutiny_algebraic_xl_on_zkp_sd(),
         "scrutiny_2_albrecht_lattice_suite_on_plain_lwe": scrutiny_albrecht_lattice_suite(),
         "scrutiny_3_qc_sd_doom_bjmm_bothmay_gjs": scrutiny_code_kem_attacks(),
         "scrutiny_4_qrom_fiat_shamir_and_fors_c": scrutiny_qrom_and_fiat_shamir(),
         "scrutiny_5_whipped_uov_bastion_mq512": scrutiny_whipped_uov_mq512(),
         "scrutiny_6_qcmdpc_bastion_bike512": scrutiny_bike512_qcmdpc(),
-        "scrutiny_7_live_toy_key_recovery_sanity": live_toy_break_validation(),
-        "scrutiny_8_structural_collapse_and_side_channel_matrix": scrutiny_structural_collapse_and_side_channel_matrix(),
+        "scrutiny_7_zero_trapdoor_mqom512": scrutiny_mqom512_zero_trapdoor(),
+        "scrutiny_8_live_toy_key_recovery_sanity": live_toy_break_validation(),
+        "scrutiny_9_structural_collapse_and_side_channel_matrix": scrutiny_structural_collapse_and_side_channel_matrix(),
     }
 
     assert not report["scrutiny_1_algebraic_xl_and_minrank_on_zkp"]["algebraic_beats_regular_isd"]
@@ -489,9 +539,11 @@ def main():
     assert report["scrutiny_5_whipped_uov_bastion_mq512"]["clears_512b_classical_and_256b_quantum"]
     assert report["scrutiny_6_qcmdpc_bastion_bike512"]["clears_256b_quantum_under_doom_bjmm"]
     assert report["scrutiny_6_qcmdpc_bastion_bike512"]["wire_smaller_than_frodokem1344_43152b"]
-    assert report["scrutiny_7_live_toy_key_recovery_sanity"]["toy_secret_recovered_exact"]
-    assert report["scrutiny_8_structural_collapse_and_side_channel_matrix"]["signature_structural_attack_surface"]["survives_total_lattice_and_ring_and_uov_and_qc_collapse"]
-    assert report["scrutiny_8_structural_collapse_and_side_channel_matrix"]["kem_structural_attack_surface"]["survives_any_two_of_three_pillar_breaks"]
+    assert report["scrutiny_7_zero_trapdoor_mqom512"]["smaller_than_slh_dsa_256f_49856b"]
+    assert report["scrutiny_7_zero_trapdoor_mqom512"]["clears_512b_classical_and_256b_quantum"]
+    assert report["scrutiny_8_live_toy_key_recovery_sanity"]["toy_secret_recovered_exact"]
+    assert report["scrutiny_9_structural_collapse_and_side_channel_matrix"]["signature_structural_attack_surface"]["survives_total_lattice_and_ring_and_uov_and_qc_collapse"]
+    assert report["scrutiny_9_structural_collapse_and_side_channel_matrix"]["kem_structural_attack_surface"]["survives_any_two_of_three_pillar_breaks"]
 
     out_path = os.path.join("analysis", "cryptanalysis_scrutiny_report.json")
     with open(out_path, "w", encoding="utf-8") as f:

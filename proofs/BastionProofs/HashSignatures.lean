@@ -247,4 +247,13 @@ theorem bastion_slh_v10_h72_d8_hp9_74344b :
     74344 < 83440 := by
   decide
 
+theorem bastion_slh_v12_wots512_fors17_69608b :
+    56 * 9 + 8 = 512 ∧
+    56 + 1 = 57 ∧
+    56 * 255 + 156 = 14436 ∧
+    31 * 17 = 527 ∧
+    64 + 8 + 31 * 18 * 64 + 8 * (4 + (57 + 9) * 64) = 69608 ∧
+    69608 < 74344 := by
+  decide
+
 end BastionProofs.HashSignatures

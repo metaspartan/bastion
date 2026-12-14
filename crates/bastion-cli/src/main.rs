@@ -1,7 +1,7 @@
 use bastion_pq::{
     aead, armor, blake3, cert, code_kem, ct, dual_code_kem, dual_mq_sig, hash, hybrid_kem,
-    hybrid_sig, kdf, keccak, mdpc_kem, mq_sig, plain_lwe_kem, ratchet, rng, slh_sig, threshold,
-    zkp_sd_sig, SUITE_NAME, SUITE_VERSION,
+    hybrid_sig, kdf, keccak, mdpc_kem, mq_sig, mqom_sig, plain_lwe_kem, ratchet, rng, slh_sig,
+    threshold, zkp_sd_sig, SUITE_NAME, SUITE_VERSION,
 };
 use std::env;
 use std::fs;
@@ -79,10 +79,16 @@ fn print_info() {
         dual_mq_sig::DUAL_MQ_SIG_BYTES
     );
     println!(
-        "  ZKP (0% Lat): BastionZKP-SD-512 [Full 263.5b QROM] (pk={} B, sig={} B, wire={} B)",
+        "  ZKP (0% Lat): BastionZKP-SD-512 [Full 257.5b QROM] (pk={} B, sig={} B, wire={} B)",
         zkp_sd_sig::ZKP_PK_BYTES,
         zkp_sd_sig::ZKP_SIG_BYTES,
         zkp_sd_sig::ZKP_PK_BYTES + zkp_sd_sig::ZKP_SIG_BYTES
+    );
+    println!(
+        "  MQOM (0% Lat): BastionMQOM-512 [Zero-Trapdoor F16 MQ + VOLEitH 257.5b QROM] (pk={} B, sig={} B, wire={} B)",
+        mqom_sig::MQOM_PK_BYTES,
+        mqom_sig::MQOM_SIG_BYTES,
+        mqom_sig::MQOM_PK_BYTES + mqom_sig::MQOM_SIG_BYTES
     );
     println!(
         "  MQ  (0% Lat): BastionMQ-512 Tiny (sig={} B: 2.35x < Falcon-1024, 8.51x < ML-DSA-87!) | Short (sig={} B) | Balanced (sig={} B) | Compact (wire={} B)",
@@ -133,6 +139,12 @@ fn run_self_test() -> Result<(), String> {
     let zkp_q256_sig = zkp_sd_sig::sign_q256_hedged(&s_sk.zkp_sk, msg, &drbg.next_64());
     if !zkp_sd_sig::verify_q256(&s_pk.zkp_pk, msg, &zkp_q256_sig) {
         return Err("BastionZKP-SD-512-Q256 verify failed".to_string());
+    }
+
+    let (mqom_pk, mqom_sk) = mqom_sig::keygen_from_seed(drbg.next_64());
+    let mqom_s = mqom_sig::sign_hedged(&mqom_sk, msg, &drbg.next_64());
+    if mqom_s.len() != mqom_sig::MQOM_SIG_BYTES || !mqom_sig::verify(&mqom_pk, msg, &mqom_s) {
+        return Err("BastionMQOM-512 verify failed".to_string());
     }
 
     let (mq_pk, mq_sk) = mq_sig::keygen_from_seed(drbg.next_64());
@@ -315,6 +327,16 @@ fn run_benchmark() {
     let t_zkp_q_ver = t0.elapsed();
 
     let t0 = Instant::now();
+    let (mqom_pk, mqom_sk) = mqom_sig::keygen_from_seed(drbg.next_64());
+    let t_mqom_kg = t0.elapsed();
+    let t0 = Instant::now();
+    let mqom_s = mqom_sig::sign_hedged(&mqom_sk, msg, &drbg.next_64());
+    let t_mqom_sign = t0.elapsed();
+    let t0 = Instant::now();
+    assert!(mqom_sig::verify(&mqom_pk, msg, &mqom_s));
+    let t_mqom_ver = t0.elapsed();
+
+    let t0 = Instant::now();
     let (mq_pk, mq_sk) = mq_sig::keygen_from_seed(drbg.next_64());
     let t_mq_kg = t0.elapsed();
     let t0 = Instant::now();
@@ -401,7 +423,7 @@ fn run_benchmark() {
 
     println!("BastionPQ-512 v{} Full-Stack Benchmark Results:", SUITE_VERSION);
     println!(
-        "  BastionCode-512 v11 (HQC):  keygen={:?}, encaps={:?}, decaps={:?} (pk={} B, ct={} B, wire={} B)",
+        "  BastionCode-512 v12 (HQC):  keygen={:?}, encaps={:?}, decaps={:?} (pk={} B, ct={} B, wire={} B)",
         t_code_kg,
         t_code_enc,
         t_code_dec,
@@ -410,7 +432,7 @@ fn run_benchmark() {
         code_kem::CODE_PK_BYTES + code_kem::CODE_CT_BYTES
     );
     println!(
-        "  BastionPlainLWE-1856 v11:   keygen={:?}, encaps={:?}, decaps={:?} (pk={} B, ct={} B, wire={} B)",
+        "  BastionPlainLWE-1856 v12:   keygen={:?}, encaps={:?}, decaps={:?} (pk={} B, ct={} B, wire={} B)",
         t_plwe_kg,
         t_plwe_enc,
         t_plwe_dec,
@@ -419,16 +441,25 @@ fn run_benchmark() {
         plain_lwe_kem::PLWE_PK_BYTES + plain_lwe_kem::PLWE_CT_BYTES
     );
     println!(
-        "  BastionSLH-512 v10 (WOTS+C): keygen={:?}, sign={:?}, verify={:?} (pk={} B, sig={} B)",
+        "  BastionSLH-512 v12 (W512+C): keygen={:?}, sign={:?}, verify={:?} (pk={} B, sig={} B)",
         t_slh_kg, t_slh_sign, t_slh_ver, slh_sig::SLH_PK_BYTES, slh_s.len()
     );
     println!(
-        "  BastionZKP-SD-512 v11:      keygen={:?}, sign={:?}, verify={:?} (pk={} B, sig={} B)",
+        "  BastionZKP-SD-512 v12:      keygen={:?}, sign={:?}, verify={:?} (pk={} B, sig={} B)",
         t_zkp_kg, t_zkp_sign, t_zkp_ver, zkp_sd_sig::ZKP_PK_BYTES, zkp_s.len()
     );
     println!(
-        "  BastionZKP-SD-512-Q256 v11: keygen={:?}, sign={:?}, verify={:?} (pk={} B, sig={} B)",
+        "  BastionZKP-SD-512-Q256 v12: keygen={:?}, sign={:?}, verify={:?} (pk={} B, sig={} B)",
         t_zkp_kg, t_zkp_q_sign, t_zkp_q_ver, zkp_sd_sig::ZKP_PK_BYTES, zkp_q_s.len()
+    );
+    println!(
+        "  BastionMQOM-512 v12 (39KB): keygen={:?}, sign={:?}, verify={:?} (pk={} B, sig={} B, wire={} B)",
+        t_mqom_kg,
+        t_mqom_sign,
+        t_mqom_ver,
+        mqom_sig::MQOM_PK_BYTES,
+        mqom_s.len(),
+        mqom_sig::MQOM_PK_BYTES + mqom_s.len()
     );
     println!(
         "  BastionBIKE-512 v8 (MDPC):  keygen={:?}, encaps={:?}, decaps={:?} (pk={} B, ct={} B, wire={} B)",
@@ -832,6 +863,15 @@ fn emit_lean_check_json() {
     }
     let qs_valid = ct::ct_eq(&lhs, &rhs);
 
+    let mut vals9741 = [0u16; 32];
+    for i in 0..32usize {
+        let raw = ((i as u32) * 2051 + 17) as u16;
+        vals9741[i] = plain_lwe_kem::decompress_ct_9741(plain_lwe_kem::compress_ct_9741(raw));
+    }
+    let packed9741 = plain_lwe_kem::pack_radix9741_53bit(&vals9741);
+    let unpacked9741 = plain_lwe_kem::unpack_radix9741_53bit(&packed9741).unwrap();
+    let f16_embed: Vec<u8> = (0u8..16).map(mqom_sig::f16_to_f256_ct).collect();
+
     let gf16_pairs: [(u8, u8); 6] = [(0, 15), (1, 13), (2, 8), (5, 11), (9, 14), (15, 15)];
     let gf16_muls: Vec<u8> = gf16_pairs.iter().map(|&(a, b)| mq_sig::gf16_mul_ct(a, b)).collect();
     let gf16_invs: Vec<u8> = [1u8, 2, 5, 9, 13, 15].iter().map(|&a| mq_sig::gf16_inv_ct(a)).collect();
@@ -840,6 +880,7 @@ fn emit_lean_check_json() {
     println!("  \"suite_version\": \"{}\",", SUITE_VERSION);
     println!("  \"gf16_muls\": \"{}\",", to_hex(&gf16_muls));
     println!("  \"gf16_invs\": \"{}\",", to_hex(&gf16_invs));
+    println!("  \"f16_to_f256_hex\": \"{}\",", to_hex(&f16_embed));
     println!("  \"gf256_muls\": \"{}\",", to_hex(&gf256_muls));
     println!("  \"gf256_invs\": \"{}\",", to_hex(&gf256_invs));
     println!("  \"f264_mul\": \"{}\",", to_hex(&c264));
@@ -855,6 +896,12 @@ fn emit_lean_check_json() {
         "  \"unpack13_u16\": [{}, {}, {}, {}, {}, {}, {}, {}],",
         unpacked13[0], unpacked13[1], unpacked13[2], unpacked13[3],
         unpacked13[4], unpacked13[5], unpacked13[6], unpacked13[7]
+    );
+    println!("  \"pack9741_hex\": \"{}\",", to_hex(&packed9741));
+    println!(
+        "  \"unpack9741_u16\": [{}, {}, {}, {}, {}, {}, {}, {}],",
+        unpacked9741[0], unpacked9741[1], unpacked9741[2], unpacked9741[3],
+        unpacked9741[4], unpacked9741[5], unpacked9741[6], unpacked9741[7]
     );
     println!(
         "  \"leech24_enc_first8\": [{}, {}, {}, {}, {}, {}, {}, {}],",
@@ -1214,6 +1261,26 @@ fn run_timing_audit() -> Result<(), String> {
         },
     );
 
+    let r9741_lo = [0u16; 32];
+    let r9741_hi = [65535u16; 32];
+    let t_radix9741 = measure_dudect(
+        1000,
+        32,
+        |cls, _| if cls { r9741_hi } else { r9741_lo },
+        |vals| {
+            let p = plain_lwe_kem::pack_radix9741_53bit(black_box(vals));
+            let _ = black_box(plain_lwe_kem::unpack_radix9741_53bit(black_box(&p)));
+        },
+    );
+    let t_f16_embed = measure_dudect(
+        1000,
+        4096,
+        |cls, st| if cls { ((st & 0x0F) as u8) | 0x08 } else { 0x00u8 },
+        |&x| {
+            black_box(mqom_sig::f16_to_f256_ct(black_box(x)));
+        },
+    );
+
     println!("{{");
     println!("  \"suite_version\": \"{}\",", SUITE_VERSION);
     println!("  \"methodology\": \"dudect Welch t-test (5%-95% trimmed, |t| < 4.5 threshold)\",");
@@ -1234,6 +1301,8 @@ fn run_timing_audit() -> Result<(), String> {
     println!("  \"bike_sample_error_pair_oblivious_t\": {:.3},", t_bike_err);
     println!("  \"zkp_sample_secret_vector_ct_t\": {:.3},", t_zkp_sample);
     println!("  \"leech24_lattice_decode_ct_t\": {:.3},", t_leech_decode);
+    println!("  \"radix9741_pack_ct_t\": {:.3},", t_radix9741);
+    println!("  \"f16_to_f256_ct_t\": {:.3},", t_f16_embed);
     println!("  \"code_kem_decaps_valid_vs_invalid_t\": {:.3},", t_code_decaps);
     println!("  \"plain_lwe_decaps_valid_vs_invalid_t\": {:.3},", t_lwe_decaps);
     println!("  \"bike_decaps_valid_vs_invalid_t\": {:.3},", t_bike_decaps);
@@ -1255,13 +1324,15 @@ fn run_timing_audit() -> Result<(), String> {
         t_bike_err.abs(),
         t_zkp_sample.abs(),
         t_leech_decode.abs(),
+        t_radix9741.abs(),
+        t_f16_embed.abs(),
         t_code_decaps.abs(),
         t_lwe_decaps.abs(),
         t_bike_decaps.abs(),
     ]
     .into_iter()
     .fold(0.0f64, f64::max);
-    println!("  \"audited_primitives\": 20,");
+    println!("  \"audited_primitives\": 22,");
     println!("  \"max_abs_t\": {:.3},", max_abs);
     println!("  \"passed_dudect_4_5\": {}", max_abs < 4.5);
     println!("}}");

@@ -1,6 +1,7 @@
 use bastion_pq::ct::zeroize_bytes;
 use bastion_pq::{
-    aead, code_kem, hybrid_kem, hybrid_sig, kdf, mdpc_kem, mq_sig, rng, tri_kem, zkp_sd_sig,
+    aead, code_kem, hybrid_kem, hybrid_sig, kdf, mdpc_kem, mq_sig, mqom_sig, rng, tri_kem,
+    zkp_sd_sig,
 };
 use core::slice;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -1522,6 +1523,102 @@ pub unsafe extern "C" fn bastion_aead_siv_decrypt(
                 *ptlen = 0;
                 -1
             }
+        }
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bastion_mqom512_keypair_derand(
+    pk: *mut u8,
+    sk: *mut u8,
+    seed: *const u8,
+) -> i32 {
+    ffi_guard(|| {
+        if pk.is_null()
+            || sk.is_null()
+            || seed.is_null()
+            || ranges_overlap(pk, mqom_sig::MQOM_PK_BYTES, sk, mqom_sig::MQOM_SK_BYTES)
+        {
+            return -1;
+        }
+        let mut s = [0u8; 64];
+        s.copy_from_slice(slice::from_raw_parts(seed, 64));
+        let (k_pk, _) = mqom_sig::keygen_from_seed(s);
+        let pk_bytes = k_pk.to_bytes();
+        slice::from_raw_parts_mut(pk, mqom_sig::MQOM_PK_BYTES).copy_from_slice(&pk_bytes);
+        slice::from_raw_parts_mut(sk, mqom_sig::MQOM_SK_BYTES).copy_from_slice(&s);
+        zeroize_bytes(&mut s);
+        0
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bastion_mqom512_sign_derand(
+    sig: *mut u8,
+    siglen: *mut u64,
+    m: *const u8,
+    mlen: u64,
+    sk: *const u8,
+    opt_rand: *const u8,
+) -> i32 {
+    ffi_guard(|| {
+        if sig.is_null()
+            || siglen.is_null()
+            || sk.is_null()
+            || opt_rand.is_null()
+            || ranges_overlap(
+                sig,
+                mqom_sig::MQOM_SIG_BYTES,
+                siglen as *const u8,
+                core::mem::size_of::<u64>(),
+            )
+        {
+            return -1;
+        }
+        let msg = match opt_slice(m, mlen) {
+            Ok(v) => v,
+            Err(e) => return e,
+        };
+        let mut s = [0u8; 64];
+        let mut r = [0u8; 64];
+        s.copy_from_slice(slice::from_raw_parts(sk, 64));
+        r.copy_from_slice(slice::from_raw_parts(opt_rand, 64));
+        let (_, k_sk) = mqom_sig::keygen_from_seed(s);
+        let out = mqom_sig::sign_hedged(&k_sk, msg, &r);
+        zeroize_bytes(&mut s);
+        zeroize_bytes(&mut r);
+        slice::from_raw_parts_mut(sig, out.len()).copy_from_slice(&out);
+        *siglen = out.len() as u64;
+        0
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bastion_mqom512_verify(
+    sig: *const u8,
+    siglen: u64,
+    m: *const u8,
+    mlen: u64,
+    pk: *const u8,
+) -> i32 {
+    ffi_guard(|| {
+        if sig.is_null() || pk.is_null() || siglen != (mqom_sig::MQOM_SIG_BYTES as u64) {
+            return -1;
+        }
+        let msg = match opt_slice(m, mlen) {
+            Ok(v) => v,
+            Err(e) => return e,
+        };
+        let sig_slice = slice::from_raw_parts(sig, siglen as usize);
+        let pk_slice = slice::from_raw_parts(pk, mqom_sig::MQOM_PK_BYTES);
+        let k_pk = match mqom_sig::MqomPublicKey::from_bytes(pk_slice) {
+            Ok(v) => v,
+            Err(_) => return -1,
+        };
+        if mqom_sig::verify(&k_pk, msg, sig_slice) {
+            0
+        } else {
+            -1
         }
     })
 }

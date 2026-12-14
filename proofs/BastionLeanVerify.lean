@@ -54,6 +54,17 @@ def main : IO Unit := do
   let shamirZero := shamirLagrangeAtZero shamirXs shamirYs
   let qsValid := quicksilverCheckSpec a264 b264 c264 a264 b264 0x00 0x57
 
+  let mut vals9741 : Array UInt16 := #[]
+  for i in [:32] do
+    let raw := ((i * 2051 + 17) % 65536).toUInt16
+    vals9741 := vals9741.push (decompressCt9741Spec (compressCt9741Spec raw))
+  let packed9741 := packRadix9741Spec vals9741
+  let unpacked9741 := unpackRadix9741Spec packed9741
+
+  let mut f16Embed : Array UInt8 := #[]
+  for i in [:16] do
+    f16Embed := f16Embed.push (f16ToF256Spec i.toUInt8)
+
   let gf16Pairs : Array (UInt8 × UInt8) := #[
     (0, 15), (1, 13), (2, 8), (5, 11), (9, 14), (15, 15)
   ]
@@ -61,9 +72,10 @@ def main : IO Unit := do
   let gf16Invs := (#[1, 2, 5, 9, 13, 15] : Array UInt8).map gf16InvU8
 
   IO.println "{"
-  IO.println "  \"suite_version\": \"11.0.0\","
+  IO.println "  \"suite_version\": \"12.0.0\","
   IO.println s!"  \"gf16_muls\": \"{bytesToHex gf16Muls}\","
   IO.println s!"  \"gf16_invs\": \"{bytesToHex gf16Invs}\","
+  IO.println s!"  \"f16_to_f256_hex\": \"{bytesToHex f16Embed}\","
   IO.println s!"  \"gf256_muls\": \"{bytesToHex gf256Muls}\","
   IO.println s!"  \"gf256_invs\": \"{bytesToHex gf256Invs}\","
   IO.println s!"  \"f264_mul\": \"{bytesToHex c264}\","
@@ -72,6 +84,8 @@ def main : IO Unit := do
   IO.println s!"  \"unpack14_u16\": [{unpacked14.getD 0 0}, {unpacked14.getD 1 0}, {unpacked14.getD 2 0}, {unpacked14.getD 3 0}, {unpacked14.getD 4 0}, {unpacked14.getD 5 0}, {unpacked14.getD 6 0}, {unpacked14.getD 7 0}],"
   IO.println s!"  \"pack13_hex\": \"{bytesToHex packed13}\","
   IO.println s!"  \"unpack13_u16\": [{unpacked13.getD 0 0}, {unpacked13.getD 1 0}, {unpacked13.getD 2 0}, {unpacked13.getD 3 0}, {unpacked13.getD 4 0}, {unpacked13.getD 5 0}, {unpacked13.getD 6 0}, {unpacked13.getD 7 0}],"
+  IO.println s!"  \"pack9741_hex\": \"{bytesToHex packed9741}\","
+  IO.println s!"  \"unpack9741_u16\": [{unpacked9741.getD 0 0}, {unpacked9741.getD 1 0}, {unpacked9741.getD 2 0}, {unpacked9741.getD 3 0}, {unpacked9741.getD 4 0}, {unpacked9741.getD 5 0}, {unpacked9741.getD 6 0}, {unpacked9741.getD 7 0}],"
   IO.println s!"  \"leech24_enc_first8\": [{leechEnc.getD 0 0}, {leechEnc.getD 1 0}, {leechEnc.getD 2 0}, {leechEnc.getD 3 0}, {leechEnc.getD 4 0}, {leechEnc.getD 5 0}, {leechEnc.getD 6 0}, {leechEnc.getD 7 0}],"
   IO.println s!"  \"leech24_dec_hex\": \"{natToHex27 leechDec}\","
   IO.println s!"  \"wots_c_sum\": {wotsSum},"

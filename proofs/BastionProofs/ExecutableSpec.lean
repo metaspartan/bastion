@@ -139,14 +139,23 @@ def unpack14Spec (bytes : Array UInt8) : Array UInt16 := Id.run do
       out := out.push val
   return out
 
-def baseW256DigitsSpec (msg : Array UInt8) : Array Nat := Id.run do
+def baseW512DigitsSpec (msg : Array UInt8) : Array Nat := Id.run do
   let mut digits : Array Nat := #[]
-  for i in [:64] do
-    digits := digits.push (msg.getD i 0).toNat
+  let mut bitPos : Nat := 0
+  for _ in [:56] do
+    let mut val : Nat := 0
+    for b in [:9] do
+      let byteIdx := bitPos >>> 3
+      let bitIdx := bitPos &&& 7
+      let bit := ((msg.getD byteIdx 0).toNat >>> bitIdx) &&& 1
+      val := val ||| (bit <<< b)
+      bitPos := bitPos + 1
+    digits := digits.push val
+  digits := digits.push (msg.getD 63 0).toNat
   return digits
 
 def baseW128DigitsSpec (msg : Array UInt8) : Array Nat :=
-  baseW256DigitsSpec msg
+  baseW512DigitsSpec msg
 
 def wotsCSumSpec (digits : Array Nat) : Nat :=
   digits.foldl (· + ·) 0
@@ -543,5 +552,75 @@ def natToHex27 (n : Nat) : String := Id.run do
     let nib := ((n >>> shift) &&& 0x0F).toUInt8
     s := s.push (hexChar nib)
   return s
+
+def f16ToF256Spec (x : UInt8) : UInt8 :=
+  let b0 : UInt8 := if (x &&& 1) == 1 then 0x01 else 0
+  let b1 : UInt8 := if ((x >>> 1) &&& 1) == 1 then 0x4E else 0
+  let b2 : UInt8 := if ((x >>> 2) &&& 1) == 1 then 0x99 else 0
+  let b3 : UInt8 := if ((x >>> 3) &&& 1) == 1 then 0x44 else 0
+  b0 ^^^ b1 ^^^ b2 ^^^ b3
+
+theorem f16ToF256Spec_homomorphism_all_256 :
+    ∀ a b : Fin 16,
+      f16ToF256Spec (a.val.toUInt8 ^^^ b.val.toUInt8) =
+        f16ToF256Spec a.val.toUInt8 ^^^ f16ToF256Spec b.val.toUInt8 ∧
+      f16ToF256Spec (gf16MulU8 a.val.toUInt8 b.val.toUInt8) =
+        gf256MulU8 (f16ToF256Spec a.val.toUInt8) (f16ToF256Spec b.val.toUInt8) := by
+  decide
+
+def compressCt9741Spec (x : UInt16) : UInt16 :=
+  let c := (x.toNat * 9741 + 32768) >>> 16
+  (if c == 9741 then 0 else c).toUInt16
+
+def decompressCt9741Spec (c : UInt16) : UInt16 :=
+  let num := c.toNat * 65536 + 4870
+  ((num * 7223975381) >>> 46).toUInt16
+
+def packRadix9741Spec (v : Array UInt16) : Array UInt8 := Id.run do
+  let groups := v.size / 4
+  let mut out : Array UInt8 := #[]
+  let mut acc : Nat := 0
+  let mut accBits : Nat := 0
+  for g in [:groups] do
+    let c0 := (compressCt9741Spec (v.getD (4 * g) 0)).toNat
+    let c1 := (compressCt9741Spec (v.getD (4 * g + 1) 0)).toNat
+    let c2 := (compressCt9741Spec (v.getD (4 * g + 2) 0)).toNat
+    let c3 := (compressCt9741Spec (v.getD (4 * g + 3) 0)).toNat
+    let packed := c0 + 9741 * (c1 + 9741 * (c2 + 9741 * c3))
+    acc := acc ||| (packed <<< accBits)
+    accBits := accBits + 53
+    while accBits >= 8 do
+      out := out.push (acc &&& 0xFF).toUInt8
+      acc := acc >>> 8
+      accBits := accBits - 8
+  return out
+
+def unpackRadix9741Spec (bytes : Array UInt8) : Array UInt16 := Id.run do
+  let groups := (bytes.size * 8) / 53
+  let mut out : Array UInt16 := #[]
+  let mut acc : Nat := 0
+  let mut accBits : Nat := 0
+  let mut byteIdx : Nat := 0
+  let mask53 : Nat := (1 <<< 53) - 1
+  for _ in [:groups] do
+    while accBits < 53 do
+      acc := acc ||| ((bytes.getD byteIdx 0).toNat <<< accBits)
+      byteIdx := byteIdx + 1
+      accBits := accBits + 8
+    let packed := acc &&& mask53
+    acc := acc >>> 53
+    accBits := accBits - 53
+    let q1 := (packed * 30299548832702272) >>> 68
+    let c0 := packed - q1 * 9741
+    let q2 := (q1 * 30299548832702272) >>> 68
+    let c1 := q1 - q2 * 9741
+    let q3 := (q2 * 30299548832702272) >>> 68
+    let c2 := q2 - q3 * 9741
+    let c3 := q3
+    out := out.push (decompressCt9741Spec c0.toUInt16)
+    out := out.push (decompressCt9741Spec c1.toUInt16)
+    out := out.push (decompressCt9741Spec c2.toUInt16)
+    out := out.push (decompressCt9741Spec c3.toUInt16)
+  return out
 
 end BastionProofs.ExecutableSpec

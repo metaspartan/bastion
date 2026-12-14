@@ -132,10 +132,11 @@ fn test_code_kem_roundtrip_and_cca2_implicit_rejection() {
         let ss_bad_v = code_kem::decaps(&sk, &bad_v);
         assert_ne!(ss_enc, ss_bad_v);
 
-        let mut bad_d = ct.clone();
-        bad_d.d_tag[63] ^= 0x01;
-        let ss_bad_d = code_kem::decaps(&sk, &bad_d);
-        assert_ne!(ss_enc, ss_bad_d);
+        let mut bad_v2 = ct.clone();
+        bad_v2.v_bytes[22175] ^= 0x01;
+        let ss_bad_v2 = code_kem::decaps(&sk, &bad_v2);
+        assert_ne!(ss_enc, ss_bad_v2);
+        assert_ne!(ss_bad_v, ss_bad_v2);
     }
 }
 
@@ -193,7 +194,7 @@ fn test_slh_512_sign_verify_and_forgery_rejection() {
     let msg = b"Pure dual-hash stateless signature beyond FIPS 205";
     let sig = slh_sig::sign_hedged(&sk, msg, &drbg.next_64());
     assert_eq!(sig.len(), slh_sig::SLH_SIG_BYTES);
-    assert_eq!(sig.len(), 74_344);
+    assert_eq!(sig.len(), 69_608);
     assert!(slh_sig::verify(&pk, msg, &sig));
 
     assert!(!slh_sig::verify(&pk, b"altered message", &sig));
@@ -215,7 +216,7 @@ fn test_zkp_sd_512_sign_verify_and_forgery_rejection() {
     let msg = b"Hypercube polynomial-identity GGM-tree MPCitH GF(256) SD signature";
     let sig = zkp_sd_sig::sign_hedged(&sk, msg, &drbg.next_64());
     assert_eq!(sig.len(), zkp_sd_sig::ZKP_SIG_BYTES);
-    assert_eq!(sig.len(), 65_576);
+    assert_eq!(sig.len(), 63_531);
     assert!(zkp_sd_sig::verify(&pk, msg, &sig));
 
     assert!(!zkp_sd_sig::verify(&pk, b"altered message", &sig));
@@ -241,7 +242,7 @@ fn test_hybrid_sig_non_lattice_combiner_binding_and_stripping_resistance() {
     let msg = b"Critical centuries-long root certificate";
     let sig = hybrid_sig::sign_hedged(&sk, ctx, msg, &drbg.next_64());
     let sig_bytes = sig.to_bytes();
-    assert_eq!(sig_bytes.len(), 139_928);
+    assert_eq!(sig_bytes.len(), 133_147);
     let sig2 = hybrid_sig::BastionSignature::from_bytes(&sig_bytes).unwrap();
 
     assert!(hybrid_sig::verify(&pk2, ctx, msg, &sig2));

@@ -126,11 +126,24 @@ int main(void) {
     CHECK(crypto_sign_derand(sm, &smlen, msg, sizeof(msg), sig_sk, rand64) == 0, "sig non-empty msg");
     CHECK(crypto_sign_open(sm, &mlen, sm, smlen, sig_pk) == 0 && mlen == sizeof(msg) && memcmp(sm, msg, sizeof(msg)) == 0, "sig open in-place m==sm");
 
+    unsigned char mqom_pk[BASTION_MQOM512_PUBLICKEYBYTES];
+    unsigned char mqom_sk[BASTION_MQOM512_SECRETKEYBYTES];
+    unsigned char *mqom_sig = malloc(BASTION_MQOM512_SIGBYTES);
+    CHECK(mqom_sig != NULL, "mqom alloc");
+    CHECK(bastion_mqom512_keypair_derand(mqom_pk, mqom_pk, seed) == -1, "mqom kg overlap");
+    CHECK(bastion_mqom512_keypair_derand(mqom_pk, mqom_sk, seed) == 0, "mqom kg valid");
+    CHECK(bastion_mqom512_sign_derand((unsigned char *)&siglen, &siglen, NULL, 0, mqom_sk, rand64) == -1, "mqom sig overlaps siglen");
+    CHECK(bastion_mqom512_sign_derand(mqom_sig, &siglen, NULL, 0, mqom_sk, rand64) == 0, "mqom sign empty msg");
+    CHECK(siglen == BASTION_MQOM512_SIGBYTES, "mqom siglen exact");
+    CHECK(bastion_mqom512_verify(mqom_sig, siglen, NULL, 0, mqom_pk) == 0, "mqom verify empty msg");
+    CHECK(bastion_mqom512_verify(mqom_sig, siglen - 1, NULL, 0, mqom_pk) == -1, "mqom verify truncated");
+    free(mqom_sig);
+
     free(kem_pk);
     free(kem_ct);
     free(mqt_pk);
     free(sm);
     free(opened);
-    printf("C99 ADVERSARIAL FFI TORTURE SUITE PASSED (45/45 checks)\n");
+    printf("C99 ADVERSARIAL FFI TORTURE SUITE PASSED (53/53 checks)\n");
     return 0;
 }

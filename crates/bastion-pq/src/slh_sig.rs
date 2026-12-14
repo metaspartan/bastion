@@ -2,19 +2,20 @@ use crate::ct::{ct_eq, ct_eq_mask_usize, ct_select, zeroize_bytes};
 use crate::hash::{bastion_hash_512_chunks, bastion_tweak_512, bastion_xof_chunks};
 
 pub const SLH_N: usize = 64;
-pub const SLH_W: usize = 256;
-pub const SLH_LOGW: usize = 8;
-pub const SLH_LEN1: usize = 64;
+pub const SLH_W: usize = 512;
+pub const SLH_LOGW: usize = 9;
+pub const SLH_LEN1: usize = 57;
 pub const SLH_LEN: usize = SLH_LEN1;
-pub const SLH_WOTS_TARGET_SUM: usize = 8160;
+pub const SLH_WOTS_TARGET_SUM: usize = 14_436;
 pub const SLH_H: usize = 72;
 pub const SLH_D: usize = 8;
 pub const SLH_HP: usize = SLH_H / SLH_D;
-pub const SLH_FORS_K_TOTAL: usize = 37;
-pub const SLH_FORS_TREES: usize = 36;
-pub const SLH_FORS_A: usize = 15;
+pub const SLH_FORS_K_TOTAL: usize = 32;
+pub const SLH_FORS_TREES: usize = 31;
+pub const SLH_FORS_A: usize = 17;
 pub const SLH_FORS_T: usize = 1 << SLH_FORS_A;
-pub const SLH_FORS_POW_MASK: u16 = (1u16 << SLH_FORS_A) - 1;
+pub const SLH_FORS_POW_MASK: u32 = (1u32 << SLH_FORS_A) - 1;
+const SLH_FORS_MD_BYTES: usize = (SLH_FORS_TREES * SLH_FORS_A + 7) / 8;
 
 pub const SLH_PK_BYTES: usize = 2 * SLH_N;
 pub const SLH_XMSS_LAYER_BYTES: usize = 4 + (SLH_LEN + SLH_HP) * SLH_N;
@@ -66,7 +67,7 @@ impl Adrs {
 }
 
 fn tweak_hash(pk_seed: &[u8; SLH_N], adrs: &Adrs, msg: &[u8]) -> [u8; SLH_N] {
-    bastion_tweak_512(b"BASTION-SLH-T-v10", pk_seed, &adrs.bytes, msg, &[])
+    bastion_tweak_512(b"BASTION-SLH-T-v12", pk_seed, &adrs.bytes, msg, &[])
 }
 
 fn tweak_hash_pair(
@@ -75,11 +76,11 @@ fn tweak_hash_pair(
     left: &[u8; SLH_N],
     right: &[u8; SLH_N],
 ) -> [u8; SLH_N] {
-    bastion_tweak_512(b"BASTION-SLH-H-v10", pk_seed, &adrs.bytes, left, right)
+    bastion_tweak_512(b"BASTION-SLH-H-v12", pk_seed, &adrs.bytes, left, right)
 }
 
 fn prf_node(pk_seed: &[u8; SLH_N], sk_seed: &[u8; SLH_N], adrs: &Adrs) -> [u8; SLH_N] {
-    bastion_tweak_512(b"BASTION-SLH-PRF-v10", pk_seed, &adrs.bytes, sk_seed, &[])
+    bastion_tweak_512(b"BASTION-SLH-PRF-v12", pk_seed, &adrs.bytes, sk_seed, &[])
 }
 
 fn wots_chain(
@@ -97,16 +98,29 @@ fn wots_chain(
     tmp
 }
 
-pub fn base_w256_digits(msg: &[u8; SLH_N]) -> [usize; SLH_LEN] {
+pub fn base_w512_digits(msg: &[u8; SLH_N]) -> [usize; SLH_LEN] {
     let mut digits = [0usize; SLH_LEN];
-    for i in 0..SLH_LEN1 {
-        digits[i] = msg[i] as usize;
+    let mut bit_pos = 0usize;
+    for i in 0..56 {
+        let mut val = 0usize;
+        for b in 0..9 {
+            let byte_idx = bit_pos >> 3;
+            let bit_idx = bit_pos & 7;
+            val |= (((msg[byte_idx] >> bit_idx) & 1) as usize) << b;
+            bit_pos += 1;
+        }
+        digits[i] = val;
     }
+    digits[56] = msg[63] as usize;
     digits
 }
 
+pub fn base_w256_digits(msg: &[u8; SLH_N]) -> [usize; SLH_LEN] {
+    base_w512_digits(msg)
+}
+
 pub fn base_w128_digits(msg: &[u8; SLH_N]) -> [usize; SLH_LEN] {
-    base_w256_digits(msg)
+    base_w512_digits(msg)
 }
 
 pub fn wots_c_digit_sum(digits: &[usize; SLH_LEN]) -> usize {
@@ -125,7 +139,7 @@ fn wots_c_digest(
 ) -> [u8; SLH_N] {
     let ctr_bytes = ctr.to_le_bytes();
     bastion_hash_512_chunks(
-        b"BASTION-SLH-WOTSC-v10",
+        b"BASTION-SLH-WOTSC-v12",
         &[pk_seed, &adrs.bytes, msg, &ctr_bytes],
     )
 }
@@ -393,7 +407,9 @@ fn fors_sign(
             let start_i = chunk_idx * trees_per_thread;
             let count = root_chunk.len() / SLH_N;
             s.spawn(move || {
-                let mut nodes = vec![[0u8; SLH_N]; 2 * SLH_FORS_T];
+                let mut stack = [[0u8; SLH_N]; SLH_FORS_A + 1];
+                let mut auth = [[0u8; SLH_N]; SLH_FORS_A];
+                let mut prev_node = [0u8; SLH_N];
                 for local in 0..count {
                     let i = start_i + local;
                     let base_leaf = i * SLH_FORS_T;
@@ -420,41 +436,53 @@ fn fors_sign(
                         ct_select(ct_eq_mask_usize(j, target) != 0, &leaf_sk, &sk_prev, &mut sk_val);
                         tree_adrs.set_chain_or_height(0);
                         tree_adrs.set_hash_or_index(global_idx);
-                        nodes[SLH_FORS_T + j] = tweak_hash(pk_seed, &tree_adrs, &leaf_sk);
+                        let mut node = tweak_hash(pk_seed, &tree_adrs, &leaf_sk);
                         zeroize_bytes(&mut leaf_sk);
+
+                        prev_node.copy_from_slice(&auth[0]);
+                        ct_select(ct_eq_mask_usize(j, target ^ 1) != 0, &node, &prev_node, &mut auth[0]);
+
+                        let mut h = 0usize;
+                        let mut idx_h = j;
+                        while (idx_h & 1) == 1 {
+                            let left = stack[h];
+                            idx_h >>= 1;
+                            h += 1;
+                            let level_size = 1usize << (SLH_FORS_A - h);
+                            tree_adrs.set_chain_or_height(h as u32);
+                            tree_adrs.set_hash_or_index((i * level_size + idx_h) as u32);
+                            node = tweak_hash_pair(pk_seed, &tree_adrs, &left, &node);
+                            if h < SLH_FORS_A {
+                                prev_node.copy_from_slice(&auth[h]);
+                                ct_select(
+                                    ct_eq_mask_usize(idx_h, (target >> h) ^ 1) != 0,
+                                    &node,
+                                    &prev_node,
+                                    &mut auth[h],
+                                );
+                            }
+                        }
+                        stack[h] = node;
                     }
                     zeroize_bytes(&mut sk_prev);
-
-                    for h in 1..=SLH_FORS_A {
-                        let level_size = 1usize << (SLH_FORS_A - h);
-                        let level_base = i * level_size;
-                        tree_adrs.set_chain_or_height(h as u32);
-                        for j in 0..level_size {
-                            tree_adrs.set_hash_or_index((level_base + j) as u32);
-                            let idx = level_size + j;
-                            nodes[idx] = tweak_hash_pair(
-                                pk_seed,
-                                &tree_adrs,
-                                &nodes[2 * idx],
-                                &nodes[2 * idx + 1],
-                            );
-                        }
-                    }
 
                     let s_off = local * stride;
                     sig_chunk[s_off..s_off + SLH_N].copy_from_slice(&sk_val);
                     zeroize_bytes(&mut sk_val);
-                    let mut idx = SLH_FORS_T + target;
                     for step in 0..SLH_FORS_A {
                         sig_chunk[s_off + (1 + step) * SLH_N..s_off + (2 + step) * SLH_N]
-                            .copy_from_slice(&nodes[idx ^ 1]);
-                        idx >>= 1;
+                            .copy_from_slice(&auth[step]);
                     }
-                    root_chunk[local * SLH_N..(local + 1) * SLH_N].copy_from_slice(&nodes[1]);
+                    root_chunk[local * SLH_N..(local + 1) * SLH_N]
+                        .copy_from_slice(&stack[SLH_FORS_A]);
                 }
-                for n in &mut nodes {
+                for n in &mut stack {
                     zeroize_bytes(n);
                 }
+                for n in &mut auth {
+                    zeroize_bytes(n);
+                }
+                zeroize_bytes(&mut prev_node);
             });
         }
     });
@@ -565,9 +593,9 @@ impl core::fmt::Debug for SlhSecretKey {
 }
 
 pub fn keygen_from_seed(mut seed: [u8; 64]) -> (SlhPublicKey, SlhSecretKey) {
-    let sk_seed = bastion_hash_512_chunks(b"BASTION-SLH-SKSEED-v10", &[&seed]);
-    let sk_prf = bastion_hash_512_chunks(b"BASTION-SLH-SKPRF-v10", &[&seed]);
-    let pk_seed = bastion_hash_512_chunks(b"BASTION-SLH-PKSEED-v10", &[&seed]);
+    let sk_seed = bastion_hash_512_chunks(b"BASTION-SLH-SKSEED-v12", &[&seed]);
+    let sk_prf = bastion_hash_512_chunks(b"BASTION-SLH-SKPRF-v12", &[&seed]);
+    let pk_seed = bastion_hash_512_chunks(b"BASTION-SLH-PKSEED-v12", &[&seed]);
     zeroize_bytes(&mut seed);
 
     let top_nodes = xmss_subtree(&sk_seed, &pk_seed, (SLH_D - 1) as u32, 0);
@@ -588,21 +616,26 @@ fn hash_message_with_ctr(
     pk: &SlhPublicKey,
     msg: &[u8],
     fors_ctr: u64,
-) -> ([u8; 70], u16, u128, usize) {
+) -> ([u8; SLH_FORS_MD_BYTES], u32, u128, usize) {
     let ctr_bytes = fors_ctr.to_le_bytes();
-    let mut digest = [0u8; 81];
+    let mut digest = [0u8; SLH_FORS_MD_BYTES + 13];
     bastion_xof_chunks(
-        b"BASTION-SLH-HMSG-v10",
+        b"BASTION-SLH-HMSG-v12",
         &[r, &pk.pk_seed, &pk.pk_root, msg, &ctr_bytes],
         &mut digest,
     );
-    let mut md = [0u8; 70];
-    md.copy_from_slice(&digest[..70]);
+    let mut md = [0u8; SLH_FORS_MD_BYTES];
+    md.copy_from_slice(&digest[..SLH_FORS_MD_BYTES]);
 
-    let pow_bits = u16::from_le_bytes([digest[70], digest[71]]) & SLH_FORS_POW_MASK;
+    let pow_bits = u32::from_le_bytes([
+        digest[SLH_FORS_MD_BYTES],
+        digest[SLH_FORS_MD_BYTES + 1],
+        digest[SLH_FORS_MD_BYTES + 2],
+        digest[SLH_FORS_MD_BYTES + 3],
+    ]) & SLH_FORS_POW_MASK;
 
     let mut idx_bytes = [0u8; 16];
-    idx_bytes[7..16].copy_from_slice(&digest[72..81]);
+    idx_bytes[7..16].copy_from_slice(&digest[SLH_FORS_MD_BYTES + 4..SLH_FORS_MD_BYTES + 13]);
     let full_idx = u128::from_be_bytes(idx_bytes) & ((1u128 << SLH_H) - 1);
     let leaf_mask = (1u128 << SLH_HP) - 1;
     let leaf_idx = (full_idx & leaf_mask) as usize;
@@ -614,12 +647,12 @@ fn grind_fors_c(
     r: &[u8; SLH_N],
     pk: &SlhPublicKey,
     msg: &[u8],
-) -> (u64, [u8; 70], u128, usize) {
+) -> (u64, [u8; SLH_FORS_MD_BYTES], u128, usize) {
     let threads = std::thread::available_parallelism()
         .map(|n| n.get())
         .unwrap_or(1)
         .min(16);
-    let batch_per_thread = 4096u64;
+    let batch_per_thread = 16384u64;
     let mut base = 0u64;
     loop {
         let mut found: Vec<Option<u64>> = vec![None; threads];
@@ -650,7 +683,7 @@ fn grind_fors_c(
 }
 
 pub fn sign_hedged(sk: &SlhSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<u8> {
-    let r = bastion_hash_512_chunks(b"BASTION-SLH-R-v10", &[&sk.sk_prf, opt_rand, msg]);
+    let r = bastion_hash_512_chunks(b"BASTION-SLH-R-v12", &[&sk.sk_prf, opt_rand, msg]);
     let (fors_ctr, md, mut tree_idx, mut leaf_idx) = grind_fors_c(&r, &sk.pk, msg);
 
     let (fors_sig, mut current_root) =

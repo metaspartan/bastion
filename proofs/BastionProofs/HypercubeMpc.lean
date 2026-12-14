@@ -308,4 +308,20 @@ theorem bastion_voleith_v11_params_and_527b_soundness :
     65576 < 67490 := by
   decide
 
+set_option exponentiation.threshold 512 in
+theorem bastion_voleith_v12_31x16_20_and_mqom512 :
+    31 * 16 = 496 ∧
+    31 * 16 + 20 = 516 ∧
+    516 - 1 = 515 ∧
+    (515 - 1) / 2 = 257 ∧
+    257 > 239 ∧
+    65536 ^ 31 = 2 ^ 496 ∧
+    136 + 65 + 892 + 30 * 957 + 31 * (16 * 64 + 64) = 63531 ∧
+    63531 < 65576 ∧
+    64 + 120 = 184 ∧
+    136 + 65 + 120 + 30 * 185 + 31 * (16 * 64 + 64) = 39599 ∧
+    184 + 39599 = 39783 ∧
+    39783 < 49856 := by
+  decide
+
 end BastionProofs.HypercubeMpc

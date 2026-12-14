@@ -14,6 +14,7 @@ SECRET_NO_DIV_PATTERNS = [
     "pke_decrypt",
     "decaps",
     "mq_sig",
+    "mqom_sig",
     "zkp_sd_sig",
     "aead",
     "threshold",
@@ -46,6 +47,9 @@ SECRET_NO_VARSHIFT_FUNCTIONS = [
     "leech24_encode_ct",
     "leech24_decode_ct",
     "decode_half_leech_ct",
+    "compress_ct_9741",
+    "decompress_ct_9741",
+    "f16_to_f256_ct",
 ]
 
 ZERO_BRANCH_FUNCTIONS = [
@@ -53,6 +57,9 @@ ZERO_BRANCH_FUNCTIONS = [
     "gf16_inv_ct",
     "gf256_mul_ct",
     "gf16_mul_ct",
+    "f16_to_f256_ct",
+    "compress_ct_9741",
+    "decompress_ct_9741",
     "ct_bit_u64",
 ]
 

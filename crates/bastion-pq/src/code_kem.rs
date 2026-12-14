@@ -22,7 +22,7 @@ pub const CODE_V_BYTES: usize = CODE_V_BITS / 8;
 
 pub const CODE_PK_BYTES: usize = 64 + PARAM_BYTES;
 pub const CODE_SK_BYTES: usize = 64 + 64 + CODE_PK_BYTES;
-pub const CODE_CT_BYTES: usize = PARAM_BYTES + CODE_V_BYTES + 64;
+pub const CODE_CT_BYTES: usize = PARAM_BYTES + CODE_V_BYTES;
 
 const GF_POLY: u16 = 0x11D;
 const TAIL_PAD_MASK: u8 = !((1u8 << (PARAM_P & 7)) - 1);
@@ -553,7 +553,6 @@ impl core::fmt::Debug for CodeSecretKey {
 pub struct CodeCiphertext {
     pub u_bytes: Vec<u8>,
     pub v_bytes: Vec<u8>,
-    pub d_tag: [u8; 64],
 }
 
 impl CodeCiphertext {
@@ -561,7 +560,6 @@ impl CodeCiphertext {
         let mut out = Vec::with_capacity(CODE_CT_BYTES);
         out.extend_from_slice(&self.u_bytes);
         out.extend_from_slice(&self.v_bytes);
-        out.extend_from_slice(&self.d_tag);
         out
     }
 
@@ -576,25 +574,19 @@ impl CodeCiphertext {
         }
         let u_bytes = u_slice.to_vec();
         let v_bytes = v_slice.to_vec();
-        let mut d_tag = [0u8; 64];
-        d_tag.copy_from_slice(&bytes[PARAM_BYTES + CODE_V_BYTES..]);
-        Ok(Self {
-            u_bytes,
-            v_bytes,
-            d_tag,
-        })
+        Ok(Self { u_bytes, v_bytes })
     }
 }
 
 pub fn keygen_from_seed(mut seed: [u8; 64]) -> (CodePublicKey, CodeSecretKey) {
-    let seed_h = bastion_hash_512_chunks(b"BASTION-CODE-SEED-H-v11", &[&seed]);
-    let seed_sk = bastion_hash_512_chunks(b"BASTION-CODE-SEED-SK-v11", &[&seed]);
-    let z_implicit = bastion_hash_512_chunks(b"BASTION-CODE-SEED-Z-v11", &[&seed]);
+    let seed_h = bastion_hash_512_chunks(b"BASTION-CODE-SEED-H-v12", &[&seed]);
+    let seed_sk = bastion_hash_512_chunks(b"BASTION-CODE-SEED-SK-v12", &[&seed]);
+    let z_implicit = bastion_hash_512_chunks(b"BASTION-CODE-SEED-Z-v12", &[&seed]);
     zeroize_bytes(&mut seed);
 
-    let h = expand_dense(b"BASTION-CODE-POLY-H-v11", &seed_h);
-    let mut x_pos = sample_fixed_weight(b"BASTION-CODE-VEC-X-v11", &seed_sk, PARAM_OMEGA);
-    let y_pos = sample_fixed_weight(b"BASTION-CODE-VEC-Y-v11", &seed_sk, PARAM_OMEGA);
+    let h = expand_dense(b"BASTION-CODE-POLY-H-v12", &seed_h);
+    let mut x_pos = sample_fixed_weight(b"BASTION-CODE-VEC-X-v12", &seed_sk, PARAM_OMEGA);
+    let y_pos = sample_fixed_weight(b"BASTION-CODE-VEC-Y-v12", &seed_sk, PARAM_OMEGA);
 
     let mut s = poly_mul_sparse(&h, &y_pos);
     let mut x_words = sparse_to_words(&x_pos);
@@ -616,12 +608,12 @@ pub fn keygen_from_seed(mut seed: [u8; 64]) -> (CodePublicKey, CodeSecretKey) {
 }
 
 fn pke_encrypt(pk: &CodePublicKey, msg: &[u8; 64], theta: &[u8; 64]) -> (Vec<u8>, Vec<u8>) {
-    let h = expand_dense(b"BASTION-CODE-POLY-H-v11", &pk.seed_h);
+    let h = expand_dense(b"BASTION-CODE-POLY-H-v12", &pk.seed_h);
     let s = bytes_to_words(&pk.s_bytes);
 
-    let mut r1_pos = sample_fixed_weight(b"BASTION-CODE-R1-v11", theta, PARAM_OMEGA_R);
-    let mut r2_pos = sample_fixed_weight(b"BASTION-CODE-R2-v11", theta, PARAM_OMEGA_R);
-    let mut e_pos = sample_fixed_weight(b"BASTION-CODE-ERR-v11", theta, PARAM_OMEGA_E);
+    let mut r1_pos = sample_fixed_weight(b"BASTION-CODE-R1-v12", theta, PARAM_OMEGA_R);
+    let mut r2_pos = sample_fixed_weight(b"BASTION-CODE-R2-v12", theta, PARAM_OMEGA_R);
+    let mut e_pos = sample_fixed_weight(b"BASTION-CODE-ERR-v12", theta, PARAM_OMEGA_E);
 
     let mut u = poly_mul_sparse(&h, &r2_pos);
     let mut r1_words = sparse_to_words(&r1_pos);
@@ -649,8 +641,8 @@ fn pke_encrypt(pk: &CodePublicKey, msg: &[u8; 64], theta: &[u8; 64]) -> (Vec<u8>
 }
 
 fn pke_decrypt(sk: &CodeSecretKey, u_bytes: &[u8], v_bytes: &[u8]) -> [u8; 64] {
-    let mut mask_seed = fresh_mask_seed(b"BASTION-CODE-DPA-MASK-v11", &sk.z_implicit, u_bytes);
-    let mut u_mask = expand_dense(b"BASTION-CODE-DPA-POLY-v11", &mask_seed);
+    let mut mask_seed = fresh_mask_seed(b"BASTION-CODE-DPA-MASK-v12", &sk.z_implicit, u_bytes);
+    let mut u_mask = expand_dense(b"BASTION-CODE-DPA-POLY-v12", &mask_seed);
     let mut u_masked = bytes_to_words(u_bytes);
     xor_words_inplace(&mut u_masked, &u_mask);
     let mut v = bytes_to_words(v_bytes);
@@ -670,17 +662,12 @@ fn pke_decrypt(sk: &CodeSecretKey, u_bytes: &[u8], v_bytes: &[u8]) -> [u8; 64] {
 
 pub fn encaps_from_seed(pk: &CodePublicKey, mut m: [u8; 64]) -> (CodeCiphertext, [u8; 64]) {
     let pk_bytes = pk.to_bytes();
-    let pk_hash = bastion_hash_512_chunks(b"BASTION-CODE-PKH-v11", &[&pk_bytes]);
-    let mut theta = bastion_hash_512_chunks(b"BASTION-CODE-THETA-v11", &[&m, &pk_hash]);
-    let d_tag = bastion_hash_512_chunks(b"BASTION-CODE-DTAG-v11", &[&m, &pk_hash]);
+    let pk_hash = bastion_hash_512_chunks(b"BASTION-CODE-PKH-v12", &[&pk_bytes]);
+    let mut theta = bastion_hash_512_chunks(b"BASTION-CODE-THETA-v12", &[&m, &pk_hash]);
     let (u_bytes, v_bytes) = pke_encrypt(pk, &m, &theta);
-    let ct = CodeCiphertext {
-        u_bytes,
-        v_bytes,
-        d_tag,
-    };
+    let ct = CodeCiphertext { u_bytes, v_bytes };
     let ct_bytes = ct.to_bytes();
-    let ss = bastion_hash_512_chunks(b"BASTION-CODE-SS-v11", &[&m, &ct_bytes, &pk_hash]);
+    let ss = bastion_hash_512_chunks(b"BASTION-CODE-SS-v12", &[&m, &ct_bytes, &pk_hash]);
     zeroize_bytes(&mut theta);
     zeroize_bytes(&mut m);
     (ct, ss)
@@ -688,22 +675,20 @@ pub fn encaps_from_seed(pk: &CodePublicKey, mut m: [u8; 64]) -> (CodeCiphertext,
 
 pub fn decaps(sk: &CodeSecretKey, ct: &CodeCiphertext) -> [u8; 64] {
     let pk_bytes = sk.pk.to_bytes();
-    let pk_hash = bastion_hash_512_chunks(b"BASTION-CODE-PKH-v11", &[&pk_bytes]);
+    let pk_hash = bastion_hash_512_chunks(b"BASTION-CODE-PKH-v12", &[&pk_bytes]);
     let mut m_prime = pke_decrypt(sk, &ct.u_bytes, &ct.v_bytes);
-    let mut theta_prime = bastion_hash_512_chunks(b"BASTION-CODE-THETA-v11", &[&m_prime, &pk_hash]);
-    let mut d_prime = bastion_hash_512_chunks(b"BASTION-CODE-DTAG-v11", &[&m_prime, &pk_hash]);
+    let mut theta_prime = bastion_hash_512_chunks(b"BASTION-CODE-THETA-v12", &[&m_prime, &pk_hash]);
     let (mut u_prime, mut v_prime) = pke_encrypt(&sk.pk, &m_prime, &theta_prime);
 
     let ok_u = ct_eq(&u_prime, &ct.u_bytes) as u8;
     let ok_v = ct_eq(&v_prime, &ct.v_bytes) as u8;
-    let ok_d = ct_eq(&d_prime, &ct.d_tag) as u8;
     let ok_pad = (tail_padding_valid(&ct.u_bytes) as u8) & ((ct.v_bytes.len() == CODE_V_BYTES) as u8);
-    let valid = ct_barrier_u8(ok_u & ok_v & ok_d & ok_pad) == 1;
+    let valid = ct_barrier_u8(ok_u & ok_v & ok_pad) == 1;
 
     let ct_bytes = ct.to_bytes();
-    let mut ss_real = bastion_hash_512_chunks(b"BASTION-CODE-SS-v11", &[&m_prime, &ct_bytes, &pk_hash]);
+    let mut ss_real = bastion_hash_512_chunks(b"BASTION-CODE-SS-v12", &[&m_prime, &ct_bytes, &pk_hash]);
     let mut ss_rej = bastion_hash_512_chunks(
-        b"BASTION-CODE-REJ-v11",
+        b"BASTION-CODE-REJ-v12",
         &[&sk.z_implicit, &ct_bytes, &pk_hash],
     );
 
@@ -712,7 +697,6 @@ pub fn decaps(sk: &CodeSecretKey, ct: &CodeCiphertext) -> [u8; 64] {
 
     zeroize_bytes(&mut m_prime);
     zeroize_bytes(&mut theta_prime);
-    zeroize_bytes(&mut d_prime);
     zeroize_bytes(&mut u_prime);
     zeroize_bytes(&mut v_prime);
     zeroize_bytes(&mut ss_real);

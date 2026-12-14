@@ -148,6 +148,18 @@ int main(void) {
     if (bastion_trikem512_keypair_derand(tri_pk, tri_pk, zkp_seed) == 0) return 61;
     if (bastion_trikem512_enc_derand(tri_ct, tri_ct, tri_pk, zkp_rand) == 0) return 62;
 
+    unsigned char mqom_pk[BASTION_MQOM512_PUBLICKEYBYTES];
+    unsigned char mqom_sk[BASTION_MQOM512_SECRETKEYBYTES];
+    unsigned char *mqom_sig = (unsigned char *)malloc(BASTION_MQOM512_SIGBYTES);
+    unsigned long long mqom_siglen = 0;
+    if (bastion_mqom512_keypair_derand(mqom_pk, mqom_sk, zkp_seed) != 0) return 63;
+    if (bastion_mqom512_sign_derand(mqom_sig, &mqom_siglen, msg, sizeof(msg) - 1, mqom_sk, zkp_rand) != 0) return 64;
+    if (mqom_siglen != BASTION_MQOM512_SIGBYTES) return 65;
+    if (bastion_mqom512_verify(mqom_sig, mqom_siglen, msg, sizeof(msg) - 1, mqom_pk) != 0) return 66;
+    mqom_sig[200] ^= 0x01;
+    if (bastion_mqom512_verify(mqom_sig, mqom_siglen, msg, sizeof(msg) - 1, mqom_pk) == 0) return 67;
+
+    free(mqom_sig);
     free(tri_pk);
     free(tri_ct);
     free(pk);
@@ -159,6 +171,6 @@ int main(void) {
     free(mqt_pk);
     free(bike_pk);
     free(bike_ct);
-    printf("C99 Quickstart Example PASSED (HybridKEM + TriKEM-512 + AEAD-SIV + 36.2 KB BIKE-512 + HKDF/MAC + ZKP + Q256 + 2.32 KB MQ + 1.14 KB MQ-Short + 544 B MQ-Tiny)\n");
+    printf("C99 Quickstart Example PASSED (HybridKEM + TriKEM-512 + AEAD-SIV + 36.2 KB BIKE-512 + HKDF/MAC + 38.7 KB MQOM-512 + ZKP + Q256 + 2.32 KB MQ + 1.14 KB MQ-Short + 544 B MQ-Tiny)\n");
     return 0;
 }

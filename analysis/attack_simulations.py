@@ -115,11 +115,11 @@ def sim_lll_lattice_scaling():
         })
     return {
         "toy_lll_benchmarks": results,
-        "bastion_plain_lwe_v11_dimension": 1856,
+        "bastion_plain_lwe_v12_dimension": 1856,
         "eta": 2,
         "pk_bits": 13,
-        "ct_bits": 14,
-        "c_bits": 8,
+        "ct_radix": 9741,
+        "c_bits": 10,
         "quantizer": "24D-Leech-Lambda24",
         "is_unstructured_lattice_problem": True,
         "uses_structured_ring": False,
@@ -322,7 +322,7 @@ def sim_live_binary_entropy():
 
 def main():
     report = {
-        "suite_version": "11.0.0",
+        "suite_version": "12.0.0",
         "simulation_1_kardashev_ii_solar_dyson_bounds": sim_kardashev_ii_solar_dyson_bounds(),
         "simulation_2_empirical_lll_lattice_scaling": sim_lll_lattice_scaling(),
         "simulation_3_empirical_prange_isd_scaling": sim_prange_isd_empirical(),
