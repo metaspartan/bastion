@@ -171,6 +171,6 @@ int main(void) {
     free(mqt_pk);
     free(bike_pk);
     free(bike_ct);
-    printf("C99 Quickstart Example PASSED (HybridKEM + TriKEM-512 + AEAD-SIV + 36.2 KB BIKE-512 + HKDF/MAC + 38.7 KB MQOM-512 + ZKP + Q256 + 2.32 KB MQ + 1.14 KB MQ-Short + 544 B MQ-Tiny)\n");
+    printf("C99 Quickstart Example PASSED (HybridKEM + TriKEM-512 + AEAD-SIV + 36.2 KB BIKE-512 + HKDF/MAC + 37.5 KB MQOM-512 + ZKP + Q256 + 2.19 KB MQ + 1.14 KB MQ-Short + 544 B MQ-Tiny)\n");
     return 0;
 }

@@ -1,22 +1,22 @@
 {
   "suite": "BastionPQ-512",
-  "version": "12.0.0",
+  "version": "13.0.0",
   "scrutiny_1_algebraic_xl_and_minrank_on_zkp": {
-    "target": "BastionZKP-SD-512 / Q256 (4-block F_256 SD: n=1016, k=468, m=548, w=424)",
-    "quadratic_system_variables": 892,
-    "quadratic_system_equations": 1016,
-    "semi_regular_degree_of_regularity": 230,
-    "macaulay_columns_log2": 815.99,
-    "xl_strassen_omega_2807_classical_bits": 2290.5,
-    "xl_wiedemann_omega_2000_classical_bits": 1641.79,
-    "bilinear_support_minrank_lower_bound_bits": 785.25,
-    "conservative_regular_bjmm_classical_bits": 526.89,
-    "conservative_regular_bjmm_quantum_bits": 263.44,
+    "target": "BastionZKP-SD-512 / Q256 v13 (4-block F_256 SD: n=1008, k=463, m=545, w=420, GF(2^496))",
+    "quadratic_system_variables": 883,
+    "quadratic_system_equations": 1008,
+    "semi_regular_degree_of_regularity": 227,
+    "macaulay_columns_log2": 806.16,
+    "xl_strassen_omega_2807_classical_bits": 2262.9,
+    "xl_wiedemann_omega_2000_classical_bits": 1622.12,
+    "bilinear_support_minrank_lower_bound_bits": 777.44,
+    "conservative_regular_bjmm_classical_bits": 518.64,
+    "conservative_regular_bjmm_quantum_bits": 259.32,
     "algebraic_beats_regular_isd": false,
-    "dominant_attack": "Regular-BJMM ISD (526.9b C / 263.4b Q)"
+    "dominant_attack": "Regular-BJMM ISD (518.6b C / 259.3b Q)"
   },
   "scrutiny_2_albrecht_lattice_suite_on_plain_lwe": {
-    "target": "BastionPlainLWE-1856 v12 (n=1856, q=65536, eta=2, 13b PK / radix-9741 13.25b CT / 10b C + 24D Leech Lattice Lambda24)",
+    "target": "BastionPlainLWE-1856 v13 (n=1856, q=65536, eta=2, 13b PK / radix-9410 5-in-66b 13.2b CT / 10b C + 24D Leech Lattice Lambda24)",
     "primal_usvp_beta": 1271,
     "primal_usvp_0292_bits": 371.13,
     "primal_usvp_0265_bits": 336.81,
@@ -51,8 +51,8 @@
   "scrutiny_4_qrom_fiat_shamir_and_fors_c": {
     "zkp_default_classical_fs_bits": 515,
     "zkp_default_qrom_grover_bits": 257.5,
-    "zkp_default_sig_bytes": 63531,
-    "mqom_default_sig_bytes": 39599,
+    "zkp_default_sig_bytes": 63159,
+    "mqom_default_sig_bytes": 38390,
     "slh_wots_c_target_sum": 14436,
     "slh_fors_c_classical_bits_at_2p64_sigs": 515.37,
     "slh_fors_c_qrom_bits_at_2p64_sigs": 257.69,
@@ -61,22 +61,22 @@
     "dual_sig_clears_256b_qrom": true
   },
   "scrutiny_5_whipped_uov_bastion_mq512": {
-    "balanced_272": {
-      "target": "BastionMQ-512 v11 Balanced (m=272, v=272, o=17, k=16, n=289)",
-      "irreducible_emulsifier": "z^272 + z^5 + z^2 + 0x02 over F_16",
+    "balanced_256": {
+      "target": "BastionMQ-512 v13 Balanced (m=256, v=256, o=16, k=16, n=272)",
+      "irreducible_emulsifier": "z^256 + z^5 + 0x08*z^3 + 0x0E over F_16",
       "rectangular_minrank_defense_v_le_m": true,
-      "thomae_wolf_effective_m": 256,
-      "direct_hybrid_xl_wiedemann_classical_bits": 556.04,
-      "direct_hybrid_xl_wiedemann_quantum_bits": 401.08,
-      "kipnis_shamir_classical_bits": 1020.0,
-      "kipnis_shamir_quantum_bits": 510.0,
+      "thomae_wolf_effective_m": 240,
+      "direct_hybrid_xl_wiedemann_classical_bits": 523.24,
+      "direct_hybrid_xl_wiedemann_quantum_bits": 379.61,
+      "kipnis_shamir_classical_bits": 960.0,
+      "kipnis_shamir_quantum_bits": 480.0,
       "intersection_ratio_n_over_o": 17.0,
-      "target_hash_entropy_bits": 1088,
-      "pk_bytes": 20872,
+      "target_hash_entropy_bits": 1024,
+      "pk_bytes": 17472,
       "compact_pk_commit_bytes": 64,
       "sk_bytes": 64,
-      "sig_bytes": 2376,
-      "total_wire_bytes": 23248,
+      "sig_bytes": 2240,
+      "total_wire_bytes": 19712,
       "smaller_than_mldsa87_4627b": true,
       "smaller_than_falcon1024_1280b": false,
       "clears_512b_classical_and_256b_quantum": true
@@ -163,15 +163,17 @@
     "clears_256b_quantum_under_doom_bjmm": true
   },
   "scrutiny_7_zero_trapdoor_mqom512": {
-    "target": "BastionMQOM-512 v12 (Zero-Trapdoor Random Dense F16 MQ n=m=240 + VOLEitH 31x16+20)",
+    "target": "BastionMQOM-512 v13 (Zero-Trapdoor Random Dense F4 MQ n=m=336 + VOLEitH 31x16+20 over GF(2^496))",
     "trapdoor_free": true,
     "uov_oil_subspace_attack_applicable": false,
-    "hybrid_xl_wiedemann_classical_bits": 523.24,
-    "hybrid_xl_wiedemann_quantum_bits": 379.61,
+    "hybrid_xl_wiedemann_classical_bits": 514.95,
+    "hybrid_xl_wiedemann_quantum_bits": 319.94,
+    "lokshtanov_dinur_classical_bits": 589.01,
+    "lokshtanov_dinur_quantum_bits": 294.5,
     "voleith_qrom_soundness_bits": 257.5,
-    "pk_bytes": 184,
-    "sig_bytes": 39599,
-    "total_wire_bytes": 39783,
+    "pk_bytes": 148,
+    "sig_bytes": 38390,
+    "total_wire_bytes": 38538,
     "smaller_than_slh_dsa_256f_49856b": true,
     "clears_512b_classical_and_256b_quantum": true
   },
@@ -185,13 +187,13 @@
     "target": "BastionTriKEM-512 + BastionSig-512 (easy::seal_fortress)",
     "signature_structural_attack_surface": {
       "pillar_1_slh512": "Pure symmetric hash trees (SHA3-512 + BLAKE3-512): ZERO algebraic/ring/trapdoor structure",
-      "pillar_2_zkp_sd512": "Unstructured dense random-matrix syndrome decoding over F_256 + VOLEitH over F_{2^520}: ZERO ring/QC/trapdoor structure",
+      "pillar_2_zkp_sd512": "Unstructured dense random-matrix syndrome decoding over F_256 + VOLEitH over F_{2^496}: ZERO ring/QC/trapdoor structure",
       "survives_total_lattice_and_ring_and_uov_and_qc_collapse": true
     },
     "kem_structural_attack_surface": {
-      "pillar_1_plain_lwe_1856": "Unstructured dense 1856x1856 Plain LWE mod 2^16: ZERO ring/ideal/module/QC structure (>= 256.3b paranoid 0.2075-beta)",
-      "pillar_2_code_512": "Zero-lattice HQC syndrome decoding (RS+RM, no trapdoor): 265b Q / 530b C",
-      "pillar_3_bike_512": "Zero-lattice QC-MDPC BGF decoding: 265b Q / 530b C",
+      "pillar_1_plain_lwe_1856": "Unstructured dense 1856x1856 Plain LWE mod 2^16: ZERO ring/ideal/module/QC structure (>= 257.5b paranoid 0.2075-beta)",
+      "pillar_2_code_512": "Zero-lattice HQC syndrome decoding (RS+RM, no trapdoor): 258.9b Q / 517.8b C",
+      "pillar_3_bike_512": "Zero-lattice QC-MDPC BGF decoding: 258.3b Q / 516.6b C",
       "survives_total_qc_ring_collapse_via_unstructured_lwe": true,
       "survives_total_lattice_collapse_via_dual_zero_lattice_codes": true,
       "survives_any_two_of_three_pillar_breaks": true
@@ -202,7 +204,7 @@
       "first_order_boolean_and_arithmetic_dpa_masking": true,
       "nonce_misuse_resistant_siv_aead": true,
       "x86_64_release_asm_zero_secret_div_varshift_gate": true,
-      "dudect_audited_primitives": 22,
+      "dudect_audited_primitives": 24,
       "lean4_masking_and_tri_combiner_modules": 13
     }
   }

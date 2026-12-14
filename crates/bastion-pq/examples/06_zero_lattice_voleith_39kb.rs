@@ -29,15 +29,15 @@ fn main() -> Result<(), &'static str> {
 
     let mut nonce = [0u8; 32];
     drbg.fill_bytes(&mut nonce);
-    let pt = b"100% lattice-free KEM + 39,599 B Zero-Trapdoor MQOM + 63,531 B VOLEitH ZKP + 512-bit AEAD-SIV";
-    let sealed = aead::encrypt_siv(&ss_sender, &nonce, b"zero-lattice-v12", pt);
-    let opened = aead::decrypt_siv(&ss_receiver, &nonce, b"zero-lattice-v12", &sealed)?;
+    let pt = b"100% lattice-free KEM + 38,390 B Zero-Trapdoor F4 MQOM + 63,159 B VOLEitH ZKP + 512-bit AEAD-SIV";
+    let sealed = aead::encrypt_siv(&ss_sender, &nonce, b"zero-lattice-v13", pt);
+    let opened = aead::decrypt_siv(&ss_receiver, &nonce, b"zero-lattice-v13", &sealed)?;
     assert_eq!(opened, pt);
 
     println!("Example 06 PASSED (Profile={}, has_lattice_leg={}):", ACTIVE_PROFILE, HAS_UNSTRUCTURED_LATTICE_LEG);
     println!("  BastionCode-512 KEM:        PK={} B, CT={} B, Wire={} B", code_kem::CODE_PK_BYTES, code_kem::CODE_CT_BYTES, code_kem::CODE_PK_BYTES + code_kem::CODE_CT_BYTES);
-    println!("  BastionMQOM-512 v12:        PK={} B, Sig={} B, Wire={} B (Zero-Trapdoor F16 MQ, 257.5b QROM)", mqom_sig::MQOM_PK_BYTES, mqom_s.len(), mqom_sig::MQOM_PK_BYTES + mqom_s.len());
-    println!("  BastionZKP-SD-512 v12:      PK={} B, Sig={} B, Wire={} B (Full 257.5b QROM)", zkp_sd_sig::ZKP_PK_BYTES, sig.len(), zkp_sd_sig::ZKP_PK_BYTES + sig.len());
+    println!("  BastionMQOM-512 v13:        PK={} B, Sig={} B, Wire={} B (Zero-Trapdoor F4 MQ, 257.5b QROM)", mqom_sig::MQOM_PK_BYTES, mqom_s.len(), mqom_sig::MQOM_PK_BYTES + mqom_s.len());
+    println!("  BastionZKP-SD-512 v13:      PK={} B, Sig={} B, Wire={} B (Full 257.5b QROM)", zkp_sd_sig::ZKP_PK_BYTES, sig.len(), zkp_sd_sig::ZKP_PK_BYTES + sig.len());
     println!("  BastionAEAD-512-SIV:        Authenticated {} bytes", pt.len());
     Ok(())
 }

@@ -6,10 +6,10 @@ use crate::hash::{bastion_hash_512_chunks, bastion_tweak_512, bastion_xof_chunks
 use std::sync::OnceLock;
 
 pub const ZKP_BLOCKS: usize = 4;
-pub const ZKP_BLOCK_N: usize = 254;
-pub const ZKP_BLOCK_W: usize = 106;
+pub const ZKP_BLOCK_N: usize = 252;
+pub const ZKP_BLOCK_W: usize = 105;
 pub const ZKP_N: usize = ZKP_BLOCKS * ZKP_BLOCK_N;
-pub const ZKP_K: usize = 468;
+pub const ZKP_K: usize = 463;
 pub const ZKP_M: usize = ZKP_N - ZKP_K;
 pub const ZKP_W: usize = ZKP_BLOCKS * ZKP_BLOCK_W;
 
@@ -19,6 +19,7 @@ pub const ZKP_TREES: usize = 31;
 pub const ZKP_GRIND_BITS: usize = 20;
 pub const ZKP_DELTA_BITS: usize = ZKP_TREES * ZKP_GGM_DEPTH;
 pub const F264_BYTES: usize = 33;
+pub const F496_BYTES: usize = 62;
 
 pub const ZKP_Q256_GGM_DEPTH: usize = 16;
 pub const ZKP_Q256_PARTIES: usize = 1 << ZKP_Q256_GGM_DEPTH;
@@ -29,17 +30,18 @@ pub const F520_BYTES: usize = 65;
 
 pub const ZKP_PK_BYTES: usize = 64 + ZKP_M;
 pub const ZKP_WITNESS_BYTES: usize = ZKP_K + ZKP_W;
-pub const ZKP_VOLE_BYTES: usize = ZKP_WITNESS_BYTES + F520_BYTES;
+pub const ZKP_VOLE_BYTES: usize = ZKP_WITNESS_BYTES + F496_BYTES;
 pub const ZKP_SIG_BYTES: usize = 136
-    + F520_BYTES
+    + F496_BYTES
     + ZKP_WITNESS_BYTES
     + (ZKP_TREES - 1) * ZKP_VOLE_BYTES
     + ZKP_TREES * (ZKP_GGM_DEPTH * 64 + 64);
 
-pub const ZKP_Q256_VOLE_BYTES: usize = ZKP_WITNESS_BYTES + F520_BYTES;
+pub const ZKP_Q256_VOLE_BYTES: usize = ZKP_WITNESS_BYTES + F496_BYTES;
 pub const ZKP_Q256_SIG_BYTES: usize = ZKP_SIG_BYTES;
 
 pub type F264 = [u8; F264_BYTES];
+pub type F496 = [u8; F496_BYTES];
 pub type F520 = [u8; F520_BYTES];
 
 trait ExtField: Copy + Send + Sync {
@@ -76,6 +78,26 @@ pub fn f264_mul(a: &F264, b: &F264) -> F264 {
     }
     let mut out = [0u8; F264_BYTES];
     out.copy_from_slice(&prod[..F264_BYTES]);
+    zeroize_bytes(&mut prod);
+    out
+}
+
+pub fn f496_mul(a: &F496, b: &F496) -> F496 {
+    let mut prod = [0u8; 2 * F496_BYTES - 1];
+    for i in 0..F496_BYTES {
+        let ai = a[i];
+        for j in 0..F496_BYTES {
+            prod[i + j] ^= gf256_mul_ct(ai, b[j]);
+        }
+    }
+    for i in (F496_BYTES..(2 * F496_BYTES - 1)).rev() {
+        let v = prod[i];
+        prod[i - F496_BYTES + 2] ^= v;
+        prod[i - F496_BYTES + 1] ^= v;
+        prod[i - F496_BYTES] ^= gf256_mul_ct(v, 0x2B);
+    }
+    let mut out = [0u8; F496_BYTES];
+    out.copy_from_slice(&prod[..F496_BYTES]);
     zeroize_bytes(&mut prod);
     out
 }
@@ -152,6 +174,64 @@ impl ExtField for F264 {
         out[1..F264_BYTES].copy_from_slice(&self[..F264_BYTES - 1]);
         out[0] ^= gf256_xtime(top);
         out[3] ^= top;
+        out
+    }
+}
+
+impl ExtField for F496 {
+    const BYTES: usize = F496_BYTES;
+
+    #[inline]
+    fn zero() -> Self {
+        [0u8; F496_BYTES]
+    }
+
+    #[inline]
+    fn as_slice(&self) -> &[u8] {
+        self
+    }
+
+    #[inline]
+    fn as_mut_slice(&mut self) -> &mut [u8] {
+        self
+    }
+
+    #[inline]
+    fn xor_inplace(&mut self, other: &Self) {
+        for i in 0..F496_BYTES {
+            self[i] ^= other[i];
+        }
+    }
+
+    #[inline]
+    fn xor_mul_f8(&mut self, other: &Self, scalar: u8) {
+        for i in 0..F496_BYTES {
+            self[i] ^= gf256_mul_ct(other[i], scalar);
+        }
+    }
+
+    #[inline]
+    fn mul_f8(&self, scalar: u8) -> Self {
+        let mut out = [0u8; F496_BYTES];
+        for i in 0..F496_BYTES {
+            out[i] = gf256_mul_ct(self[i], scalar);
+        }
+        out
+    }
+
+    #[inline]
+    fn mul(&self, other: &Self) -> Self {
+        f496_mul(self, other)
+    }
+
+    #[inline]
+    fn mul_y(&self) -> Self {
+        let top = self[F496_BYTES - 1];
+        let mut out = [0u8; F496_BYTES];
+        out[1..F496_BYTES].copy_from_slice(&self[..F496_BYTES - 1]);
+        out[0] ^= gf256_mul_ct(top, 0x2B);
+        out[1] ^= top;
+        out[2] ^= top;
         out
     }
 }
@@ -239,7 +319,7 @@ fn eval_powers() -> &'static EvalPowers {
 
 fn expand_h_tilde(seed_h: &[u8; 64]) -> Vec<u8> {
     let mut mat = vec![0u8; ZKP_M * ZKP_K];
-    bastion_xof_chunks(b"BASTION-ZKPSD-MAT-H-v10", &[seed_h], &mut mat);
+    bastion_xof_chunks(b"BASTION-ZKPSD-MAT-H-v13", &[seed_h], &mut mat);
     mat
 }
 
@@ -279,7 +359,7 @@ fn read_byte_oblivious(raw: &[u8], base: usize, delta: usize, max_delta: usize) 
 
 fn sample_secret_vector(seed_s: &[u8; 64]) -> [u8; ZKP_N] {
     let mut raw = vec![0u8; ZKP_N * 4 + 2048];
-    bastion_xof_chunks(b"BASTION-ZKPSD-SEC-v10", &[seed_s], &mut raw);
+    bastion_xof_chunks(b"BASTION-ZKPSD-SEC-v13", &[seed_s], &mut raw);
     let mut s = [0u8; ZKP_N];
     let mut total_zeros = 0usize;
     let max_zero_slack = 24usize;
@@ -620,33 +700,33 @@ struct VoleDomains {
 }
 
 const DOMAINS_STD: VoleDomains = VoleDomains {
-    salt: b"BASTION-VOLE-SALT-v12",
-    roots: b"BASTION-VOLE-ROOTS-v12",
-    troot: b"BASTION-VOLE-TROOT-v12",
-    ggml: b"BASTION-VOLE-GGML-v12",
-    ggmr: b"BASTION-VOLE-GGMR-v12",
-    com: b"BASTION-VOLE-COM-v12",
-    tape: b"BASTION-VOLE-TAPE-v12",
-    rcom: b"BASTION-VOLE-RCOM-v12",
-    ch1: b"BASTION-VOLE-CH1-v12",
-    qs_ch: b"BASTION-VOLE-QS-CH-v12",
-    ch2: b"BASTION-VOLE-CH2-v12",
-    delta: b"BASTION-VOLE-DELTA-v12",
+    salt: b"BASTION-VOLE-SALT-v13",
+    roots: b"BASTION-VOLE-ROOTS-v13",
+    troot: b"BASTION-VOLE-TROOT-v13",
+    ggml: b"BASTION-VOLE-GGML-v13",
+    ggmr: b"BASTION-VOLE-GGMR-v13",
+    com: b"BASTION-VOLE-COM-v13",
+    tape: b"BASTION-VOLE-TAPE-v13",
+    rcom: b"BASTION-VOLE-RCOM-v13",
+    ch1: b"BASTION-VOLE-CH1-v13",
+    qs_ch: b"BASTION-VOLE-QS-CH-v13",
+    ch2: b"BASTION-VOLE-CH2-v13",
+    delta: b"BASTION-VOLE-DELTA-v13",
 };
 
 const DOMAINS_Q256: VoleDomains = VoleDomains {
-    salt: b"BASTION-VOLEQ256-SALT-v12",
-    roots: b"BASTION-VOLEQ256-ROOTS-v12",
-    troot: b"BASTION-VOLEQ256-TROOT-v12",
-    ggml: b"BASTION-VOLEQ256-GGML-v12",
-    ggmr: b"BASTION-VOLEQ256-GGMR-v12",
-    com: b"BASTION-VOLEQ256-COM-v12",
-    tape: b"BASTION-VOLEQ256-TAPE-v12",
-    rcom: b"BASTION-VOLEQ256-RCOM-v12",
-    ch1: b"BASTION-VOLEQ256-CH1-v12",
-    qs_ch: b"BASTION-VOLEQ256-QS-CH-v12",
-    ch2: b"BASTION-VOLEQ256-CH2-v12",
-    delta: b"BASTION-VOLEQ256-DELTA-v12",
+    salt: b"BASTION-VOLEQ256-SALT-v13",
+    roots: b"BASTION-VOLEQ256-ROOTS-v13",
+    troot: b"BASTION-VOLEQ256-TROOT-v13",
+    ggml: b"BASTION-VOLEQ256-GGML-v13",
+    ggmr: b"BASTION-VOLEQ256-GGMR-v13",
+    com: b"BASTION-VOLEQ256-COM-v13",
+    tape: b"BASTION-VOLEQ256-TAPE-v13",
+    rcom: b"BASTION-VOLEQ256-RCOM-v13",
+    ch1: b"BASTION-VOLEQ256-CH1-v13",
+    qs_ch: b"BASTION-VOLEQ256-QS-CH-v13",
+    ch2: b"BASTION-VOLEQ256-CH2-v13",
+    delta: b"BASTION-VOLEQ256-DELTA-v13",
 };
 
 #[derive(Clone)]
@@ -1182,7 +1262,7 @@ fn verify_generic<F: ExtField>(
 }
 
 pub fn sign_hedged(sk: &ZkpSdSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<u8> {
-    sign_generic::<F520>(
+    sign_generic::<F496>(
         sk,
         msg,
         opt_rand,
@@ -1194,7 +1274,7 @@ pub fn sign_hedged(sk: &ZkpSdSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<
 }
 
 pub fn verify(pk: &ZkpSdPublicKey, msg: &[u8], sig: &[u8]) -> bool {
-    verify_generic::<F520>(
+    verify_generic::<F496>(
         pk,
         msg,
         sig,
@@ -1206,7 +1286,7 @@ pub fn verify(pk: &ZkpSdPublicKey, msg: &[u8], sig: &[u8]) -> bool {
 }
 
 pub fn sign_q256_hedged(sk: &ZkpSdSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<u8> {
-    sign_generic::<F520>(
+    sign_generic::<F496>(
         sk,
         msg,
         opt_rand,
@@ -1218,7 +1298,7 @@ pub fn sign_q256_hedged(sk: &ZkpSdSecretKey, msg: &[u8], opt_rand: &[u8; 64]) ->
 }
 
 pub fn verify_q256(pk: &ZkpSdPublicKey, msg: &[u8], sig: &[u8]) -> bool {
-    verify_generic::<F520>(
+    verify_generic::<F496>(
         pk,
         msg,
         sig,

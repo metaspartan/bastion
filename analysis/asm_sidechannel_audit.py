@@ -37,6 +37,7 @@ SECRET_NO_VARSHIFT_FUNCTIONS = [
     "gf16_inv_ct",
     "gf16_mul_ct",
     "f264_mul",
+    "f496_mul",
     "f520_mul",
     "rs_decode_block_ct",
     "solve_linear_gf16_ct",
@@ -47,8 +48,10 @@ SECRET_NO_VARSHIFT_FUNCTIONS = [
     "leech24_encode_ct",
     "leech24_decode_ct",
     "decode_half_leech_ct",
-    "compress_ct_9741",
-    "decompress_ct_9741",
+    "compress_ct_9410",
+    "decompress_ct_9410",
+    "f4_mul_ct",
+    "f4_to_f256_ct",
     "f16_to_f256_ct",
 ]
 
@@ -57,9 +60,11 @@ ZERO_BRANCH_FUNCTIONS = [
     "gf16_inv_ct",
     "gf256_mul_ct",
     "gf16_mul_ct",
+    "f4_mul_ct",
+    "f4_to_f256_ct",
     "f16_to_f256_ct",
-    "compress_ct_9741",
-    "decompress_ct_9741",
+    "compress_ct_9410",
+    "decompress_ct_9410",
     "ct_bit_u64",
 ]
 

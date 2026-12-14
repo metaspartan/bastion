@@ -12,14 +12,17 @@ pub const PLWE_LEECH_BLOCKS: usize = 5;
 pub const PLWE_C_ENTRIES: usize = PLWE_LEECH_BLOCKS * 24;
 pub const PLWE_C_PACKED_BYTES: usize = (PLWE_C_ENTRIES * 10) / 8;
 
-pub const PLWE_CT_RADIX: u64 = 9741;
-pub const PLWE_CT_RADIX4: u64 =
-    PLWE_CT_RADIX * PLWE_CT_RADIX * PLWE_CT_RADIX * PLWE_CT_RADIX;
-const PLWE_CT_DECOMP_MU46: u64 = 7_223_975_381;
-const PLWE_CT_DIV_MU68: u128 = 30_299_548_832_702_272;
+pub const PLWE_CT_RADIX: u64 = 9410;
+pub const PLWE_CT_RADIX5: u128 = (PLWE_CT_RADIX as u128)
+    * (PLWE_CT_RADIX as u128)
+    * (PLWE_CT_RADIX as u128)
+    * (PLWE_CT_RADIX as u128)
+    * (PLWE_CT_RADIX as u128);
+const PLWE_CT_DECOMP_MU46: u64 = 7_478_081_210;
+const PLWE_CT_DIV_MU69: u128 = 62_730_691_855_335_350;
 
 pub const PLWE_B_PACKED_BYTES: usize = (PLWE_N * PLWE_NBAR * 13) / 8;
-pub const PLWE_BP_PACKED_BYTES: usize = ((PLWE_MBAR * PLWE_N) / 4 * 53) / 8;
+pub const PLWE_BP_PACKED_BYTES: usize = ((PLWE_MBAR * PLWE_N) / 5 * 66) / 8;
 pub const PLWE_PK_BYTES: usize = 64 + PLWE_B_PACKED_BYTES;
 pub const PLWE_CT_BYTES: usize = PLWE_BP_PACKED_BYTES + PLWE_C_PACKED_BYTES;
 
@@ -456,77 +459,97 @@ pub fn unpack_c10(bytes: &[u8; PLWE_C_PACKED_BYTES]) -> [u16; PLWE_C_ENTRIES] {
 }
 
 #[inline]
-pub fn compress_ct_9741(x: u16) -> u16 {
+pub fn compress_ct_9410(x: u16) -> u16 {
     let c = (((x as u32) * (PLWE_CT_RADIX as u32) + 32768) >> 16) as u16;
     let wrap = 0u16.wrapping_sub((ct_eq_mask_u16(c, PLWE_CT_RADIX as u16) & 1) as u16);
     c & !wrap
 }
 
 #[inline]
-pub fn decompress_ct_9741(c: u16) -> u16 {
+pub fn decompress_ct_9410(c: u16) -> u16 {
     let num = (c as u64) * 65536 + (PLWE_CT_RADIX >> 1);
     ((num * PLWE_CT_DECOMP_MU46) >> 46) as u16
 }
 
 #[inline]
-fn divmod_9741_u64(v: u64) -> (u64, u16) {
-    let q = (((v as u128) * PLWE_CT_DIV_MU68) >> 68) as u64;
-    let r = (v - q * PLWE_CT_RADIX) as u16;
+pub fn compress_ct_9741(x: u16) -> u16 {
+    compress_ct_9410(x)
+}
+
+#[inline]
+pub fn decompress_ct_9741(c: u16) -> u16 {
+    decompress_ct_9410(c)
+}
+
+#[inline]
+fn divmod_9410_u128(v: u128) -> (u128, u16) {
+    let q0 = ((v >> 10) * PLWE_CT_DIV_MU69) >> 59;
+    let r0 = v - q0 * (PLWE_CT_RADIX as u128);
+    let ge = ((PLWE_CT_RADIX as u128 - 1).wrapping_sub(r0) >> 127) & 1;
+    let q = q0 + ge;
+    let r = (r0 - ge * (PLWE_CT_RADIX as u128)) as u16;
     (q, r)
 }
 
-pub fn pack_radix9741_53bit(v: &[u16]) -> Vec<u8> {
-    let groups = v.len() / 4;
-    let mut out = Vec::with_capacity((groups * 53) / 8);
+pub fn pack_radix9410_66bit(v: &[u16]) -> Vec<u8> {
+    let groups = v.len() / 5;
+    let mut out = Vec::with_capacity((groups * 66) / 8);
     let mut acc = 0u128;
     let mut acc_bits = 0usize;
+    let rad = PLWE_CT_RADIX as u128;
     for g in 0..groups {
-        let c0 = compress_ct_9741(v[4 * g]) as u64;
-        let c1 = compress_ct_9741(v[4 * g + 1]) as u64;
-        let c2 = compress_ct_9741(v[4 * g + 2]) as u64;
-        let c3 = compress_ct_9741(v[4 * g + 3]) as u64;
-        let packed = c0 + PLWE_CT_RADIX * (c1 + PLWE_CT_RADIX * (c2 + PLWE_CT_RADIX * c3));
-        acc |= (packed as u128) << acc_bits;
-        acc_bits += 53;
+        let c0 = compress_ct_9410(v[5 * g]) as u128;
+        let c1 = compress_ct_9410(v[5 * g + 1]) as u128;
+        let c2 = compress_ct_9410(v[5 * g + 2]) as u128;
+        let c3 = compress_ct_9410(v[5 * g + 3]) as u128;
+        let c4 = compress_ct_9410(v[5 * g + 4]) as u128;
+        let packed = c0 + rad * (c1 + rad * (c2 + rad * (c3 + rad * c4)));
+        acc |= packed << acc_bits;
+        acc_bits += 66;
         while acc_bits >= 8 {
             out.push((acc & 0xFF) as u8);
             acc >>= 8;
             acc_bits -= 8;
         }
     }
+    if acc_bits > 0 {
+        out.push((acc & 0xFF) as u8);
+    }
     out
 }
 
-pub fn unpack_radix9741_53bit(bytes: &[u8]) -> Result<Vec<u16>, &'static str> {
-    if (bytes.len() * 8) % 53 != 0 {
-        return Err("Invalid radix-9741 packed length");
+pub fn unpack_radix9410_66bit(bytes: &[u8]) -> Result<Vec<u16>, &'static str> {
+    if bytes.len() % 33 != 0 {
+        return Err("Invalid radix-9410 packed length");
     }
-    let groups = (bytes.len() * 8) / 53;
-    let mut out = Vec::with_capacity(groups * 4);
+    let groups = (bytes.len() / 33) * 4;
+    let mut out = Vec::with_capacity(groups * 5);
     let mut acc = 0u128;
     let mut acc_bits = 0usize;
     let mut byte_idx = 0usize;
-    let mask53: u64 = (1u64 << 53) - 1;
+    let mask66: u128 = (1u128 << 66) - 1;
     for _ in 0..groups {
-        while acc_bits < 53 {
+        while acc_bits < 66 {
             acc |= (bytes[byte_idx] as u128) << acc_bits;
             byte_idx += 1;
             acc_bits += 8;
         }
-        let packed = (acc as u64) & mask53;
-        acc >>= 53;
-        acc_bits -= 53;
-        if packed >= PLWE_CT_RADIX4 {
-            return Err("Non-canonical radix-9741 ciphertext chunk");
+        let packed = acc & mask66;
+        acc >>= 66;
+        acc_bits -= 66;
+        if packed >= PLWE_CT_RADIX5 {
+            return Err("Non-canonical radix-9410 ciphertext chunk");
         }
-        let (q1, c0) = divmod_9741_u64(packed);
-        let (q2, c1) = divmod_9741_u64(q1);
-        let (q3, c2) = divmod_9741_u64(q2);
-        let c3 = q3 as u16;
-        out.push(decompress_ct_9741(c0));
-        out.push(decompress_ct_9741(c1));
-        out.push(decompress_ct_9741(c2));
-        out.push(decompress_ct_9741(c3));
+        let (q1, c0) = divmod_9410_u128(packed);
+        let (q2, c1) = divmod_9410_u128(q1);
+        let (q3, c2) = divmod_9410_u128(q2);
+        let (q4, c3) = divmod_9410_u128(q3);
+        let c4 = q4 as u16;
+        out.push(decompress_ct_9410(c0));
+        out.push(decompress_ct_9410(c1));
+        out.push(decompress_ct_9410(c2));
+        out.push(decompress_ct_9410(c3));
+        out.push(decompress_ct_9410(c4));
     }
     Ok(out)
 }
@@ -647,7 +670,7 @@ pub struct PlainLweCiphertext {
 impl PlainLweCiphertext {
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut out = Vec::with_capacity(PLWE_CT_BYTES);
-        out.extend_from_slice(&pack_radix9741_53bit(&self.bp_mat));
+        out.extend_from_slice(&pack_radix9410_66bit(&self.bp_mat));
         out.extend_from_slice(&self.c_mat);
         out
     }
@@ -656,7 +679,7 @@ impl PlainLweCiphertext {
         if bytes.len() != PLWE_CT_BYTES {
             return Err("Invalid BastionPlainLWE-1856 ciphertext length");
         }
-        let bp_mat = unpack_radix9741_53bit(&bytes[..PLWE_BP_PACKED_BYTES])?;
+        let bp_mat = unpack_radix9410_66bit(&bytes[..PLWE_BP_PACKED_BYTES])?;
         let mut c_mat = [0u8; PLWE_C_PACKED_BYTES];
         c_mat.copy_from_slice(&bytes[PLWE_BP_PACKED_BYTES..]);
         Ok(Self { bp_mat, c_mat })
@@ -664,13 +687,13 @@ impl PlainLweCiphertext {
 }
 
 pub fn keygen_from_seed(mut seed: [u8; 64]) -> (PlainLwePublicKey, PlainLweSecretKey) {
-    let seed_a = bastion_hash_512_chunks(b"BASTION-PLWE-SEEDA-v12", &[&seed]);
-    let mut seed_se = bastion_hash_512_chunks(b"BASTION-PLWE-SEEDSE-v12", &[&seed]);
-    let z_implicit = bastion_hash_512_chunks(b"BASTION-PLWE-SEEDZ-v12", &[&seed]);
+    let seed_a = bastion_hash_512_chunks(b"BASTION-PLWE-SEEDA-v13", &[&seed]);
+    let mut seed_se = bastion_hash_512_chunks(b"BASTION-PLWE-SEEDSE-v13", &[&seed]);
+    let z_implicit = bastion_hash_512_chunks(b"BASTION-PLWE-SEEDZ-v13", &[&seed]);
     zeroize_bytes(&mut seed);
 
-    let s_mat = sample_cbd_eta2(b"BASTION-PLWE-S-v12", &seed_se, PLWE_N * PLWE_NBAR);
-    let mut b_mat = sample_cbd_eta2(b"BASTION-PLWE-E-v12", &seed_se, PLWE_N * PLWE_NBAR);
+    let s_mat = sample_cbd_eta2(b"BASTION-PLWE-S-v13", &seed_se, PLWE_N * PLWE_NBAR);
+    let mut b_mat = sample_cbd_eta2(b"BASTION-PLWE-E-v13", &seed_se, PLWE_N * PLWE_NBAR);
     zeroize_bytes(&mut seed_se);
 
     let threads = std::thread::available_parallelism()
@@ -742,9 +765,9 @@ fn pke_encrypt(
     msg: &[u8; 64],
     coins: &[u8; 64],
 ) -> PlainLweCiphertext {
-    let mut sp = sample_cbd_eta2(b"BASTION-PLWE-SP-v12", coins, PLWE_MBAR * PLWE_N);
-    let ep = sample_cbd_eta2(b"BASTION-PLWE-EP-v12", coins, PLWE_MBAR * PLWE_N);
-    let mut epp = sample_cbd_eta2(b"BASTION-PLWE-EPP-v12", coins, PLWE_C_ENTRIES);
+    let mut sp = sample_cbd_eta2(b"BASTION-PLWE-SP-v13", coins, PLWE_MBAR * PLWE_N);
+    let ep = sample_cbd_eta2(b"BASTION-PLWE-EP-v13", coins, PLWE_MBAR * PLWE_N);
+    let mut epp = sample_cbd_eta2(b"BASTION-PLWE-EPP-v13", coins, PLWE_C_ENTRIES);
 
     let threads = std::thread::available_parallelism()
         .map(|n| n.get())
@@ -804,7 +827,7 @@ fn pke_encrypt(
         }
     }
     for x in &mut bp_mat {
-        *x = decompress_ct_9741(compress_ct_9741(*x));
+        *x = decompress_ct_9410(compress_ct_9410(*x));
     }
 
     let mut encoded = encode_512bits_leech24(msg);
@@ -837,9 +860,9 @@ fn pke_encrypt(
 }
 
 fn pke_decrypt(sk: &PlainLweSecretKey, ct: &PlainLweCiphertext) -> [u8; 64] {
-    let mut mask_seed = fresh_mask_seed(b"BASTION-PLWE-DPA-MASK-v12", &sk.z_implicit, &ct.c_mat);
+    let mut mask_seed = fresh_mask_seed(b"BASTION-PLWE-DPA-MASK-v13", &sk.z_implicit, &ct.c_mat);
     let mut raw_mask = vec![0u8; PLWE_N * PLWE_NBAR * 2];
-    bastion_xof_chunks(b"BASTION-PLWE-DPA-SHARES-v12", &[&mask_seed], &mut raw_mask);
+    bastion_xof_chunks(b"BASTION-PLWE-DPA-SHARES-v13", &[&mask_seed], &mut raw_mask);
     let mut s0 = vec![0u16; PLWE_N * PLWE_NBAR];
     let mut s1 = vec![0u16; PLWE_N * PLWE_NBAR];
     for idx in 0..(PLWE_N * PLWE_NBAR) {
@@ -881,11 +904,11 @@ pub fn encaps_from_seed(
     mut m: [u8; 64],
 ) -> (PlainLweCiphertext, [u8; 64]) {
     let pk_bytes = pk.to_bytes();
-    let pk_hash = bastion_hash_512_chunks(b"BASTION-PLWE-PKH-v12", &[&pk_bytes]);
-    let mut coins = bastion_hash_512_chunks(b"BASTION-PLWE-COINS-v12", &[&m, &pk_hash]);
+    let pk_hash = bastion_hash_512_chunks(b"BASTION-PLWE-PKH-v13", &[&pk_bytes]);
+    let mut coins = bastion_hash_512_chunks(b"BASTION-PLWE-COINS-v13", &[&m, &pk_hash]);
     let ct = pke_encrypt(pk, &m, &coins);
     let ct_bytes = ct.to_bytes();
-    let ss = bastion_hash_512_chunks(b"BASTION-PLWE-SS-v12", &[&m, &ct_bytes, &pk_hash]);
+    let ss = bastion_hash_512_chunks(b"BASTION-PLWE-SS-v13", &[&m, &ct_bytes, &pk_hash]);
     zeroize_bytes(&mut coins);
     zeroize_bytes(&mut m);
     (ct, ss)
@@ -893,24 +916,24 @@ pub fn encaps_from_seed(
 
 pub fn decaps(sk: &PlainLweSecretKey, ct: &PlainLweCiphertext) -> [u8; 64] {
     let pk_bytes = sk.pk.to_bytes();
-    let pk_hash = bastion_hash_512_chunks(b"BASTION-PLWE-PKH-v12", &[&pk_bytes]);
+    let pk_hash = bastion_hash_512_chunks(b"BASTION-PLWE-PKH-v13", &[&pk_bytes]);
     let mut m_prime = pke_decrypt(sk, ct);
-    let mut coins_prime = bastion_hash_512_chunks(b"BASTION-PLWE-COINS-v12", &[&m_prime, &pk_hash]);
+    let mut coins_prime = bastion_hash_512_chunks(b"BASTION-PLWE-COINS-v13", &[&m_prime, &pk_hash]);
     let mut ct_prime = pke_encrypt(&sk.pk, &m_prime, &coins_prime);
 
     let ct_bytes = ct.to_bytes();
     let mut ct_prime_bytes = ct_prime.to_bytes();
     let mut non_canon = 0u16;
     for &x in &ct.bp_mat {
-        non_canon |= x ^ decompress_ct_9741(compress_ct_9741(x));
+        non_canon |= x ^ decompress_ct_9410(compress_ct_9410(x));
     }
     let canon_ok = (ct_barrier_u16(non_canon) == 0) as u8;
     let eq_ok = ct_eq(&ct_bytes, &ct_prime_bytes) as u8;
     let valid = ct_barrier_u8(eq_ok & canon_ok) == 1;
 
-    let mut ss_real = bastion_hash_512_chunks(b"BASTION-PLWE-SS-v12", &[&m_prime, &ct_bytes, &pk_hash]);
+    let mut ss_real = bastion_hash_512_chunks(b"BASTION-PLWE-SS-v13", &[&m_prime, &ct_bytes, &pk_hash]);
     let mut ss_rej = bastion_hash_512_chunks(
-        b"BASTION-PLWE-REJ-v12",
+        b"BASTION-PLWE-REJ-v13",
         &[&sk.z_implicit, &ct_bytes, &pk_hash],
     );
 

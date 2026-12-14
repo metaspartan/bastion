@@ -623,4 +623,104 @@ def unpackRadix9741Spec (bytes : Array UInt8) : Array UInt16 := Id.run do
     out := out.push (decompressCt9741Spec c3.toUInt16)
   return out
 
+def f4MulU8 (a b : UInt8) : UInt8 :=
+  let a0 := a &&& 1
+  let a1 := (a >>> 1) &&& 1
+  let b0 := b &&& 1
+  let b1 := (b >>> 1) &&& 1
+  let c0 := (a0 &&& b0) ^^^ (a1 &&& b1)
+  let c1 := (a0 &&& b1) ^^^ (a1 &&& b0) ^^^ (a1 &&& b1)
+  c0 ||| (c1 <<< 1)
+
+def f4ToF256Spec (x : UInt8) : UInt8 :=
+  let b0 : UInt8 := if (x &&& 1) == 1 then 0x01 else 0
+  let b1 : UInt8 := if ((x >>> 1) &&& 1) == 1 then 0xD6 else 0
+  b0 ^^^ b1
+
+theorem f4ToF256Spec_homomorphism_all_16 :
+    ∀ a b : Fin 4,
+      f4ToF256Spec (a.val.toUInt8 ^^^ b.val.toUInt8) =
+        f4ToF256Spec a.val.toUInt8 ^^^ f4ToF256Spec b.val.toUInt8 ∧
+      f4ToF256Spec (f4MulU8 a.val.toUInt8 b.val.toUInt8) =
+        gf256MulU8 (f4ToF256Spec a.val.toUInt8) (f4ToF256Spec b.val.toUInt8) := by
+  decide
+
+def f496MulSpec (a b : Array UInt8) : Array UInt8 := Id.run do
+  let mut prod := Array.replicate (2 * 62 - 1) (0 : UInt8)
+  for i in [:62] do
+    let ai := a.getD i 0
+    for j in [:62] do
+      let bj := b.getD j 0
+      let cur := prod.getD (i + j) 0
+      prod := prod.set! (i + j) (cur ^^^ gf256MulU8 ai bj)
+  let mut idx := 2 * 62 - 2
+  while idx >= 62 do
+    let v := prod.getD idx 0
+    let base := idx - 62
+    prod := prod.set! (base + 2) (prod.getD (base + 2) 0 ^^^ v)
+    prod := prod.set! (base + 1) (prod.getD (base + 1) 0 ^^^ v)
+    prod := prod.set! base (prod.getD base 0 ^^^ gf256MulU8 v 0x2B)
+    if idx == 0 then break
+    idx := idx - 1
+  return prod.extract 0 62
+
+def compressCt9410Spec (x : UInt16) : UInt16 :=
+  let c := (x.toNat * 9410 + 32768) >>> 16
+  (if c == 9410 then 0 else c).toUInt16
+
+def decompressCt9410Spec (c : UInt16) : UInt16 :=
+  let num := c.toNat * 65536 + 4705
+  ((num * 7478081210) >>> 46).toUInt16
+
+def barrettDiv9410Spec (v : Nat) : Nat × Nat :=
+  let q0 := ((v >>> 10) * 62730691855335350) >>> 59
+  let r0 := v - q0 * 9410
+  if r0 >= 9410 then (q0 + 1, r0 - 9410) else (q0, r0)
+
+def packRadix9410Spec (v : Array UInt16) : Array UInt8 := Id.run do
+  let groups := v.size / 5
+  let mut out : Array UInt8 := #[]
+  let mut acc : Nat := 0
+  let mut accBits : Nat := 0
+  for g in [:groups] do
+    let c0 := (compressCt9410Spec (v.getD (5 * g) 0)).toNat
+    let c1 := (compressCt9410Spec (v.getD (5 * g + 1) 0)).toNat
+    let c2 := (compressCt9410Spec (v.getD (5 * g + 2) 0)).toNat
+    let c3 := (compressCt9410Spec (v.getD (5 * g + 3) 0)).toNat
+    let c4 := (compressCt9410Spec (v.getD (5 * g + 4) 0)).toNat
+    let packed := c0 + 9410 * (c1 + 9410 * (c2 + 9410 * (c3 + 9410 * c4)))
+    acc := acc ||| (packed <<< accBits)
+    accBits := accBits + 66
+    while accBits >= 8 do
+      out := out.push (acc &&& 0xFF).toUInt8
+      acc := acc >>> 8
+      accBits := accBits - 8
+  return out
+
+def unpackRadix9410Spec (bytes : Array UInt8) : Array UInt16 := Id.run do
+  let groups := (bytes.size * 8) / 66
+  let mut out : Array UInt16 := #[]
+  let mut acc : Nat := 0
+  let mut accBits : Nat := 0
+  let mut byteIdx : Nat := 0
+  let mask66 : Nat := (1 <<< 66) - 1
+  for _ in [:groups] do
+    while accBits < 66 do
+      acc := acc ||| ((bytes.getD byteIdx 0).toNat <<< accBits)
+      byteIdx := byteIdx + 1
+      accBits := accBits + 8
+    let packed := acc &&& mask66
+    acc := acc >>> 66
+    accBits := accBits - 66
+    let (q1, c0) := barrettDiv9410Spec packed
+    let (q2, c1) := barrettDiv9410Spec q1
+    let (q3, c2) := barrettDiv9410Spec q2
+    let (c4, c3) := barrettDiv9410Spec q3
+    out := out.push (decompressCt9410Spec c0.toUInt16)
+    out := out.push (decompressCt9410Spec c1.toUInt16)
+    out := out.push (decompressCt9410Spec c2.toUInt16)
+    out := out.push (decompressCt9410Spec c3.toUInt16)
+    out := out.push (decompressCt9410Spec c4.toUInt16)
+  return out
+
 end BastionProofs.ExecutableSpec

@@ -27,7 +27,7 @@ pub mod tri_kem;
 pub mod zkp_sd_sig;
 
 pub const SUITE_NAME: &str = "BastionPQ-512";
-pub const SUITE_VERSION: &str = "12.0.0";
+pub const SUITE_VERSION: &str = "13.0.0";
 pub const HAS_UNSTRUCTURED_LATTICE_LEG: bool = cfg!(feature = "plain-lwe");
 pub const ACTIVE_PROFILE: &str = if cfg!(feature = "plain-lwe") {
     "HybridDefenseInDepth"

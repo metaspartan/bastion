@@ -4,9 +4,9 @@ use crate::ct::{
 };
 use crate::hash::{bastion_hash_512_chunks, bastion_xof_chunks};
 
-pub const MQ_M: usize = 272;
-pub const MQ_V: usize = 272;
-pub const MQ_O: usize = 17;
+pub const MQ_M: usize = 256;
+pub const MQ_V: usize = 256;
+pub const MQ_O: usize = 16;
 pub const MQ_N: usize = MQ_V + MQ_O;
 pub const MQ_K: usize = 16;
 pub const MQ_SHIFTS: usize = (MQ_K * (MQ_K + 1)) / 2;
@@ -115,18 +115,18 @@ const SPEC_BALANCED_272: MqSpec = MqSpec {
     o: MQ_O,
     k: MQ_K,
     tap_a: 5,
-    tap_b: 2,
-    coef_b: 0x01,
-    coef_0: 0x02,
-    dom_p12: b"BASTION-MQ-P12-ROW-v11",
-    dom_oil: b"BASTION-MQ-OIL-v11",
-    dom_pk_commit: b"BASTION-MQ-PK-COMMIT-v11",
-    dom_pkseed: b"BASTION-MQ-PKSEED-v11",
-    dom_oseed: b"BASTION-MQ-OSEED-v11",
-    dom_prf: b"BASTION-MQ-PRF-v11",
-    dom_target: b"BASTION-MQ-TARGET-v11",
-    dom_salt: b"BASTION-MQ-SALT-v11",
-    dom_vinegar: b"BASTION-MQ-VINEGAR-v11",
+    tap_b: 3,
+    coef_b: 0x08,
+    coef_0: 0x0E,
+    dom_p12: b"BASTION-MQ-P12-ROW-v13",
+    dom_oil: b"BASTION-MQ-OIL-v13",
+    dom_pk_commit: b"BASTION-MQ-PK-COMMIT-v13",
+    dom_pkseed: b"BASTION-MQ-PKSEED-v13",
+    dom_oseed: b"BASTION-MQ-OSEED-v13",
+    dom_prf: b"BASTION-MQ-PRF-v13",
+    dom_target: b"BASTION-MQ-TARGET-v13",
+    dom_salt: b"BASTION-MQ-SALT-v13",
+    dom_vinegar: b"BASTION-MQ-VINEGAR-v13",
 };
 
 const SPEC_SHORT_244: MqSpec = MqSpec {

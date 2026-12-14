@@ -91,6 +91,27 @@ fn prop_f264_and_f520_ring_axioms_500_random_triples() {
         assert_eq!(zkp_sd_sig::f264_mul(&a, &b_xor_c), ab_xor_ac);
     }
 
+    let mut one496 = [0u8; zkp_sd_sig::F496_BYTES];
+    one496[0] = 1;
+    let zero496 = [0u8; zkp_sd_sig::F496_BYTES];
+
+    for _ in 0..200 {
+        let mut a = [0u8; zkp_sd_sig::F496_BYTES];
+        let mut b = [0u8; zkp_sd_sig::F496_BYTES];
+        let mut c = [0u8; zkp_sd_sig::F496_BYTES];
+        drbg.fill_bytes(&mut a);
+        drbg.fill_bytes(&mut b);
+        drbg.fill_bytes(&mut c);
+
+        assert_eq!(zkp_sd_sig::f496_mul(&a, &zero496), zero496);
+        assert_eq!(zkp_sd_sig::f496_mul(&a, &one496), a);
+        assert_eq!(zkp_sd_sig::f496_mul(&a, &b), zkp_sd_sig::f496_mul(&b, &a));
+        assert_eq!(
+            zkp_sd_sig::f496_mul(&zkp_sd_sig::f496_mul(&a, &b), &c),
+            zkp_sd_sig::f496_mul(&a, &zkp_sd_sig::f496_mul(&b, &c))
+        );
+    }
+
     for _ in 0..200 {
         let mut a = [0u8; zkp_sd_sig::F520_BYTES];
         let mut b = [0u8; zkp_sd_sig::F520_BYTES];
@@ -333,7 +354,7 @@ fn prop_leech24_quantizer_2000_trials_and_coding_gain_spikes() {
 
 #[cfg(feature = "plain-lwe")]
 #[test]
-fn prop_plain_lwe_13bit_radix9741_and_10bit_exhaustive_roundtrip() {
+fn prop_plain_lwe_13bit_radix9410_and_10bit_exhaustive_roundtrip() {
     let mut all13 = Vec::with_capacity(8192);
     for v in 0u16..8192 {
         all13.push(v << 3);
@@ -342,22 +363,22 @@ fn prop_plain_lwe_13bit_radix9741_and_10bit_exhaustive_roundtrip() {
     assert_eq!(packed13.len(), 8192 * 13 / 8);
     assert_eq!(plain_lwe_kem::unpack_13bit(&packed13), all13);
 
-    let mut all9741 = Vec::with_capacity(9760);
-    for c in 0u16..9741 {
-        let dec = plain_lwe_kem::decompress_ct_9741(c);
-        assert_eq!(plain_lwe_kem::compress_ct_9741(dec), c);
-        all9741.push(dec);
+    let mut all9410 = Vec::with_capacity(9420);
+    for c in 0u16..9410 {
+        let dec = plain_lwe_kem::decompress_ct_9410(c);
+        assert_eq!(plain_lwe_kem::compress_ct_9410(dec), c);
+        all9410.push(dec);
     }
-    for extra in 0u16..19 {
-        all9741.push(plain_lwe_kem::decompress_ct_9741((extra * 512) % 9741));
+    for extra in 0u16..10 {
+        all9410.push(plain_lwe_kem::decompress_ct_9410((extra * 512) % 9410));
     }
-    let packed9741 = plain_lwe_kem::pack_radix9741_53bit(&all9741);
-    assert_eq!(packed9741.len(), (9760 / 4 * 53) / 8);
-    let unpacked9741 = plain_lwe_kem::unpack_radix9741_53bit(&packed9741).unwrap();
-    assert_eq!(unpacked9741, all9741);
+    let packed9410 = plain_lwe_kem::pack_radix9410_66bit(&all9410);
+    assert_eq!(packed9410.len(), (9420 / 5 * 66) / 8);
+    let unpacked9410 = plain_lwe_kem::unpack_radix9410_66bit(&packed9410).unwrap();
+    assert_eq!(unpacked9410, all9410);
 
-    let bad_chunk = [0xFFu8; 53];
-    assert!(plain_lwe_kem::unpack_radix9741_53bit(&bad_chunk).is_err());
+    let bad_chunk = [0xFFu8; 33];
+    assert!(plain_lwe_kem::unpack_radix9410_66bit(&bad_chunk).is_err());
 
     for v in 0u16..1024 {
         let dec = plain_lwe_kem::decompress_c10(v);
@@ -375,7 +396,18 @@ fn prop_plain_lwe_13bit_radix9741_and_10bit_exhaustive_roundtrip() {
 }
 
 #[test]
-fn prop_f16_to_f256_field_homomorphism_exhaustive_256_pairs() {
+fn prop_f4_and_f16_to_f256_field_homomorphisms_exhaustive() {
+    for a in 0u8..4 {
+        let fa = bastion_pq::mqom_sig::f4_to_f256_ct(a);
+        for b in 0u8..4 {
+            let fb = bastion_pq::mqom_sig::f4_to_f256_ct(b);
+            assert_eq!(bastion_pq::mqom_sig::f4_to_f256_ct(a ^ b), fa ^ fb);
+            assert_eq!(
+                bastion_pq::mqom_sig::f4_to_f256_ct(bastion_pq::mqom_sig::f4_mul_ct(a, b)),
+                ct::gf256_mul_ct(fa, fb)
+            );
+        }
+    }
     for a in 0u8..16 {
         let fa = bastion_pq::mqom_sig::f16_to_f256_ct(a);
         for b in 0u8..16 {

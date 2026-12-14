@@ -1,39 +1,39 @@
-# NIST PQC / SUPERCOP / OQS Submission Package (`v12.0.0`)
+# NIST PQC / SUPERCOP / OQS Submission Package (`v13.0.0`)
 
 ## 1. NIST PQC Cover Sheet
 
 - **Name of Cryptosystem:** BastionPQ-512 (`BastionBIKE-512`, `BastionCode-512`, `BastionZeroLatticeKEM-512`, `BastionKEM-512`, `BastionTriKEM-512`, `BastionMQ-512` [Tiny/Short/Balanced/Compact], `BastionMQOM-512`, `BastionZKP-SD-512`, `BastionDualMQ-512`, `BastionSLH-512`, `BastionSig-512`, `BastionAEAD-512` / `SIV`)
-- **Version:** `12.0.0`
+- **Version:** `13.0.0`
 - **Target Security Category:** NIST Category 5+ ($\ge 512$-bit classical / $\ge 256$-bit quantum / QROM across 100% of suite primitives, exceeding the 10,000-year Solar Dyson Sphere Margolus-Levitin generic-search bound of $2^{238.72}$ quantum ops by $\ge 17.3$ bits)
 - **Principal Submitter & Author:** Carsen Klock
 - **Repository:** `https://github.com/metaspartan/bastion`
 - **License & Intellectual Property:** MIT License (Copyright (c) 2026 Carsen Klock)
 - **External Cryptographic Dependencies:** Zero (pure Rust `bastion-pq` + C99 ABI `bastion-capi`)
 
-## 2. Parameter Sets & Exact Wire Sizes (`v12.0.0`)
+## 2. Parameter Sets & Exact Wire Sizes (`v13.0.0`)
 
 | Primitive | Type | Security Floor (C / Q) | PK (Full / Commit) | SK | CT / Sig | Total Wire |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: |
 | **`BastionBIKE-512`** | Zero-Lattice QC-MDPC KEM | `516.6b / 258.3b` | `18,502 B` | `64 B` | `18,566 B` | `37,068 B` |
 | **`BastionCode-512`** | Zero-Lattice HQC KEM (`RS(126,64)` `FO_m^⊥`) | `517.9b / 258.9b` | `22,597 B` | `64 B` | `44,709 B` | `67,306 B` |
 | **`BastionZeroLatticeKEM-512`** | Zero-Lattice Dual KEM | `516.6b / 258.3b` | `41,099 B` | `64 B` | `63,275 B` | `104,374 B` |
-| **`BastionPlainLWE-1856`** | 24D $\Lambda_{24}$ + r9741 Unstructured LWE KEM | `372.9b / 257.5b+` *(0.2075b)* | `36,256 B` | `64 B` | `30,890 B` | `67,146 B` |
-| **`BastionKEM-512`** | Zero-Ring Hybrid KEM | `517.9b / 258.9b+` | `58,853 B` | `64 B` | `75,599 B` | `134,452 B` |
-| **`BastionTriKEM-512`** | 3-Pillar Zero-SPOF KEM | `516.6b / 258.3b+` | `77,355 B` | `64 B` | `94,165 B` | `171,520 B` |
+| **`BastionPlainLWE-1856`** | 24D $\Lambda_{24}$ + r9410 Unstructured LWE KEM | `372.9b / 257.5b+` *(0.2075b)* | `36,256 B` | `64 B` | `30,774 B` | `67,030 B` |
+| **`BastionKEM-512`** | Zero-Ring Hybrid KEM | `517.9b / 258.9b+` | `58,853 B` | `64 B` | `75,483 B` | `134,336 B` |
+| **`BastionTriKEM-512`** | 3-Pillar Zero-SPOF KEM | `516.6b / 258.3b+` | `77,355 B` | `64 B` | `94,049 B` | `171,404 B` |
 | **`BastionMQ-512-Tiny`** | Zero-Lattice UOV Sig | `516.6b / 373.6b` | `388,864 B` / `64 B` | `64 B` | **`544 B`** | `389,408 B` |
 | **`BastionMQ-512-Short`** | Zero-Lattice UOV Sig | `512.9b / 372.7b` | `60,576 B` / `64 B` | `64 B` | **`1,164 B`** | `61,740 B` |
-| **`BastionMQ-512`** | Zero-Lattice UOV Sig | `556.0b / 401.1b` | `20,872 B` / `64 B` | `64 B` | **`2,376 B`** | `23,248 B` |
+| **`BastionMQ-512`** | Zero-Lattice UOV Sig (4-Word 256) | `523.2b / 379.6b` | **`17,472 B`** / `64 B` | `64 B` | **`2,240 B`** | **`19,712 B`** |
 | **`BastionMQ-512-Compact`** | Zero-Lattice UOV Sig | `512.9b / 372.7b` | `8,644 B` / `64 B` | `64 B` | **`3,316 B`** | `11,960 B` |
-| **`BastionMQOM-512`** | Zero-Trapdoor Random MQ + VOLEitH Sig | `515.0b / 257.5b` | **`184 B`** | `64 B` | **`39,599 B`** | **`39,783 B`** |
-| **`BastionZKP-SD-512`** | Zero-Lattice VOLEitH Sig | `515.0b / 257.5b` | `612 B` | `64 B` | **`63,531 B`** | `64,143 B` |
-| **`BastionDualMQ-512`** | Dual Zero-Lattice Sig | `515.0b / 257.5b` | `389,476 B` / `64 B` | `64 B` | **`64,075 B`** | `453,551 B` |
+| **`BastionMQOM-512`** | Zero-Trapdoor Random $\mathbb{F}_4$ MQ + $\mathbb{F}_{2^{496}}$ VOLEitH | `514.9b / 257.5b` | **`148 B`** | `64 B` | **`38,390 B`** | **`38,538 B`** |
+| **`BastionZKP-SD-512`** | Zero-Lattice VOLEitH Sig ($\mathbb{F}_{2^{496}}$) | `515.0b / 257.5b` | **`609 B`** | `64 B` | **`63,159 B`** | `63,768 B` |
+| **`BastionDualMQ-512`** | Dual Zero-Lattice Sig | `515.0b / 257.5b` | `389,473 B` / `64 B` | `64 B` | **`63,703 B`** | `453,176 B` |
 | **`BastionSLH-512`** | Pure Hash Hypertree Sig (`WOTS-512+C`) | `512.0b / 256.0b` | `128 B` | `64 B` | **`69,608 B`** | `69,736 B` |
-| **`BastionSig-512`** | Dual Zero-Trapdoor Sig | `512.0b / 256.0b` | `740 B` / `64 B` | `64 B` | **`133,147 B`** | `133,887 B` |
+| **`BastionSig-512`** | Dual Zero-Trapdoor Sig | `512.0b / 256.0b` | `737 B` / `64 B` | `64 B` | **`132,775 B`** | `133,512 B` |
 
 ## 3. Structural Algebraic & Side-Channel Countermeasures
 
-- **Zero Structural Single Point of Failure (`easy::seal_fortress`):** Pairs `BastionTriKEM-512` (unstructured dense 24D Leech Lattice $\Lambda_{24}$ + Barrett radix-`9741` `PlainLWE-1856` + zero-lattice `HQC` `FO_m^⊥` + zero-lattice `QC-MDPC`) with `BastionSig-512` (pure hash trees `SLH-512` + unstructured dense-matrix `ZKP-SD-512`) and Nonce-Misuse-Resistant `BastionAEAD-512-SIV`.
-- **Constant-Time & Cache-Oblivious Execution:** 22/22 constant-time primitives verified via `dudect` Welch $t$-test (`|t| < 4.5`), including `radix9741_pack_ct`, `f16_to_f256_ct`, the cache-oblivious 24D Leech Lattice decoder (`leech24_decode_ct`), 18-stage logarithmic barrel rotators, cache-oblivious sparse encoders, fixed-iteration FO samplers, Batcher oblivious sorting networks, branchless RS/RM decoding, and oblivious $\mathbb{F}_{16}$ Gaussian elimination, backed by `-O3` x86_64 assembly verification across 373 secret-handling symbols.
+- **Zero Structural Single Point of Failure (`easy::seal_fortress`):** Pairs `BastionTriKEM-512` (unstructured dense 24D Leech Lattice $\Lambda_{24}$ + `5-in-66b` Barrett radix-`9410` `PlainLWE-1856` + zero-lattice `HQC` `FO_m^⊥` + zero-lattice `QC-MDPC`) with `BastionSig-512` (pure hash trees `SLH-512` + unstructured dense-matrix `ZKP-SD-512`) and Nonce-Misuse-Resistant `BastionAEAD-512-SIV`.
+- **Constant-Time & Cache-Oblivious Execution:** 24/24 constant-time primitives verified via `dudect` Welch $t$-test (`|t| < 4.5`), including `radix9410_pack_ct`, `f4_to_f256_ct`, `f16_to_f256_ct`, `f496_mul`, the cache-oblivious 24D Leech Lattice decoder (`leech24_decode_ct`), 18-stage logarithmic barrel rotators, cache-oblivious sparse encoders, fixed-iteration FO samplers, Batcher oblivious sorting networks, branchless RS/RM decoding, and oblivious $\mathbb{F}_{16}$ Gaussian elimination, backed by `-O3` x86_64 assembly verification across 375 secret-handling symbols.
 - **First-Order DPA Masking & Fault Injection Checks:** Per-invocation atomic-counter fresh masking (`ct::fresh_mask_seed`) across `PlainLWE`, `Code`, `BIKE`, and `MQ`, plus sign-then-verify / algebraic fault detection and volatile zeroization of all secret heap/stack buffers.
 - **Formal Verification (Lean 4.36.0):** 13 proof modules, 0 `sorry`, 0 custom axioms, including `SideChannelMasking.lean`, `Combiners.lean`, `NumberTheory.lean`, and live bit-for-bit Lean-to-Rust differential cross-verification.
 

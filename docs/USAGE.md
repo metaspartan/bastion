@@ -66,11 +66,11 @@ cargo run --release -p bastion-pq --no-default-features --example 06_zero_lattic
 | Example | Demonstrates |
 | :--- | :--- |
 | [`01_hybrid_kem_and_aead.rs`](../crates/bastion-pq/examples/01_hybrid_kem_and_aead.rs) | `BastionKEM-512` (Hybrid) + 100%-lattice-free `BastionCode-512` + `BastionAEAD-512` |
-| [`02_compact_64byte_signatures.rs`](../crates/bastion-pq/examples/02_compact_64byte_signatures.rs) | 64-byte committed PK/SK, PEM armor, and 100%-lattice-free `BastionSig-512` v12 |
+| [`02_compact_64byte_signatures.rs`](../crates/bastion-pq/examples/02_compact_64byte_signatures.rs) | 64-byte committed PK/SK, PEM armor, and 100%-lattice-free `BastionSig-512` v13 |
 | [`03_pq_ratchet_messaging.rs`](../crates/bastion-pq/examples/03_pq_ratchet_messaging.rs) | Forward-secret & post-compromise-secure PQ ratchet with replay rejection |
 | [`04_shamir_threshold_custody.rs`](../crates/bastion-pq/examples/04_shamir_threshold_custody.rs) | 3-of-5 information-theoretic Shamir splitting & quorum key recovery |
 | [`05_ten_thousand_year_certificates.rs`](../crates/bastion-pq/examples/05_ten_thousand_year_certificates.rs) | Issuing & verifying 64-bit-timestamp PQ certificates (Y2038/Y9999-safe encoding) |
-| [`06_zero_lattice_voleith_39kb.rs`](../crates/bastion-pq/examples/06_zero_lattice_voleith_39kb.rs) | Strictly `--no-default-features` 100% lattice-free stack (`BastionCode-512` + 39.6 KB zero-trapdoor `BastionMQOM-512` + 63.5 KB `BastionZKP-SD-512` + AEAD-SIV) |
+| [`06_zero_lattice_voleith_39kb.rs`](../crates/bastion-pq/examples/06_zero_lattice_voleith_39kb.rs) | Strictly `--no-default-features` 100% lattice-free stack (`BastionCode-512` + 38.4 KB zero-trapdoor $\mathbb{F}_4$ `BastionMQOM-512` + 63.2 KB `BastionZKP-SD-512` + AEAD-SIV) |
 
 ---
 

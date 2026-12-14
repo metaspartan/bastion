@@ -158,4 +158,18 @@ theorem bastion_mq512_v11_all_four_profiles :
     4 * (271 - 2 * 11) = 996 := by
   decide
 
+theorem bastion_mq512_v13_balanced_256 :
+    256 = 4 * 64 ∧
+    272 - 16 = 256 ∧
+    16 * 16 = 256 ∧
+    64 + 256 * ((16 * 17) / 2) / 2 = 17472 ∧
+    17472 < 20872 ∧
+    64 + (16 * 272) / 2 = 2240 ∧
+    2240 < 2376 ∧
+    17472 + 2240 = 19712 ∧
+    19712 < 20000 ∧
+    4 * (272 - 2 * 16) = 960 ∧
+    960 ≥ 512 := by
+  decide
+
 end BastionProofs.WhippedUov

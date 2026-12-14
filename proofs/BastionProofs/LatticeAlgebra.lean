@@ -317,4 +317,26 @@ theorem radix9741_pack_capacity_and_v12_sizes :
     67146 < 68856 := by
   decide
 
+theorem barrett_9410_div_exact_all (v : Nat) (hv : v < 9410 ^ 5) :
+    let q0 := ((v / 1024) * 62730691855335350) / 2 ^ 59
+    let r0 := v - q0 * 9410
+    let q := if r0 >= 9410 then q0 + 1 else q0
+    q = v / 9410 := by
+  dsimp only
+  split <;> omega
+
+theorem barrett_9410_decomp_exact_all (c : Nat) (hc : c < 9410) :
+    ((c * 65536 + 4705) * 7478081210) / 2 ^ 46 = (c * 65536 + 4705) / 9410 := by
+  omega
+
+theorem radix9410_pack_capacity_and_v13_sizes :
+    9410 ^ 5 < 2 ^ 66 ∧
+    ((10 * 1856) / 5 * 66) % 8 = 0 ∧
+    ((10 * 1856) / 5 * 66) / 8 = 30624 ∧
+    (120 * 10) / 8 = 150 ∧
+    30624 + 150 = 30774 ∧
+    36256 + 30774 = 67030 ∧
+    67030 < 67146 := by
+  decide
+
 end BastionProofs.LatticeAlgebra

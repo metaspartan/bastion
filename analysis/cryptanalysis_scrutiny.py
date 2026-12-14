@@ -18,12 +18,12 @@ def bk_delta(beta: int) -> float:
 
 
 def scrutiny_algebraic_xl_on_zkp_sd():
-    n_total = 1016
-    k_info = 468
-    m_syn = 548
+    n_total = 1008
+    k_info = 463
+    m_syn = 545
     blocks = 4
-    bn = 254
-    bw = 106
+    bn = 252
+    bw = 105
     w_total = blocks * bw
     n_vars = k_info + w_total
     n_eqs = n_total
@@ -63,7 +63,7 @@ def scrutiny_algebraic_xl_on_zkp_sd():
     bjmm_reg_conservative = peters_reg * 0.94
 
     return {
-        "target": "BastionZKP-SD-512 / Q256 (4-block F_256 SD: n=1016, k=468, m=548, w=424)",
+        "target": "BastionZKP-SD-512 / Q256 v13 (4-block F_256 SD: n=1008, k=463, m=545, w=420, GF(2^496))",
         "quadratic_system_variables": n_vars,
         "quadratic_system_equations": n_eqs,
         "semi_regular_degree_of_regularity": d_reg_semi,
@@ -74,7 +74,7 @@ def scrutiny_algebraic_xl_on_zkp_sd():
         "conservative_regular_bjmm_classical_bits": round(bjmm_reg_conservative, 2),
         "conservative_regular_bjmm_quantum_bits": round(bjmm_reg_conservative / 2.0, 2),
         "algebraic_beats_regular_isd": xl_wiedemann_bits < bjmm_reg_conservative or faugere_perret_bilinear_bits < bjmm_reg_conservative,
-        "dominant_attack": "Regular-BJMM ISD (526.9b C / 263.4b Q)",
+        "dominant_attack": "Regular-BJMM ISD (518.6b C / 259.3b Q)",
     }
 
 
@@ -154,7 +154,7 @@ def scrutiny_albrecht_lattice_suite():
     bkw_min_bits = n * math.log2(q) / (math.log2(n) * 1.4)
 
     return {
-        "target": "BastionPlainLWE-1856 v12 (n=1856, q=65536, eta=2, 13b PK / radix-9741 13.25b CT / 10b C + 24D Leech Lattice Lambda24)",
+        "target": "BastionPlainLWE-1856 v13 (n=1856, q=65536, eta=2, 13b PK / radix-9410 5-in-66b 13.2b CT / 10b C + 24D Leech Lattice Lambda24)",
         "primal_usvp_beta": primal_beta,
         "primal_usvp_0292_bits": round(0.292 * primal_beta, 2),
         "primal_usvp_0265_bits": round(0.265 * primal_beta, 2),
@@ -229,8 +229,8 @@ def scrutiny_qrom_and_fiat_shamir():
     return {
         "zkp_default_classical_fs_bits": q256_cl,
         "zkp_default_qrom_grover_bits": q256_qrom,
-        "zkp_default_sig_bytes": 63531,
-        "mqom_default_sig_bytes": 39599,
+        "zkp_default_sig_bytes": 63159,
+        "mqom_default_sig_bytes": 38390,
         "slh_wots_c_target_sum": 14436,
         "slh_fors_c_classical_bits_at_2p64_sigs": round(fors_cl, 2),
         "slh_fors_c_qrom_bits_at_2p64_sigs": round(fors_qrom, 2),
@@ -302,9 +302,9 @@ def scrutiny_whipped_uov_mq512():
         }
 
     balanced = eval_profile(
-        "BastionMQ-512 v11 Balanced (m=272, v=272, o=17, k=16, n=289)",
-        "z^272 + z^5 + z^2 + 0x02 over F_16",
-        272, 272, 17, 16,
+        "BastionMQ-512 v13 Balanced (m=256, v=256, o=16, k=16, n=272)",
+        "z^256 + z^5 + 0x08*z^3 + 0x0E over F_16",
+        256, 256, 16, 16,
     )
     short = eval_profile(
         "BastionMQ-512-Short v11 (m=244, v=244, o=31, k=8, n=275)",
@@ -322,7 +322,7 @@ def scrutiny_whipped_uov_mq512():
         240, 240, 80, 3,
     )
     return {
-        "balanced_272": balanced,
+        "balanced_256": balanced,
         "short_244": short,
         "compact_260": compact,
         "tiny_240": tiny,
@@ -436,7 +436,7 @@ def live_toy_break_validation():
 
 
 def scrutiny_mqom512_zero_trapdoor():
-    def d_reg_f16(nv: int, ne: int) -> int:
+    def d_reg_f4(nv: int, ne: int) -> int:
         max_d = 120
         c = [1] + [0] * max_d
         for _ in range(ne):
@@ -446,8 +446,8 @@ def scrutiny_mqom512_zero_trapdoor():
             c = nxt
         for _ in range(nv):
             nxt = list(c)
-            for d in range(16, max_d + 1):
-                nxt[d] -= c[d - 16]
+            for d in range(4, max_d + 1):
+                nxt[d] -= c[d - 4]
             c = nxt
         for _ in range(nv):
             for d in range(1, max_d + 1):
@@ -457,29 +457,33 @@ def scrutiny_mqom512_zero_trapdoor():
                 return d
         return max_d
 
-    n_mq = 240
-    m_mq = 240
+    n_mq = 336
+    m_mq = 336
     best_cl = 1e9
     best_q = 1e9
     for a in range(0, m_mq - 10, 4):
         nv = n_mq - a
-        dr = d_reg_f16(nv, m_mq)
+        dr = d_reg_f4(nv, m_mq)
         cols = log2_comb(nv + dr, dr)
         solve_bits = 2.0 * cols + math.log2(max(1, nv))
-        best_cl = min(best_cl, a * 4.0 + solve_bits)
-        best_q = min(best_q, a * 2.0 + solve_bits)
+        best_cl = min(best_cl, a * 2.0 + solve_bits)
+        best_q = min(best_q, a * 1.0 + solve_bits)
+    ld_cl = 0.8765 * n_mq * 2.0
+    ld_q = ld_cl / 2.0
     return {
-        "target": "BastionMQOM-512 v12 (Zero-Trapdoor Random Dense F16 MQ n=m=240 + VOLEitH 31x16+20)",
+        "target": "BastionMQOM-512 v13 (Zero-Trapdoor Random Dense F4 MQ n=m=336 + VOLEitH 31x16+20 over GF(2^496))",
         "trapdoor_free": True,
         "uov_oil_subspace_attack_applicable": False,
         "hybrid_xl_wiedemann_classical_bits": round(best_cl, 2),
         "hybrid_xl_wiedemann_quantum_bits": round(best_q, 2),
+        "lokshtanov_dinur_classical_bits": round(ld_cl, 2),
+        "lokshtanov_dinur_quantum_bits": round(ld_q, 2),
         "voleith_qrom_soundness_bits": 257.5,
-        "pk_bytes": 184,
-        "sig_bytes": 39599,
-        "total_wire_bytes": 39783,
-        "smaller_than_slh_dsa_256f_49856b": 39599 < 49856,
-        "clears_512b_classical_and_256b_quantum": best_cl >= 512.0 and best_q >= 256.0,
+        "pk_bytes": 148,
+        "sig_bytes": 38390,
+        "total_wire_bytes": 38538,
+        "smaller_than_slh_dsa_256f_49856b": 38390 < 49856,
+        "clears_512b_classical_and_256b_quantum": best_cl >= 512.0 and best_q >= 256.0 and ld_cl >= 512.0 and ld_q >= 256.0,
     }
 
 
@@ -488,13 +492,13 @@ def scrutiny_structural_collapse_and_side_channel_matrix():
         "target": "BastionTriKEM-512 + BastionSig-512 (easy::seal_fortress)",
         "signature_structural_attack_surface": {
             "pillar_1_slh512": "Pure symmetric hash trees (SHA3-512 + BLAKE3-512): ZERO algebraic/ring/trapdoor structure",
-            "pillar_2_zkp_sd512": "Unstructured dense random-matrix syndrome decoding over F_256 + VOLEitH over F_{2^520}: ZERO ring/QC/trapdoor structure",
+            "pillar_2_zkp_sd512": "Unstructured dense random-matrix syndrome decoding over F_256 + VOLEitH over F_{2^496}: ZERO ring/QC/trapdoor structure",
             "survives_total_lattice_and_ring_and_uov_and_qc_collapse": True,
         },
         "kem_structural_attack_surface": {
-            "pillar_1_plain_lwe_1856": "Unstructured dense 1856x1856 Plain LWE mod 2^16: ZERO ring/ideal/module/QC structure (>= 256.3b paranoid 0.2075-beta)",
-            "pillar_2_code_512": "Zero-lattice HQC syndrome decoding (RS+RM, no trapdoor): 265b Q / 530b C",
-            "pillar_3_bike_512": "Zero-lattice QC-MDPC BGF decoding: 265b Q / 530b C",
+            "pillar_1_plain_lwe_1856": "Unstructured dense 1856x1856 Plain LWE mod 2^16: ZERO ring/ideal/module/QC structure (>= 257.5b paranoid 0.2075-beta)",
+            "pillar_2_code_512": "Zero-lattice HQC syndrome decoding (RS+RM, no trapdoor): 258.9b Q / 517.8b C",
+            "pillar_3_bike_512": "Zero-lattice QC-MDPC BGF decoding: 258.3b Q / 516.6b C",
             "survives_total_qc_ring_collapse_via_unstructured_lwe": True,
             "survives_total_lattice_collapse_via_dual_zero_lattice_codes": True,
             "survives_any_two_of_three_pillar_breaks": True,
@@ -505,7 +509,7 @@ def scrutiny_structural_collapse_and_side_channel_matrix():
             "first_order_boolean_and_arithmetic_dpa_masking": True,
             "nonce_misuse_resistant_siv_aead": True,
             "x86_64_release_asm_zero_secret_div_varshift_gate": True,
-            "dudect_audited_primitives": 22,
+            "dudect_audited_primitives": 24,
             "lean4_masking_and_tri_combiner_modules": 13,
         },
     }
@@ -514,7 +518,7 @@ def scrutiny_structural_collapse_and_side_channel_matrix():
 def main():
     report = {
         "suite": "BastionPQ-512",
-        "version": "12.0.0",
+        "version": "13.0.0",
         "scrutiny_1_algebraic_xl_and_minrank_on_zkp": scrutiny_algebraic_xl_on_zkp_sd(),
         "scrutiny_2_albrecht_lattice_suite_on_plain_lwe": scrutiny_albrecht_lattice_suite(),
         "scrutiny_3_qc_sd_doom_bjmm_bothmay_gjs": scrutiny_code_kem_attacks(),
