@@ -211,6 +211,11 @@ pub fn gf16_mul_ct(a: u8, b: u8) -> u8 {
     ((p & 0x0F) ^ hi ^ (hi << 1)) as u8
 }
 
+#[inline(never)]
+pub fn gf16_mul_ct_for_audit(a: u8, b: u8) -> u8 {
+    gf16_mul_ct(a, b)
+}
+
 fn zeroize_bs_slice(buf: &mut [BsVec]) {
     for v in buf.iter_mut() {
         for w in v.iter_mut() {

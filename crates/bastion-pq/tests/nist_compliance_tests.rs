@@ -140,13 +140,13 @@ fn nist_strict_avalanche_criterion_hash_aead_siv_kdf() {
 #[test]
 fn nist_acvp_exact_wire_sizes_determinism_and_cross_key_isolation() {
     assert_eq!(zkp_sd_sig::ZKP_PK_BYTES, 609);
-    assert_eq!(zkp_sd_sig::ZKP_SIG_BYTES, 63_159);
+    assert_eq!(zkp_sd_sig::ZKP_SIG_BYTES, 63_221);
     assert_eq!(bastion_pq::mqom_sig::MQOM_PK_BYTES, 148);
-    assert_eq!(bastion_pq::mqom_sig::MQOM_SIG_BYTES, 38_390);
+    assert_eq!(bastion_pq::mqom_sig::MQOM_SIG_BYTES, 38_452);
     assert_eq!(slh_sig::SLH_SIG_BYTES, 69_608);
     assert_eq!(hybrid_sig::HYBRID_SIG_PK_BYTES, 737);
-    assert_eq!(hybrid_sig::HYBRID_SIG_BYTES, 132_775);
-    assert_eq!(dual_mq_sig::DUAL_MQ_SIG_BYTES, 63_703);
+    assert_eq!(hybrid_sig::HYBRID_SIG_BYTES, 132_837);
+    assert_eq!(dual_mq_sig::DUAL_MQ_SIG_BYTES, 63_765);
     assert_eq!(code_kem::CODE_PK_BYTES, 22_597);
     assert_eq!(code_kem::CODE_CT_BYTES, 44_709);
     assert_eq!(mdpc_kem::BIKE_PK_BYTES, 18_502);
@@ -165,7 +165,7 @@ fn nist_acvp_exact_wire_sizes_determinism_and_cross_key_isolation() {
     let s1 = hybrid_sig::sign_hedged(&sig_sk1, b"acvp", b"payload", &[0x60u8; 64]);
     let s1_dup = hybrid_sig::sign_hedged(&sig_sk1, b"acvp", b"payload", &[0x60u8; 64]);
     assert_eq!(s1.to_bytes(), s1_dup.to_bytes());
-    assert_eq!(s1.to_bytes().len(), 132_775);
+    assert_eq!(s1.to_bytes().len(), 132_837);
     assert!(hybrid_sig::verify(&sig_pk1, b"acvp", b"payload", &s1));
     assert!(!hybrid_sig::verify(&sig_pk2, b"acvp", b"payload", &s1));
 

@@ -112,6 +112,38 @@ fn prop_f264_and_f520_ring_axioms_500_random_triples() {
         );
     }
 
+    let mut one512 = [0u8; zkp_sd_sig::F512_BYTES];
+    one512[0] = 1;
+    let zero512 = [0u8; zkp_sd_sig::F512_BYTES];
+
+    for _ in 0..200 {
+        let mut a = [0u8; zkp_sd_sig::F512_BYTES];
+        let mut b = [0u8; zkp_sd_sig::F512_BYTES];
+        let mut c = [0u8; zkp_sd_sig::F512_BYTES];
+        drbg.fill_bytes(&mut a);
+        drbg.fill_bytes(&mut b);
+        drbg.fill_bytes(&mut c);
+
+        assert_eq!(zkp_sd_sig::f512_mul(&a, &zero512), zero512);
+        assert_eq!(zkp_sd_sig::f512_mul(&a, &one512), a);
+        assert_eq!(zkp_sd_sig::f512_mul(&a, &b), zkp_sd_sig::f512_mul(&b, &a));
+        assert_eq!(
+            zkp_sd_sig::f512_mul(&zkp_sd_sig::f512_mul(&a, &b), &c),
+            zkp_sd_sig::f512_mul(&a, &zkp_sd_sig::f512_mul(&b, &c))
+        );
+        let mut b_xor_c = [0u8; zkp_sd_sig::F512_BYTES];
+        for i in 0..zkp_sd_sig::F512_BYTES {
+            b_xor_c[i] = b[i] ^ c[i];
+        }
+        let ab = zkp_sd_sig::f512_mul(&a, &b);
+        let ac = zkp_sd_sig::f512_mul(&a, &c);
+        let mut ab_xor_ac = [0u8; zkp_sd_sig::F512_BYTES];
+        for i in 0..zkp_sd_sig::F512_BYTES {
+            ab_xor_ac[i] = ab[i] ^ ac[i];
+        }
+        assert_eq!(zkp_sd_sig::f512_mul(&a, &b_xor_c), ab_xor_ac);
+    }
+
     for _ in 0..200 {
         let mut a = [0u8; zkp_sd_sig::F520_BYTES];
         let mut b = [0u8; zkp_sd_sig::F520_BYTES];

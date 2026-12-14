@@ -214,6 +214,11 @@ pub fn gf256_mul_ct(a: u8, b: u8) -> u8 {
     ((r & 0xFF) ^ hi2 ^ (hi2 << 2) ^ (hi2 << 3) ^ (hi2 << 4)) as u8
 }
 
+#[inline(never)]
+pub fn gf256_mul_ct_for_audit(a: u8, b: u8) -> u8 {
+    gf256_mul_ct(a, b)
+}
+
 #[inline]
 pub fn gf256_inv_ct(a: u8) -> u8 {
     let a2 = gf256_mul_ct(a, a);

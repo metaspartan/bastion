@@ -32,6 +32,13 @@ def main : IO Unit := do
     b496 := b496.push ((i * 83 + 173) % 256).toUInt8
   let c496 := f496MulSpec a496 b496
 
+  let mut a512 : Array UInt8 := #[]
+  let mut b512 : Array UInt8 := #[]
+  for i in [:64] do
+    a512 := a512.push ((i * 47 + 11) % 256).toUInt8
+    b512 := b512.push ((i * 89 + 191) % 256).toUInt8
+  let c512 := f512MulSpec a512 b512
+
   let vals14 : Array UInt16 := #[
     round14U16 0, round14U16 1234, round14U16 32767, round14U16 65532,
     round14U16 4099, round14U16 16386, round14U16 50001, round14U16 65535
@@ -83,7 +90,7 @@ def main : IO Unit := do
   let gf16Invs := (#[1, 2, 5, 9, 13, 15] : Array UInt8).map gf16InvU8
 
   IO.println "{"
-  IO.println "  \"suite_version\": \"13.0.0\","
+  IO.println "  \"suite_version\": \"14.0.0\","
   IO.println s!"  \"gf16_muls\": \"{bytesToHex gf16Muls}\","
   IO.println s!"  \"gf16_invs\": \"{bytesToHex gf16Invs}\","
   IO.println s!"  \"f16_to_f256_hex\": \"{bytesToHex f16Embed}\","
@@ -92,6 +99,7 @@ def main : IO Unit := do
   IO.println s!"  \"gf256_invs\": \"{bytesToHex gf256Invs}\","
   IO.println s!"  \"f264_mul\": \"{bytesToHex c264}\","
   IO.println s!"  \"f496_mul\": \"{bytesToHex c496}\","
+  IO.println s!"  \"f512_mul\": \"{bytesToHex c512}\","
   IO.println s!"  \"f520_mul\": \"{bytesToHex c520}\","
   IO.println s!"  \"pack14_hex\": \"{bytesToHex packed14}\","
   IO.println s!"  \"unpack14_u16\": [{unpacked14.getD 0 0}, {unpacked14.getD 1 0}, {unpacked14.getD 2 0}, {unpacked14.getD 3 0}, {unpacked14.getD 4 0}, {unpacked14.getD 5 0}, {unpacked14.getD 6 0}, {unpacked14.getD 7 0}],"

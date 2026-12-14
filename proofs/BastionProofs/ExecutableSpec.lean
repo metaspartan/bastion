@@ -664,6 +664,25 @@ def f496MulSpec (a b : Array UInt8) : Array UInt8 := Id.run do
     idx := idx - 1
   return prod.extract 0 62
 
+def f512MulSpec (a b : Array UInt8) : Array UInt8 := Id.run do
+  let mut prod := Array.replicate 127 (0 : UInt8)
+  for i in [:64] do
+    let ai := a.getD i 0
+    for j in [:64] do
+      let bj := b.getD j 0
+      let cur := prod.getD (i + j) 0
+      prod := prod.set! (i + j) (cur ^^^ gf256MulU8 ai bj)
+  let mut idx := 126
+  while idx >= 64 do
+    let v := prod.getD idx 0
+    let base := idx - 64
+    prod := prod.set! (base + 5) (prod.getD (base + 5) 0 ^^^ v)
+    prod := prod.set! (base + 3) (prod.getD (base + 3) 0 ^^^ v)
+    prod := prod.set! base (prod.getD base 0 ^^^ gf256MulU8 v 0x07)
+    if idx == 0 then break
+    idx := idx - 1
+  return prod.extract 0 64
+
 def compressCt9410Spec (x : UInt16) : UInt16 :=
   let c := (x.toNat * 9410 + 32768) >>> 16
   (if c == 9410 then 0 else c).toUInt16

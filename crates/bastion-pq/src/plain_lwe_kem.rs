@@ -458,14 +458,14 @@ pub fn unpack_c10(bytes: &[u8; PLWE_C_PACKED_BYTES]) -> [u16; PLWE_C_ENTRIES] {
     out
 }
 
-#[inline]
+#[inline(never)]
 pub fn compress_ct_9410(x: u16) -> u16 {
     let c = (((x as u32) * (PLWE_CT_RADIX as u32) + 32768) >> 16) as u16;
     let wrap = 0u16.wrapping_sub((ct_eq_mask_u16(c, PLWE_CT_RADIX as u16) & 1) as u16);
     c & !wrap
 }
 
-#[inline]
+#[inline(never)]
 pub fn decompress_ct_9410(c: u16) -> u16 {
     let num = (c as u64) * 65536 + (PLWE_CT_RADIX >> 1);
     ((num * PLWE_CT_DECOMP_MU46) >> 46) as u16

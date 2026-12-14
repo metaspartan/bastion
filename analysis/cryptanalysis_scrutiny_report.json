@@ -1,8 +1,8 @@
 {
   "suite": "BastionPQ-512",
-  "version": "13.0.0",
+  "version": "14.0.0",
   "scrutiny_1_algebraic_xl_and_minrank_on_zkp": {
-    "target": "BastionZKP-SD-512 / Q256 v13 (4-block F_256 SD: n=1008, k=463, m=545, w=420, GF(2^496))",
+    "target": "BastionZKP-SD-512 / Q256 v14 (4-block F_256 SD: n=1008, k=463, m=545, w=420, GF(2^512))",
     "quadratic_system_variables": 883,
     "quadratic_system_equations": 1008,
     "semi_regular_degree_of_regularity": 227,
@@ -49,10 +49,14 @@
     "clears_256b_quantum_under_both_may_doom": true
   },
   "scrutiny_4_qrom_fiat_shamir_and_fors_c": {
-    "zkp_default_classical_fs_bits": 515,
-    "zkp_default_qrom_grover_bits": 257.5,
-    "zkp_default_sig_bytes": 63159,
-    "mqom_default_sig_bytes": 38390,
+    "zkp_ext_field_round1_classical_bits": 512,
+    "zkp_ext_field_round1_quantum_bits": 256.0,
+    "zkp_round2_vole_grind_classical_bits": 515,
+    "zkp_round2_vole_grind_quantum_bits": 257.5,
+    "zkp_default_classical_fs_bits": 512,
+    "zkp_default_qrom_grover_bits": 256.0,
+    "zkp_default_sig_bytes": 63221,
+    "mqom_default_sig_bytes": 38452,
     "slh_wots_c_target_sum": 14436,
     "slh_fors_c_classical_bits_at_2p64_sigs": 515.37,
     "slh_fors_c_qrom_bits_at_2p64_sigs": 257.69,
@@ -163,17 +167,20 @@
     "clears_256b_quantum_under_doom_bjmm": true
   },
   "scrutiny_7_zero_trapdoor_mqom512": {
-    "target": "BastionMQOM-512 v13 (Zero-Trapdoor Random Dense F4 MQ n=m=336 + VOLEitH 31x16+20 over GF(2^496))",
+    "target": "BastionMQOM-512 v14 (Zero-Trapdoor Random Dense F4 MQ n=m=336 + VOLEitH 31x16+20 over GF(2^512))",
     "trapdoor_free": true,
     "uov_oil_subspace_attack_applicable": false,
     "hybrid_xl_wiedemann_classical_bits": 514.95,
     "hybrid_xl_wiedemann_quantum_bits": 319.94,
     "lokshtanov_dinur_classical_bits": 589.01,
     "lokshtanov_dinur_quantum_bits": 294.5,
-    "voleith_qrom_soundness_bits": 257.5,
+    "voleith_round1_field_classical_bits": 512.0,
+    "voleith_round1_field_quantum_bits": 256.0,
+    "voleith_round2_qrom_soundness_bits": 257.5,
+    "voleith_overall_qrom_soundness_bits": 256.0,
     "pk_bytes": 148,
-    "sig_bytes": 38390,
-    "total_wire_bytes": 38538,
+    "sig_bytes": 38452,
+    "total_wire_bytes": 38600,
     "smaller_than_slh_dsa_256f_49856b": true,
     "clears_512b_classical_and_256b_quantum": true
   },
@@ -187,7 +194,7 @@
     "target": "BastionTriKEM-512 + BastionSig-512 (easy::seal_fortress)",
     "signature_structural_attack_surface": {
       "pillar_1_slh512": "Pure symmetric hash trees (SHA3-512 + BLAKE3-512): ZERO algebraic/ring/trapdoor structure",
-      "pillar_2_zkp_sd512": "Unstructured dense random-matrix syndrome decoding over F_256 + VOLEitH over F_{2^496}: ZERO ring/QC/trapdoor structure",
+      "pillar_2_zkp_sd512": "Unstructured dense random-matrix syndrome decoding over F_256 + VOLEitH over F_{2^512}: ZERO ring/QC/trapdoor structure",
       "survives_total_lattice_and_ring_and_uov_and_qc_collapse": true
     },
     "kem_structural_attack_surface": {
@@ -203,9 +210,85 @@
       "fixed_iteration_fo_rejection_samplers": true,
       "first_order_boolean_and_arithmetic_dpa_masking": true,
       "nonce_misuse_resistant_siv_aead": true,
-      "x86_64_release_asm_zero_secret_div_varshift_gate": true,
-      "dudect_audited_primitives": 24,
+      "x86_64_release_asm_zero_secret_div_varshift_and_11_mandatory_zero_branch_targets": true,
+      "post_assembly_fault_injection_checks_all_signers": true,
+      "dudect_audited_primitives": 25,
       "lean4_masking_and_tri_combiner_modules": 13
+    }
+  },
+  "scrutiny_10_kales_zaverucha_and_deep_cryptanalysis": {
+    "kales_zaverucha_voleith_audit": {
+      "tau": 31,
+      "ggm_depth": 16,
+      "grind_bits": 20,
+      "min_round2_split_forgery_classical_bits": 515,
+      "min_round2_split_forgery_quantum_bits": 257.5,
+      "v13_f496_round1_shortcut_quantum_bits": 248.0,
+      "v13_f496_violated_256b_quantum_floor": true,
+      "v14_f512_round1_classical_bits": 512.0,
+      "v14_f512_round1_quantum_bits": 256.0,
+      "v14_f512_overall_classical_bits": 512.0,
+      "v14_f512_overall_quantum_bits": 256.0,
+      "v14_f512_clears_512c_256q_across_all_rounds": true
+    },
+    "mqom512_step1_fine_grained_hybrid_xl": {
+      "best_classical_bits": 512.99,
+      "best_classical_a_dreg": [
+        137,
+        27
+      ],
+      "best_quantum_bits": 319.65,
+      "best_quantum_a_dreg": [
+        246,
+        7
+      ],
+      "clears_512c_256q": true
+    },
+    "whipped_uov_minrank_and_intersection_audit": {
+      "Balanced256": {
+        "rectangular_minrank_vacuous_v_eq_m": true,
+        "beullens_intersection_ratio_n_over_o": 17.0,
+        "intersection_safe_n_over_o_ge_4": true,
+        "kipnis_shamir_minrank_classical_bits": 960,
+        "kipnis_shamir_minrank_quantum_bits": 480,
+        "clears_512c_256q_key_recovery": true
+      },
+      "Short244": {
+        "rectangular_minrank_vacuous_v_eq_m": true,
+        "beullens_intersection_ratio_n_over_o": 8.87,
+        "intersection_safe_n_over_o_ge_4": true,
+        "kipnis_shamir_minrank_classical_bits": 852,
+        "kipnis_shamir_minrank_quantum_bits": 426,
+        "clears_512c_256q_key_recovery": true
+      },
+      "Compact260": {
+        "rectangular_minrank_vacuous_v_eq_m": true,
+        "beullens_intersection_ratio_n_over_o": 24.64,
+        "intersection_safe_n_over_o_ge_4": true,
+        "kipnis_shamir_minrank_classical_bits": 996,
+        "kipnis_shamir_minrank_quantum_bits": 498,
+        "clears_512c_256q_key_recovery": true
+      },
+      "Tiny240": {
+        "rectangular_minrank_vacuous_v_eq_m": true,
+        "beullens_intersection_ratio_n_over_o": 4.0,
+        "intersection_safe_n_over_o_ge_4": true,
+        "kipnis_shamir_minrank_classical_bits": 640,
+        "kipnis_shamir_minrank_quantum_bits": 320,
+        "clears_512c_256q_key_recovery": true
+      }
+    },
+    "live_toy_f4_mq_recovery": {
+      "toy_n_m": 6,
+      "recovered_exact_solution": true,
+      "attempts": 1065
+    },
+    "live_quicksilver_round1_batching_scaling_f256": {
+      "trials": 8192,
+      "observed_false_passes": 38,
+      "expected_false_passes_1_over_256": 32.0,
+      "z_score": 1.063,
+      "confirms_inverse_field_size_scaling": true
     }
   }
 }

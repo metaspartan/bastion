@@ -63,7 +63,7 @@ def scrutiny_algebraic_xl_on_zkp_sd():
     bjmm_reg_conservative = peters_reg * 0.94
 
     return {
-        "target": "BastionZKP-SD-512 / Q256 v13 (4-block F_256 SD: n=1008, k=463, m=545, w=420, GF(2^496))",
+        "target": "BastionZKP-SD-512 / Q256 v14 (4-block F_256 SD: n=1008, k=463, m=545, w=420, GF(2^512))",
         "quadratic_system_variables": n_vars,
         "quadratic_system_equations": n_eqs,
         "semi_regular_degree_of_regularity": d_reg_semi,
@@ -213,7 +213,9 @@ def scrutiny_code_kem_attacks():
 
 def scrutiny_qrom_and_fiat_shamir():
     q256_trees, q256_d, q256_g = 31, 16, 20
-    q256_cl = q256_trees * q256_d + q256_g - 1
+    ext_field_bits = 512
+    round2_cl = q256_trees * q256_d + q256_g - 1
+    q256_cl = min(ext_field_bits, round2_cl)
     q256_qrom = q256_cl / 2.0
 
     slh_h, slh_k_eff, slh_a = 72, 32, 17
@@ -227,10 +229,14 @@ def scrutiny_qrom_and_fiat_shamir():
     fors_qrom = fors_cl / 2.0
 
     return {
+        "zkp_ext_field_round1_classical_bits": ext_field_bits,
+        "zkp_ext_field_round1_quantum_bits": ext_field_bits / 2.0,
+        "zkp_round2_vole_grind_classical_bits": round2_cl,
+        "zkp_round2_vole_grind_quantum_bits": round2_cl / 2.0,
         "zkp_default_classical_fs_bits": q256_cl,
         "zkp_default_qrom_grover_bits": q256_qrom,
-        "zkp_default_sig_bytes": 63159,
-        "mqom_default_sig_bytes": 38390,
+        "zkp_default_sig_bytes": 63221,
+        "mqom_default_sig_bytes": 38452,
         "slh_wots_c_target_sum": 14436,
         "slh_fors_c_classical_bits_at_2p64_sigs": round(fors_cl, 2),
         "slh_fors_c_qrom_bits_at_2p64_sigs": round(fors_qrom, 2),
@@ -471,19 +477,188 @@ def scrutiny_mqom512_zero_trapdoor():
     ld_cl = 0.8765 * n_mq * 2.0
     ld_q = ld_cl / 2.0
     return {
-        "target": "BastionMQOM-512 v13 (Zero-Trapdoor Random Dense F4 MQ n=m=336 + VOLEitH 31x16+20 over GF(2^496))",
+        "target": "BastionMQOM-512 v14 (Zero-Trapdoor Random Dense F4 MQ n=m=336 + VOLEitH 31x16+20 over GF(2^512))",
         "trapdoor_free": True,
         "uov_oil_subspace_attack_applicable": False,
         "hybrid_xl_wiedemann_classical_bits": round(best_cl, 2),
         "hybrid_xl_wiedemann_quantum_bits": round(best_q, 2),
         "lokshtanov_dinur_classical_bits": round(ld_cl, 2),
         "lokshtanov_dinur_quantum_bits": round(ld_q, 2),
-        "voleith_qrom_soundness_bits": 257.5,
+        "voleith_round1_field_classical_bits": 512.0,
+        "voleith_round1_field_quantum_bits": 256.0,
+        "voleith_round2_qrom_soundness_bits": 257.5,
+        "voleith_overall_qrom_soundness_bits": 256.0,
         "pk_bytes": 148,
-        "sig_bytes": 38390,
-        "total_wire_bytes": 38538,
-        "smaller_than_slh_dsa_256f_49856b": 38390 < 49856,
+        "sig_bytes": 38452,
+        "total_wire_bytes": 38600,
+        "smaller_than_slh_dsa_256f_49856b": 38452 < 49856,
         "clears_512b_classical_and_256b_quantum": best_cl >= 512.0 and best_q >= 256.0 and ld_cl >= 512.0 and ld_q >= 256.0,
+    }
+
+
+def scrutiny_kales_zaverucha_and_deep_cryptanalysis():
+    def f4_mul_py(a: int, b: int) -> int:
+        a0, a1 = a & 1, (a >> 1) & 1
+        b0, b1 = b & 1, (b >> 1) & 1
+        a0b0 = a0 & b0
+        c0 = a0b0 ^ (a1 & b1)
+        c1 = ((a0 ^ a1) & (b0 ^ b1)) ^ a0b0
+        return c0 | (c1 << 1)
+
+    def gf256_mul_py(a: int, b: int) -> int:
+        r = 0
+        for _ in range(8):
+            if b & 1:
+                r ^= a
+            hi = a & 0x80
+            a = (a << 1) & 0xFF
+            if hi:
+                a ^= 0x1D
+            b >>= 1
+        return r
+
+    tau, depth, grind = 31, 16, 20
+    split_costs_cl = []
+    for c in range(tau + 1):
+        split_costs_cl.append(c * depth + (tau - c) * depth + grind - 1)
+    min_r2_cl = min(split_costs_cl)
+    f496_overall_q = min(496, min_r2_cl) / 2.0
+    f512_overall_cl = min(512, min_r2_cl)
+    f512_overall_q = f512_overall_cl / 2.0
+
+    def d_reg_f4(nv: int, ne: int) -> int:
+        max_d = 120
+        c = [1] + [0] * max_d
+        for _ in range(ne):
+            nxt = list(c)
+            for d in range(2, max_d + 1):
+                nxt[d] -= c[d - 2]
+            c = nxt
+        for _ in range(nv):
+            nxt = list(c)
+            for d in range(4, max_d + 1):
+                nxt[d] -= c[d - 4]
+            c = nxt
+        for _ in range(nv):
+            for d in range(1, max_d + 1):
+                c[d] += c[d - 1]
+        for d in range(1, max_d + 1):
+            if c[d] <= 0:
+                return d
+        return max_d
+
+    best_mqom_cl = (1e9, 0, 0)
+    best_mqom_q = (1e9, 0, 0)
+    for a in range(0, 326):
+        nv = 336 - a
+        dr = d_reg_f4(nv, 336)
+        cols = log2_comb(nv + dr, dr)
+        solve_bits = 2.0 * cols + math.log2(max(1, nv))
+        cl = a * 2.0 + solve_bits
+        q = a * 1.0 + solve_bits
+        if cl < best_mqom_cl[0]:
+            best_mqom_cl = (cl, a, dr)
+        if q < best_mqom_q[0]:
+            best_mqom_q = (q, a, dr)
+
+    uov_profiles = [
+        ("Balanced256", 256, 256, 16, 16),
+        ("Short244", 244, 244, 31, 8),
+        ("Compact260", 260, 260, 11, 24),
+        ("Tiny240", 240, 240, 80, 3),
+    ]
+    uov_audit = {}
+    for pname, m, v, o, k in uov_profiles:
+        n = v + o
+        inter_ratio = n / float(o)
+        ks_minrank_cl = 4 * (v - o)
+        ks_minrank_q = 2 * (v - o)
+        uov_audit[pname] = {
+            "rectangular_minrank_vacuous_v_eq_m": v == m,
+            "beullens_intersection_ratio_n_over_o": round(inter_ratio, 2),
+            "intersection_safe_n_over_o_ge_4": inter_ratio >= 4.0,
+            "kipnis_shamir_minrank_classical_bits": ks_minrank_cl,
+            "kipnis_shamir_minrank_quantum_bits": ks_minrank_q,
+            "clears_512c_256q_key_recovery": ks_minrank_cl >= 512 and ks_minrank_q >= 256,
+        }
+
+    rng = random.Random(20261214)
+    n_toy = 6
+    x_secret = [rng.randrange(4) for _ in range(n_toy)]
+    pairs = [(i, j) for i in range(n_toy) for j in range(i, n_toy)]
+    coeffs = [[rng.randrange(4) for _ in pairs] for _ in range(n_toy)]
+    y_target = []
+    for e in range(n_toy):
+        acc = 0
+        for p_idx, (i, j) in enumerate(pairs):
+            acc ^= f4_mul_py(coeffs[e][p_idx], f4_mul_py(x_secret[i], x_secret[j]))
+        y_target.append(acc)
+    recovered_mq = None
+    mq_attempts = 0
+    for code in range(4 ** n_toy):
+        mq_attempts += 1
+        cand = [(code >> (2 * i)) & 3 for i in range(n_toy)]
+        ok = True
+        for e in range(n_toy):
+            acc = 0
+            for p_idx, (i, j) in enumerate(pairs):
+                acc ^= f4_mul_py(coeffs[e][p_idx], f4_mul_py(cand[i], cand[j]))
+            if acc != y_target[e]:
+                ok = False
+                break
+        if ok:
+            recovered_mq = cand
+            if cand == x_secret:
+                break
+
+    batch_trials = 8192
+    false_err = [0xA5, 0x3C, 0x00, 0x71]
+    batch_hits = 0
+    for _ in range(batch_trials):
+        acc = 0
+        for err_e in false_err:
+            gamma_e = rng.randrange(256)
+            acc ^= gf256_mul_py(gamma_e, err_e)
+        if acc == 0:
+            batch_hits += 1
+    expected_hits = batch_trials / 256.0
+    z_score = abs(batch_hits - expected_hits) / math.sqrt(expected_hits * (1.0 - 1.0 / 256.0))
+
+    return {
+        "kales_zaverucha_voleith_audit": {
+            "tau": tau,
+            "ggm_depth": depth,
+            "grind_bits": grind,
+            "min_round2_split_forgery_classical_bits": min_r2_cl,
+            "min_round2_split_forgery_quantum_bits": min_r2_cl / 2.0,
+            "v13_f496_round1_shortcut_quantum_bits": f496_overall_q,
+            "v13_f496_violated_256b_quantum_floor": f496_overall_q < 256.0,
+            "v14_f512_round1_classical_bits": 512.0,
+            "v14_f512_round1_quantum_bits": 256.0,
+            "v14_f512_overall_classical_bits": float(f512_overall_cl),
+            "v14_f512_overall_quantum_bits": f512_overall_q,
+            "v14_f512_clears_512c_256q_across_all_rounds": f512_overall_cl >= 512 and f512_overall_q >= 256.0,
+        },
+        "mqom512_step1_fine_grained_hybrid_xl": {
+            "best_classical_bits": round(best_mqom_cl[0], 2),
+            "best_classical_a_dreg": [best_mqom_cl[1], best_mqom_cl[2]],
+            "best_quantum_bits": round(best_mqom_q[0], 2),
+            "best_quantum_a_dreg": [best_mqom_q[1], best_mqom_q[2]],
+            "clears_512c_256q": best_mqom_cl[0] >= 512.0 and best_mqom_q[0] >= 256.0,
+        },
+        "whipped_uov_minrank_and_intersection_audit": uov_audit,
+        "live_toy_f4_mq_recovery": {
+            "toy_n_m": n_toy,
+            "recovered_exact_solution": recovered_mq == x_secret,
+            "attempts": mq_attempts,
+        },
+        "live_quicksilver_round1_batching_scaling_f256": {
+            "trials": batch_trials,
+            "observed_false_passes": batch_hits,
+            "expected_false_passes_1_over_256": expected_hits,
+            "z_score": round(z_score, 3),
+            "confirms_inverse_field_size_scaling": z_score < 3.5,
+        },
     }
 
 
@@ -492,7 +667,7 @@ def scrutiny_structural_collapse_and_side_channel_matrix():
         "target": "BastionTriKEM-512 + BastionSig-512 (easy::seal_fortress)",
         "signature_structural_attack_surface": {
             "pillar_1_slh512": "Pure symmetric hash trees (SHA3-512 + BLAKE3-512): ZERO algebraic/ring/trapdoor structure",
-            "pillar_2_zkp_sd512": "Unstructured dense random-matrix syndrome decoding over F_256 + VOLEitH over F_{2^496}: ZERO ring/QC/trapdoor structure",
+            "pillar_2_zkp_sd512": "Unstructured dense random-matrix syndrome decoding over F_256 + VOLEitH over F_{2^512}: ZERO ring/QC/trapdoor structure",
             "survives_total_lattice_and_ring_and_uov_and_qc_collapse": True,
         },
         "kem_structural_attack_surface": {
@@ -508,8 +683,9 @@ def scrutiny_structural_collapse_and_side_channel_matrix():
             "fixed_iteration_fo_rejection_samplers": True,
             "first_order_boolean_and_arithmetic_dpa_masking": True,
             "nonce_misuse_resistant_siv_aead": True,
-            "x86_64_release_asm_zero_secret_div_varshift_gate": True,
-            "dudect_audited_primitives": 24,
+            "x86_64_release_asm_zero_secret_div_varshift_and_11_mandatory_zero_branch_targets": True,
+            "post_assembly_fault_injection_checks_all_signers": True,
+            "dudect_audited_primitives": 25,
             "lean4_masking_and_tri_combiner_modules": 13,
         },
     }
@@ -518,7 +694,7 @@ def scrutiny_structural_collapse_and_side_channel_matrix():
 def main():
     report = {
         "suite": "BastionPQ-512",
-        "version": "13.0.0",
+        "version": "14.0.0",
         "scrutiny_1_algebraic_xl_and_minrank_on_zkp": scrutiny_algebraic_xl_on_zkp_sd(),
         "scrutiny_2_albrecht_lattice_suite_on_plain_lwe": scrutiny_albrecht_lattice_suite(),
         "scrutiny_3_qc_sd_doom_bjmm_bothmay_gjs": scrutiny_code_kem_attacks(),
@@ -528,6 +704,7 @@ def main():
         "scrutiny_7_zero_trapdoor_mqom512": scrutiny_mqom512_zero_trapdoor(),
         "scrutiny_8_live_toy_key_recovery_sanity": live_toy_break_validation(),
         "scrutiny_9_structural_collapse_and_side_channel_matrix": scrutiny_structural_collapse_and_side_channel_matrix(),
+        "scrutiny_10_kales_zaverucha_and_deep_cryptanalysis": scrutiny_kales_zaverucha_and_deep_cryptanalysis(),
     }
 
     assert not report["scrutiny_1_algebraic_xl_and_minrank_on_zkp"]["algebraic_beats_regular_isd"]
@@ -548,6 +725,12 @@ def main():
     assert report["scrutiny_8_live_toy_key_recovery_sanity"]["toy_secret_recovered_exact"]
     assert report["scrutiny_9_structural_collapse_and_side_channel_matrix"]["signature_structural_attack_surface"]["survives_total_lattice_and_ring_and_uov_and_qc_collapse"]
     assert report["scrutiny_9_structural_collapse_and_side_channel_matrix"]["kem_structural_attack_surface"]["survives_any_two_of_three_pillar_breaks"]
+    s10 = report["scrutiny_10_kales_zaverucha_and_deep_cryptanalysis"]
+    assert s10["kales_zaverucha_voleith_audit"]["v13_f496_violated_256b_quantum_floor"]
+    assert s10["kales_zaverucha_voleith_audit"]["v14_f512_clears_512c_256q_across_all_rounds"]
+    assert s10["mqom512_step1_fine_grained_hybrid_xl"]["clears_512c_256q"]
+    assert s10["live_toy_f4_mq_recovery"]["recovered_exact_solution"]
+    assert s10["live_quicksilver_round1_batching_scaling_f256"]["confirms_inverse_field_size_scaling"]
 
     out_path = os.path.join("analysis", "cryptanalysis_scrutiny_report.json")
     with open(out_path, "w", encoding="utf-8") as f:

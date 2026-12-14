@@ -174,7 +174,7 @@ fn adv_voleith_quicksilver_every_section_forgery_and_truncation() {
     assert_eq!(pk.to_bytes().len(), 609);
     let msg = b"VOLEitH+QuickSilver adversarial section tamper coverage";
     let sig = zkp_sd_sig::sign_hedged(&sk, msg, &drbg.next_64());
-    assert_eq!(sig.len(), 63_159);
+    assert_eq!(sig.len(), 63_221);
     assert!(zkp_sd_sig::verify(&pk, msg, &sig));
 
     let section_offsets = [
@@ -385,7 +385,7 @@ fn adv_voleith_q256_full_257b_qrom_and_slh_grinding_tamper() {
     let r = drbg.next_64();
     let q_sig1 = zkp_sd_sig::sign_q256_hedged(&z_sk, msg, &r);
     let q_sig2 = zkp_sd_sig::sign_q256_hedged(&z_sk, msg, &r);
-    assert_eq!(q_sig1.len(), 63_159);
+    assert_eq!(q_sig1.len(), 63_221);
     assert_eq!(q_sig1, q_sig2);
     assert!(zkp_sd_sig::verify_q256(&z_pk, msg, &q_sig1));
     assert!(!zkp_sd_sig::verify(&z_pk, msg, &q_sig1));
@@ -618,7 +618,7 @@ fn adv_dual_mq_512_independent_family_anti_stripping_and_context_binding() {
     let msg = b"BastionDualMQ-512 dual-family 100% lattice-free payload";
     let ctx = b"CTX-DUALMQ-v9";
     let sig = bastion_pq::dual_mq_sig::sign_hedged(&sk1, ctx, msg, &drbg.next_64());
-    assert_eq!(sig.len(), 63_703);
+    assert_eq!(sig.len(), 63_765);
     assert!(bastion_pq::dual_mq_sig::verify(&pk1, ctx, msg, &sig));
     assert!(!bastion_pq::dual_mq_sig::verify(&pk2, ctx, msg, &sig));
     assert!(!bastion_pq::dual_mq_sig::verify(&pk1, b"WRONG-CTX", msg, &sig));
@@ -2024,21 +2024,21 @@ fn adv_mqom_512_zero_trapdoor_39kb_determinism_section_tamper_and_cross_key() {
     assert_eq!(pk1_rt.compact_commitment(), pk1.compact_commitment());
     assert!(format!("{:?}", sk1).contains("REDACTED"));
 
-    let msg = b"BastionMQOM-512 v13 zero-trapdoor 38,390 B F4 VOLEitH MQ signature";
+    let msg = b"BastionMQOM-512 v14 zero-trapdoor 38,452 B F4 VOLEitH MQ signature";
     let sig1 = bastion_pq::mqom_sig::sign_hedged(&sk1, msg, &r);
     let sig1_b = bastion_pq::mqom_sig::sign_hedged(&sk1_b, msg, &r);
-    assert_eq!(sig1.len(), 38_390);
+    assert_eq!(sig1.len(), 38_452);
     assert_eq!(sig1, sig1_b);
     assert!(bastion_pq::mqom_sig::verify(&pk1_rt, msg, &sig1));
     assert!(!bastion_pq::mqom_sig::verify(&pk2, msg, &sig1));
     assert!(!bastion_pq::mqom_sig::verify(&pk1_rt, b"tampered", &sig1));
 
-    for pos in [0usize, 64, 128, 136, 198, 282, 4600, 15000, 37300, 38_389] {
+    for pos in [0usize, 64, 128, 136, 198, 282, 4600, 15000, 37300, 38_451] {
         let mut forged = sig1.clone();
         forged[pos] ^= 0x01;
         assert!(!bastion_pq::mqom_sig::verify(&pk1_rt, msg, &forged));
     }
-    assert!(!bastion_pq::mqom_sig::verify(&pk1_rt, msg, &sig1[..38_389]));
+    assert!(!bastion_pq::mqom_sig::verify(&pk1_rt, msg, &sig1[..38_451]));
     assert!(!bastion_pq::mqom_sig::verify(&pk1_rt, msg, &[]));
-    assert!(!bastion_pq::mqom_sig::verify(&pk1_rt, msg, &vec![0u8; 38_390]));
+    assert!(!bastion_pq::mqom_sig::verify(&pk1_rt, msg, &vec![0u8; 38_452]));
 }

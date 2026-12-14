@@ -795,6 +795,14 @@ fn emit_lean_check_json() {
     }
     let c496 = zkp_sd_sig::f496_mul(&a496, &b496);
 
+    let mut a512 = [0u8; zkp_sd_sig::F512_BYTES];
+    let mut b512 = [0u8; zkp_sd_sig::F512_BYTES];
+    for i in 0..zkp_sd_sig::F512_BYTES {
+        a512[i] = ((i * 47 + 11) & 0xFF) as u8;
+        b512[i] = ((i * 89 + 191) & 0xFF) as u8;
+    }
+    let c512 = zkp_sd_sig::f512_mul(&a512, &b512);
+
     let vals14: [u16; 8] = [
         plain_lwe_kem::round_14bit(0),
         plain_lwe_kem::round_14bit(1234),
@@ -895,6 +903,7 @@ fn emit_lean_check_json() {
     println!("  \"gf256_invs\": \"{}\",", to_hex(&gf256_invs));
     println!("  \"f264_mul\": \"{}\",", to_hex(&c264));
     println!("  \"f496_mul\": \"{}\",", to_hex(&c496));
+    println!("  \"f512_mul\": \"{}\",", to_hex(&c512));
     println!("  \"f520_mul\": \"{}\",", to_hex(&c520));
     println!("  \"pack14_hex\": \"{}\",", to_hex(&packed14));
     println!(
@@ -1282,6 +1291,16 @@ fn run_timing_audit() -> Result<(), String> {
             black_box(zkp_sd_sig::f496_mul(black_box(a), black_box(b)));
         },
     );
+    let zero512 = [0u8; zkp_sd_sig::F512_BYTES];
+    let high512 = [0xFFu8; zkp_sd_sig::F512_BYTES];
+    let t_f512_mul = measure_dudect(
+        1000,
+        8,
+        |cls, _| if cls { (high512, high512) } else { (zero512, zero512) },
+        |(a, b)| {
+            black_box(zkp_sd_sig::f512_mul(black_box(a), black_box(b)));
+        },
+    );
     let r9410_lo = [0u16; 40];
     let r9410_hi = [65535u16; 40];
     let t_radix9410 = measure_dudect(
@@ -1319,6 +1338,7 @@ fn run_timing_audit() -> Result<(), String> {
     println!("  \"ct_gf256_inv_t\": {:.3},", t_gf256_inv);
     println!("  \"f264_mul_t\": {:.3},", t_f264_mul);
     println!("  \"f496_mul_t\": {:.3},", t_f496_mul);
+    println!("  \"f512_mul_t\": {:.3},", t_f512_mul);
     println!("  \"f520_mul_t\": {:.3},", t_f520_mul);
     println!("  \"ct_eq_64b_t\": {:.3},", t_ct_eq);
     println!("  \"rs_decode_0err_vs_31err_t\": {:.3},", t_rs_decode);
@@ -1344,6 +1364,7 @@ fn run_timing_audit() -> Result<(), String> {
         t_gf256_inv.abs(),
         t_f264_mul.abs(),
         t_f496_mul.abs(),
+        t_f512_mul.abs(),
         t_f520_mul.abs(),
         t_ct_eq.abs(),
         t_rs_decode.abs(),
@@ -1365,7 +1386,7 @@ fn run_timing_audit() -> Result<(), String> {
     ]
     .into_iter()
     .fold(0.0f64, f64::max);
-    println!("  \"audited_primitives\": 24,");
+    println!("  \"audited_primitives\": 25,");
     println!("  \"max_abs_t\": {:.3},", max_abs);
     println!("  \"passed_dudect_4_5\": {}", max_abs < 4.5);
     println!("}}");

@@ -348,4 +348,29 @@ theorem bastion_voleith_v13_f496_zkp_and_f4_mqom :
     38538 < 49856 := by
   decide
 
+theorem kales_zaverucha_split_forgery_universal :
+    ∀ c : Nat, c ≤ 31 → c * 16 + (31 - c) * 16 + 20 - 1 = 515 := by
+  intro c hc
+  omega
+
+set_option exponentiation.threshold 512 in
+theorem bastion_voleith_v14_f512_kales_zaverucha :
+    64 * 8 = 512 ∧
+    31 * 16 = 496 ∧
+    31 * 16 + 20 - 1 = 515 ∧
+    Nat.min 512 515 = 512 ∧
+    512 / 2 = 256 ∧
+    256 > 239 ∧
+    883 + 64 = 947 ∧
+    136 + 64 + 883 + 30 * 947 + 31 * (16 * 64 + 64) = 63221 ∧
+    63221 < 63531 ∧
+    609 + 63221 = 63830 ∧
+    84 + 64 = 148 ∧
+    136 + 64 + 84 + 30 * 148 + 31 * (16 * 64 + 64) = 38452 ∧
+    38452 < 39599 ∧
+    148 + 38452 = 38600 ∧
+    38600 < 39783 ∧
+    38600 < 49856 := by
+  decide
+
 end BastionProofs.HypercubeMpc

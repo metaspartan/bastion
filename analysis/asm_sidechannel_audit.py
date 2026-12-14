@@ -33,11 +33,12 @@ SECRET_NO_VARSHIFT_FUNCTIONS = [
     "positions_to_poly",
     "sample_error_pair",
     "gf256_inv_ct",
-    "gf256_mul_ct",
+    "gf256_mul_ct_for_audit",
     "gf16_inv_ct",
-    "gf16_mul_ct",
+    "gf16_mul_ct_for_audit",
     "f264_mul",
     "f496_mul",
+    "f512_mul",
     "f520_mul",
     "rs_decode_block_ct",
     "solve_linear_gf16_ct",
@@ -50,7 +51,7 @@ SECRET_NO_VARSHIFT_FUNCTIONS = [
     "decode_half_leech_ct",
     "compress_ct_9410",
     "decompress_ct_9410",
-    "f4_mul_ct",
+    "f4_mul_ct_for_audit",
     "f4_to_f256_ct",
     "f16_to_f256_ct",
 ]
@@ -58,14 +59,15 @@ SECRET_NO_VARSHIFT_FUNCTIONS = [
 ZERO_BRANCH_FUNCTIONS = [
     "gf256_inv_ct",
     "gf16_inv_ct",
-    "gf256_mul_ct",
-    "gf16_mul_ct",
-    "f4_mul_ct",
+    "gf256_mul_ct_for_audit",
+    "gf16_mul_ct_for_audit",
+    "f4_mul_ct_for_audit",
     "f4_to_f256_ct",
     "f16_to_f256_ct",
     "compress_ct_9410",
     "decompress_ct_9410",
     "ct_bit_u64",
+    "leech24_decode_ct",
 ]
 
 ZEROIZE_FUNCTIONS = [
@@ -216,6 +218,7 @@ def audit_functions(funcs):
                 }
 
     missing_zeroize = [z for z in ZEROIZE_FUNCTIONS if z not in zeroize_checks]
+    missing_branch_targets = [t for t in ZERO_BRANCH_FUNCTIONS if t not in matched_branch_targets]
     zeroize_failures = [
         z
         for z, info in zeroize_checks.items()
@@ -227,11 +230,10 @@ def audit_functions(funcs):
         and len(div_violations) == 0
         and len(varshift_violations) == 0
         and len(branch_violations) == 0
+        and len(missing_branch_targets) == 0
         and len(missing_zeroize) == 0
         and len(zeroize_failures) == 0
-        and "ct_bit_u64" in matched_branch_targets
-        and "gf256_inv_ct" in matched_branch_targets
-        and "gf16_inv_ct" in matched_branch_targets
+        and "f512_mul" in matched_varshift_targets
     )
 
     return {
@@ -241,6 +243,7 @@ def audit_functions(funcs):
         "audited_secret_functions": audited_secret_funcs,
         "matched_varshift_targets": sorted(matched_varshift_targets),
         "matched_branch_targets": sorted(matched_branch_targets),
+        "missing_branch_targets": missing_branch_targets,
         "div_violations": div_violations,
         "varshift_violations": varshift_violations,
         "branch_violations": branch_violations,

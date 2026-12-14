@@ -1,5 +1,5 @@
 name: BastionPQ-512
-version: 13.0.0
+version: 14.0.0
 maturity: experimental-research-prototype
 type: hybrid-pqc-suite
 claimed-nist-level: 5+
@@ -87,30 +87,30 @@ signatures:
     structured-ring-free: true
     length-public-key: 148
     length-secret-key: 64
-    length-signature-exact: 38390
-    length-wire-pk-plus-sig: 38538
+    length-signature-exact: 38452
+    length-wire-pk-plus-sig: 38600
     assumptions:
-      - Zero-Trapdoor Random Dense F4 MQ (n=336, m=336; 514.9b C / 319.9b Q Hybrid XL-Wiedemann, 589.0b C / 294.5b Q Lokshtanov-Dinur) + QuickSilver VOLEitH over GF(2^496) (31 trees x depth 16 + 20b grind, 257.5b QROM FS)
+      - Zero-Trapdoor Random Dense F4 MQ (n=336, m=336; 514.9b C / 319.9b Q Hybrid XL-Wiedemann, 589.0b C / 294.5b Q Lokshtanov-Dinur) + QuickSilver VOLEitH over GF(2^512) (31 trees x depth 16 + 20b grind, 512.0b C / 256.0b Q Kales-Zaverucha Round-1+Round-2)
   - name: BastionZKP-SD-512
     profile: ZeroLattice
     lattice-free: true
     structured-ring-free: true
     length-public-key: 609
     length-secret-key: 64
-    length-signature-exact: 63159
-    length-wire-pk-plus-sig: 63768
+    length-signature-exact: 63221
+    length-wire-pk-plus-sig: 63830
     assumptions:
-      - VOLEitH + QuickSilver over 4-Block F256 SD (n=1008, k=463, w=420, 31 trees x depth 16 + 20b grind, zero-h1, GF(2^496), 257.5b QROM FS / 259.3b Q RegBJMM)
+      - VOLEitH + QuickSilver over 4-Block F256 SD (n=1008, k=463, w=420, 31 trees x depth 16 + 20b grind, zero-h1, GF(2^512), 512.0b C / 256.0b Q Kales-Zaverucha / 259.3b Q RegBJMM)
   - name: BastionZKP-SD-512-Q256
     profile: ZeroLattice
     lattice-free: true
     structured-ring-free: true
     length-public-key: 609
     length-secret-key: 64
-    length-signature-exact: 63159
-    length-wire-pk-plus-sig: 63768
+    length-signature-exact: 63221
+    length-wire-pk-plus-sig: 63830
     assumptions:
-      - VOLEitH + QuickSilver over 4-Block F256 SD (n=1008, k=463, w=420, 31 trees x depth 16 + 20b grind, zero-h1, GF(2^496), 257.5b QROM FS / 259.3b Q RegBJMM)
+      - VOLEitH + QuickSilver over 4-Block F256 SD (n=1008, k=463, w=420, 31 trees x depth 16 + 20b grind, zero-h1, GF(2^512), 512.0b C / 256.0b Q Kales-Zaverucha / 259.3b Q RegBJMM)
   - name: BastionMQ-512
     profile: ZeroLattice
     lattice-free: true
@@ -129,14 +129,14 @@ signatures:
     length-public-key-compact: 64
     length-public-key-full: 737
     length-secret-key: 64
-    length-signature-exact: 132775
-    length-wire-self-contained-pk-plus-sig: 133512
+    length-signature-exact: 132837
+    length-wire-self-contained-pk-plus-sig: 133574
     assumptions:
       - Dual-Hash Stateless Hypertree WOTS-512+C / FORS+C (SHA3-512 + BLAKE3-512, n=64, h=72, d=8, w=512, a=17, k=31+1, 69608 B)
-      - VOLEitH + QuickSilver 4-Block F256 SD (63159 B, 257.5b QROM)
+      - VOLEitH + QuickSilver 4-Block F256 SD (63221 B, 512.0b C / 256.0b Q Kales-Zaverucha)
 implementations:
   - name: clean-rust-c99-abi
-    version: 13.0.0
+    version: 14.0.0
     zero-lattice-build-flag: cargo build -p bastion-pq --no-default-features
     supported-platforms:
       - architecture: x86_64

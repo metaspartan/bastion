@@ -1,6 +1,6 @@
 use crate::ct::{ct_barrier_u8, ct_eq, gf256_mul_ct, zeroize_bytes};
 use crate::hash::{bastion_hash_512_chunks, bastion_tweak_512, bastion_xof_chunks};
-use crate::zkp_sd_sig::{f496_mul, F496, F496_BYTES};
+use crate::zkp_sd_sig::{f512_mul, F512, F512_BYTES};
 
 pub const MQOM_N: usize = 336;
 pub const MQOM_M: usize = 336;
@@ -15,9 +15,9 @@ pub const MQOM_GGM_DEPTH: usize = 16;
 pub const MQOM_PARTIES: usize = 1 << MQOM_GGM_DEPTH;
 pub const MQOM_GRIND_BITS: usize = 20;
 pub const MQOM_DELTA_BITS: usize = MQOM_TREES * MQOM_GGM_DEPTH;
-pub const MQOM_VOLE_BYTES: usize = MQOM_WITNESS_BYTES + F496_BYTES;
+pub const MQOM_VOLE_BYTES: usize = MQOM_WITNESS_BYTES + F512_BYTES;
 pub const MQOM_SIG_BYTES: usize = 136
-    + F496_BYTES
+    + F512_BYTES
     + MQOM_WITNESS_BYTES
     + (MQOM_TREES - 1) * MQOM_VOLE_BYTES
     + MQOM_TREES * (MQOM_GGM_DEPTH * 64 + 64);
@@ -34,14 +34,19 @@ pub fn f4_mul_ct(a: u8, b: u8) -> u8 {
     c0 | (c1 << 1)
 }
 
-#[inline]
+#[inline(never)]
+pub fn f4_mul_ct_for_audit(a: u8, b: u8) -> u8 {
+    f4_mul_ct(a, b)
+}
+
+#[inline(never)]
 pub fn f4_to_f256_ct(x: u8) -> u8 {
     let b0 = 0u8.wrapping_sub(x & 1);
     let b1 = 0u8.wrapping_sub((x >> 1) & 1);
     (b0 & 0x01) ^ (b1 & 0xD6)
 }
 
-#[inline]
+#[inline(never)]
 pub fn f16_to_f256_ct(x: u8) -> u8 {
     let b0 = 0u8.wrapping_sub(x & 1);
     let b1 = 0u8.wrapping_sub((x >> 1) & 1);
@@ -51,36 +56,36 @@ pub fn f16_to_f256_ct(x: u8) -> u8 {
 }
 
 #[inline]
-fn f496_xor_inplace(dst: &mut F496, src: &F496) {
-    for i in 0..F496_BYTES {
+fn f512_xor_inplace(dst: &mut F512, src: &F512) {
+    for i in 0..F512_BYTES {
         dst[i] ^= src[i];
     }
 }
 
 #[inline]
-fn f496_mul_f8(a: &F496, s: u8) -> F496 {
-    let mut out = [0u8; F496_BYTES];
-    for i in 0..F496_BYTES {
+fn f512_mul_f8(a: &F512, s: u8) -> F512 {
+    let mut out = [0u8; F512_BYTES];
+    for i in 0..F512_BYTES {
         out[i] = gf256_mul_ct(a[i], s);
     }
     out
 }
 
 #[inline]
-fn f496_xor_mul_f8(dst: &mut F496, src: &F496, s: u8) {
-    for i in 0..F496_BYTES {
+fn f512_xor_mul_f8(dst: &mut F512, src: &F512, s: u8) {
+    for i in 0..F512_BYTES {
         dst[i] ^= gf256_mul_ct(src[i], s);
     }
 }
 
 #[inline]
-fn f496_mul_y(a: &F496) -> F496 {
-    let mut out = [0u8; F496_BYTES];
-    let hi = a[F496_BYTES - 1];
-    out[1..F496_BYTES].copy_from_slice(&a[..F496_BYTES - 1]);
-    out[2] ^= hi;
-    out[1] ^= hi;
-    out[0] ^= gf256_mul_ct(hi, 0x2B);
+fn f512_mul_y(a: &F512) -> F512 {
+    let mut out = [0u8; F512_BYTES];
+    let hi = a[F512_BYTES - 1];
+    out[1..F512_BYTES].copy_from_slice(&a[..F512_BYTES - 1]);
+    out[5] ^= hi;
+    out[3] ^= hi;
+    out[0] ^= gf256_mul_ct(hi, 0x07);
     out
 }
 
@@ -91,7 +96,7 @@ fn get_crumb(bytes: &[u8], idx: usize) -> u8 {
 
 fn expand_eq_coeffs(seed_mq: &[u8; 64], eq_idx: usize, out: &mut [u8]) {
     let idx_bytes = (eq_idx as u32).to_le_bytes();
-    bastion_xof_chunks(b"BASTION-MQOM-EQ-v13", &[seed_mq, &idx_bytes], out);
+    bastion_xof_chunks(b"BASTION-MQOM-EQ-v14", &[seed_mq, &idx_bytes], out);
 }
 
 fn eval_mq_f4(seed_mq: &[u8; 64], x_packed: &[u8; MQOM_WITNESS_BYTES]) -> [u8; MQOM_Y_BYTES] {
@@ -156,14 +161,14 @@ fn ggm_expand_tree(salt: &[u8; 64], tree: u32, root: &[u8; 64]) -> Vec<[u8; 64]>
         let idx_bytes = (idx as u32).to_le_bytes();
         parent = nodes[idx];
         nodes[2 * idx] = bastion_tweak_512(
-            b"BASTION-MQOM-GGML-v13",
+            b"BASTION-MQOM-GGML-v14",
             salt,
             &t_bytes,
             &idx_bytes,
             &parent,
         );
         nodes[2 * idx + 1] = bastion_tweak_512(
-            b"BASTION-MQOM-GGMR-v13",
+            b"BASTION-MQOM-GGMR-v14",
             salt,
             &t_bytes,
             &idx_bytes,
@@ -205,14 +210,14 @@ fn ggm_reconstruct_leaves(
             let idx_bytes = (node_idx as u32).to_le_bytes();
             let parent = nodes[node_idx];
             nodes[2 * node_idx] = bastion_tweak_512(
-                b"BASTION-MQOM-GGML-v13",
+                b"BASTION-MQOM-GGML-v14",
                 salt,
                 &t_bytes,
                 &idx_bytes,
                 &parent,
             );
             nodes[2 * node_idx + 1] = bastion_tweak_512(
-                b"BASTION-MQOM-GGMR-v13",
+                b"BASTION-MQOM-GGMR-v14",
                 salt,
                 &t_bytes,
                 &idx_bytes,
@@ -229,7 +234,7 @@ fn expand_leaf_tape(salt: &[u8; 64], tree: u32, leaf: u32, seed: &[u8; 64], out:
     let t_bytes = tree.to_le_bytes();
     let l_bytes = leaf.to_le_bytes();
     bastion_xof_chunks(
-        b"BASTION-MQOM-TAPE-v13",
+        b"BASTION-MQOM-TAPE-v14",
         &[salt, &t_bytes, &l_bytes, seed],
         out,
     );
@@ -252,7 +257,7 @@ fn check_pow_zero(h2: &[u8; 64], grind_bits: usize) -> bool {
     true
 }
 
-fn grind_h2(h1: &[u8; 64], a1: &F496, a0: &F496) -> (u64, [u8; 64]) {
+fn grind_h2(h1: &[u8; 64], a1: &F512, a0: &F512) -> (u64, [u8; 64]) {
     let threads = std::thread::available_parallelism()
         .map(|n| n.get())
         .unwrap_or(1)
@@ -269,7 +274,7 @@ fn grind_h2(h1: &[u8; 64], a1: &F496, a0: &F496) -> (u64, [u8; 64]) {
                     for ctr in start..end {
                         let ctr_bytes = ctr.to_le_bytes();
                         let h2 = bastion_hash_512_chunks(
-                            b"BASTION-MQOM-CH2-v13",
+                            b"BASTION-MQOM-CH2-v14",
                             &[h1, a1, a0, &ctr_bytes],
                         );
                         if check_pow_zero(&h2, MQOM_GRIND_BITS) {
@@ -290,19 +295,22 @@ fn grind_h2(h1: &[u8; 64], a1: &F496, a0: &F496) -> (u64, [u8; 64]) {
     }
 }
 
-fn derive_gammas(h1: &[u8; 64]) -> Vec<F496> {
-    let mut raw = vec![0u8; MQOM_M * F496_BYTES];
-    bastion_xof_chunks(b"BASTION-MQOM-GAMMA-v13", &[h1], &mut raw);
-    let mut out = vec![[0u8; F496_BYTES]; MQOM_M];
+fn derive_gammas(h1: &[u8; 64]) -> Vec<F512> {
+    let mut raw = vec![0u8; MQOM_M * F512_BYTES];
+    bastion_xof_chunks(b"BASTION-MQOM-GAMMA-v14", &[h1], &mut raw);
+    let mut out = vec![[0u8; F512_BYTES]; MQOM_M];
     for e in 0..MQOM_M {
-        out[e].copy_from_slice(&raw[e * F496_BYTES..(e + 1) * F496_BYTES]);
+        out[e].copy_from_slice(&raw[e * F512_BYTES..(e + 1) * F512_BYTES]);
     }
     out
 }
 
-fn derive_delta(h2: &[u8; 64]) -> (Vec<usize>, F496) {
-    let mut elem = [0u8; F496_BYTES];
-    bastion_xof_chunks(b"BASTION-MQOM-DELTA-v13", &[h2], &mut elem);
+fn derive_delta(h2: &[u8; 64]) -> (Vec<usize>, F512) {
+    let mut elem = [0u8; F512_BYTES];
+    bastion_xof_chunks(b"BASTION-MQOM-DELTA-v14", &[h2], &mut elem);
+    for p in MQOM_DELTA_BITS..(F512_BYTES * 8) {
+        elem[p >> 3] &= !(1u8 << (p & 7));
+    }
     if elem.iter().all(|&b| b == 0) {
         elem[0] = 1;
     }
@@ -319,9 +327,9 @@ fn derive_delta(h2: &[u8; 64]) -> (Vec<usize>, F496) {
     (indices, elem)
 }
 
-fn combine_vole_columns_mqom(cols: &[Vec<u8>]) -> (Vec<F496>, Vec<F496>) {
-    let mut x_tags = vec![[0u8; F496_BYTES]; MQOM_N];
-    let mut mask_tags = vec![[0u8; F496_BYTES]; F496_BYTES];
+fn combine_vole_columns_mqom(cols: &[Vec<u8>]) -> (Vec<F512>, Vec<F512>) {
+    let mut x_tags = vec![[0u8; F512_BYTES]; MQOM_N];
+    let mut mask_tags = vec![[0u8; F512_BYTES]; F512_BYTES];
     for p in 0..MQOM_DELTA_BITS {
         let byte_idx = p >> 3;
         let basis_f8 = 1u8 << (p & 7);
@@ -331,30 +339,30 @@ fn combine_vole_columns_mqom(cols: &[Vec<u8>]) -> (Vec<F496>, Vec<F496>) {
             let emb = f4_to_f256_ct(c);
             x_tags[i][byte_idx] ^= gf256_mul_ct(basis_f8, emb);
         }
-        for m in 0..F496_BYTES {
+        for m in 0..F512_BYTES {
             mask_tags[m][byte_idx] ^= gf256_mul_ct(basis_f8, col[MQOM_WITNESS_BYTES + m]);
         }
     }
     (x_tags, mask_tags)
 }
 
-fn horner_combine_mask(tags: &[F496]) -> F496 {
-    let mut acc = [0u8; F496_BYTES];
-    for m in (0..F496_BYTES).rev() {
-        acc = f496_mul_y(&acc);
-        f496_xor_inplace(&mut acc, &tags[m]);
+fn horner_combine_mask(tags: &[F512]) -> F512 {
+    let mut acc = [0u8; F512_BYTES];
+    for m in (0..F512_BYTES).rev() {
+        acc = f512_mul_y(&acc);
+        f512_xor_inplace(&mut acc, &tags[m]);
     }
     acc
 }
 
 fn eval_prover_quicksilver(
     seed_mq: &[u8; 64],
-    gammas: &[F496],
-    m_tags: &[F496],
+    gammas: &[F512],
+    m_tags: &[F512],
     x_emb: &[u8; MQOM_N],
-) -> (F496, F496) {
-    let mut mm_pairs = vec![[0u8; F496_BYTES]; MQOM_PAIRS];
-    let mut mx_pairs = vec![[0u8; F496_BYTES]; MQOM_PAIRS];
+) -> (F512, F512) {
+    let mut mm_pairs = vec![[0u8; F512_BYTES]; MQOM_PAIRS];
+    let mut mx_pairs = vec![[0u8; F512_BYTES]; MQOM_PAIRS];
 
     let threads = std::thread::available_parallelism()
         .map(|n| n.get())
@@ -386,9 +394,9 @@ fn eval_prover_quicksilver(
                     let idx = start + local;
                     let i = io_ref[idx] as usize;
                     let j = jo_ref[idx] as usize;
-                    mm_chunk[local] = f496_mul(&m_tags[i], &m_tags[j]);
-                    let mut mx = f496_mul_f8(&m_tags[i], x_emb[j]);
-                    f496_xor_mul_f8(&mut mx, &m_tags[j], x_emb[i]);
+                    mm_chunk[local] = f512_mul(&m_tags[i], &m_tags[j]);
+                    let mut mx = f512_mul_f8(&m_tags[i], x_emb[j]);
+                    f512_xor_mul_f8(&mut mx, &m_tags[j], x_emb[i]);
                     mx_chunk[local] = mx;
                     zeroize_bytes(&mut mx);
                 }
@@ -400,42 +408,42 @@ fn eval_prover_quicksilver(
     let eqs_per_thread = (MQOM_M + threads - 1) / threads;
     let mm_ref = &mm_pairs;
     let mx_ref = &mx_pairs;
-    let mut partials = vec![([0u8; F496_BYTES], [0u8; F496_BYTES]); threads];
+    let mut partials = vec![([0u8; F512_BYTES], [0u8; F512_BYTES]); threads];
     std::thread::scope(|s| {
         for (tid, slot) in partials.iter_mut().enumerate() {
             let start_e = tid * eqs_per_thread;
             let end_e = (start_e + eqs_per_thread).min(MQOM_M);
             s.spawn(move || {
                 let mut raw = vec![0u8; eq_bytes];
-                let mut a0_loc = [0u8; F496_BYTES];
-                let mut a1_loc = [0u8; F496_BYTES];
+                let mut a0_loc = [0u8; F512_BYTES];
+                let mut a1_loc = [0u8; F512_BYTES];
                 for e in start_e..end_e {
                     expand_eq_coeffs(seed_mq, e, &mut raw);
-                    let mut b0 = [[0u8; F496_BYTES]; 4];
-                    let mut b1 = [[0u8; F496_BYTES]; 4];
+                    let mut b0 = [[0u8; F512_BYTES]; 4];
+                    let mut b1 = [[0u8; F512_BYTES]; 4];
                     for k in 0..MQOM_PAIRS {
                         let c = get_crumb(&raw, k) as usize;
                         if c != 0 {
-                            f496_xor_inplace(&mut b0[c], &mm_ref[k]);
-                            f496_xor_inplace(&mut b1[c], &mx_ref[k]);
+                            f512_xor_inplace(&mut b0[c], &mm_ref[k]);
+                            f512_xor_inplace(&mut b1[c], &mx_ref[k]);
                         }
                     }
                     let mut eq0 = b0[1];
-                    f496_xor_inplace(&mut eq0, &b0[3]);
+                    f512_xor_inplace(&mut eq0, &b0[3]);
                     let mut w0 = b0[2];
-                    f496_xor_inplace(&mut w0, &b0[3]);
-                    f496_xor_mul_f8(&mut eq0, &w0, 0xD6);
+                    f512_xor_inplace(&mut w0, &b0[3]);
+                    f512_xor_mul_f8(&mut eq0, &w0, 0xD6);
 
                     let mut eq1 = b1[1];
-                    f496_xor_inplace(&mut eq1, &b1[3]);
+                    f512_xor_inplace(&mut eq1, &b1[3]);
                     let mut w1 = b1[2];
-                    f496_xor_inplace(&mut w1, &b1[3]);
-                    f496_xor_mul_f8(&mut eq1, &w1, 0xD6);
+                    f512_xor_inplace(&mut w1, &b1[3]);
+                    f512_xor_mul_f8(&mut eq1, &w1, 0xD6);
 
-                    let mut t0 = f496_mul(&gammas[e], &eq0);
-                    let mut t1 = f496_mul(&gammas[e], &eq1);
-                    f496_xor_inplace(&mut a0_loc, &t0);
-                    f496_xor_inplace(&mut a1_loc, &t1);
+                    let mut t0 = f512_mul(&gammas[e], &eq0);
+                    let mut t1 = f512_mul(&gammas[e], &eq1);
+                    f512_xor_inplace(&mut a0_loc, &t0);
+                    f512_xor_inplace(&mut a1_loc, &t1);
                     zeroize_bytes(&mut eq0);
                     zeroize_bytes(&mut eq1);
                     zeroize_bytes(&mut w0);
@@ -456,11 +464,11 @@ fn eval_prover_quicksilver(
         }
     });
 
-    let mut a0_sum = [0u8; F496_BYTES];
-    let mut a1_sum = [0u8; F496_BYTES];
+    let mut a0_sum = [0u8; F512_BYTES];
+    let mut a1_sum = [0u8; F512_BYTES];
     for (p0, p1) in &mut partials {
-        f496_xor_inplace(&mut a0_sum, p0);
-        f496_xor_inplace(&mut a1_sum, p1);
+        f512_xor_inplace(&mut a0_sum, p0);
+        f512_xor_inplace(&mut a1_sum, p1);
         zeroize_bytes(p0);
         zeroize_bytes(p1);
     }
@@ -473,8 +481,8 @@ fn eval_prover_quicksilver(
     (a0_sum, a1_sum)
 }
 
-fn eval_verifier_quicksilver(seed_mq: &[u8; 64], gammas: &[F496], k_tags: &[F496]) -> F496 {
-    let mut kk_pairs = vec![[0u8; F496_BYTES]; MQOM_PAIRS];
+fn eval_verifier_quicksilver(seed_mq: &[u8; 64], gammas: &[F512], k_tags: &[F512]) -> F512 {
+    let mut kk_pairs = vec![[0u8; F512_BYTES]; MQOM_PAIRS];
     let mut i_of_pair = vec![0u16; MQOM_PAIRS];
     let mut j_of_pair = vec![0u16; MQOM_PAIRS];
     let mut p = 0usize;
@@ -500,7 +508,7 @@ fn eval_verifier_quicksilver(seed_mq: &[u8; 64], gammas: &[F496], k_tags: &[F496
                     let idx = start + local;
                     let i = io_ref[idx] as usize;
                     let j = jo_ref[idx] as usize;
-                    kk_chunk[local] = f496_mul(&k_tags[i], &k_tags[j]);
+                    kk_chunk[local] = f512_mul(&k_tags[i], &k_tags[j]);
                 }
             });
         }
@@ -509,39 +517,39 @@ fn eval_verifier_quicksilver(seed_mq: &[u8; 64], gammas: &[F496], k_tags: &[F496
     let eq_bytes = (MQOM_PAIRS + 3) / 4;
     let eqs_per_thread = (MQOM_M + threads - 1) / threads;
     let kk_ref = &kk_pairs;
-    let mut partials = vec![[0u8; F496_BYTES]; threads];
+    let mut partials = vec![[0u8; F512_BYTES]; threads];
     std::thread::scope(|s| {
         for (tid, slot) in partials.iter_mut().enumerate() {
             let start_e = tid * eqs_per_thread;
             let end_e = (start_e + eqs_per_thread).min(MQOM_M);
             s.spawn(move || {
                 let mut raw = vec![0u8; eq_bytes];
-                let mut acc_loc = [0u8; F496_BYTES];
+                let mut acc_loc = [0u8; F512_BYTES];
                 for e in start_e..end_e {
                     expand_eq_coeffs(seed_mq, e, &mut raw);
-                    let mut b = [[0u8; F496_BYTES]; 4];
+                    let mut b = [[0u8; F512_BYTES]; 4];
                     for k in 0..MQOM_PAIRS {
                         let c = get_crumb(&raw, k) as usize;
                         if c != 0 {
-                            f496_xor_inplace(&mut b[c], &kk_ref[k]);
+                            f512_xor_inplace(&mut b[c], &kk_ref[k]);
                         }
                     }
                     let mut eq_val = b[1];
-                    f496_xor_inplace(&mut eq_val, &b[3]);
+                    f512_xor_inplace(&mut eq_val, &b[3]);
                     let mut w = b[2];
-                    f496_xor_inplace(&mut w, &b[3]);
-                    f496_xor_mul_f8(&mut eq_val, &w, 0xD6);
-                    let term = f496_mul(&gammas[e], &eq_val);
-                    f496_xor_inplace(&mut acc_loc, &term);
+                    f512_xor_inplace(&mut w, &b[3]);
+                    f512_xor_mul_f8(&mut eq_val, &w, 0xD6);
+                    let term = f512_mul(&gammas[e], &eq_val);
+                    f512_xor_inplace(&mut acc_loc, &term);
                 }
                 *slot = acc_loc;
             });
         }
     });
 
-    let mut total = [0u8; F496_BYTES];
+    let mut total = [0u8; F512_BYTES];
     for p_acc in &partials {
-        f496_xor_inplace(&mut total, p_acc);
+        f512_xor_inplace(&mut total, p_acc);
     }
     total
 }
@@ -572,7 +580,7 @@ impl MqomPublicKey {
     }
 
     pub fn compact_commitment(&self) -> [u8; 64] {
-        bastion_hash_512_chunks(b"BASTION-MQOM-PK-COMMIT-v13", &[&self.seed_mq, &self.y_packed])
+        bastion_hash_512_chunks(b"BASTION-MQOM-PK-COMMIT-v14", &[&self.seed_mq, &self.y_packed])
     }
 }
 
@@ -597,13 +605,13 @@ impl core::fmt::Debug for MqomSecretKey {
 }
 
 pub fn keygen_from_seed(mut seed: [u8; 64]) -> (MqomPublicKey, MqomSecretKey) {
-    let seed_mq = bastion_hash_512_chunks(b"BASTION-MQOM-SEEDMQ-v13", &[&seed]);
-    let mut seed_x = bastion_hash_512_chunks(b"BASTION-MQOM-SEEDX-v13", &[&seed]);
-    let prf_key = bastion_hash_512_chunks(b"BASTION-MQOM-PRF-v13", &[&seed]);
+    let seed_mq = bastion_hash_512_chunks(b"BASTION-MQOM-SEEDMQ-v14", &[&seed]);
+    let mut seed_x = bastion_hash_512_chunks(b"BASTION-MQOM-SEEDX-v14", &[&seed]);
+    let prf_key = bastion_hash_512_chunks(b"BASTION-MQOM-PRF-v14", &[&seed]);
     zeroize_bytes(&mut seed);
 
     let mut x_packed = [0u8; MQOM_WITNESS_BYTES];
-    bastion_xof_chunks(b"BASTION-MQOM-WITX-v13", &[&seed_x], &mut x_packed);
+    bastion_xof_chunks(b"BASTION-MQOM-WITX-v14", &[&seed_x], &mut x_packed);
     zeroize_bytes(&mut seed_x);
 
     let y_packed = eval_mq_f4(&seed_mq, &x_packed);
@@ -618,9 +626,9 @@ pub fn keygen_from_seed(mut seed: [u8; 64]) -> (MqomPublicKey, MqomSecretKey) {
 
 pub fn sign_hedged(sk: &MqomSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<u8> {
     let pk_bytes = sk.pk.to_bytes();
-    let salt = bastion_hash_512_chunks(b"BASTION-MQOM-SALT-v13", &[&sk.prf_key, opt_rand, msg]);
+    let salt = bastion_hash_512_chunks(b"BASTION-MQOM-SALT-v14", &[&sk.prf_key, opt_rand, msg]);
     let mut master_root =
-        bastion_hash_512_chunks(b"BASTION-MQOM-ROOTS-v13", &[&sk.prf_key, &salt, msg]);
+        bastion_hash_512_chunks(b"BASTION-MQOM-ROOTS-v14", &[&sk.prf_key, &salt, msg]);
 
     let threads = std::thread::available_parallelism()
         .map(|n| n.get())
@@ -652,7 +660,7 @@ pub fn sign_hedged(sk: &MqomSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<u
                     let t = start_t + local;
                     let t_bytes = (t as u32).to_le_bytes();
                     let mut root_t = bastion_hash_512_chunks(
-                        b"BASTION-MQOM-TROOT-v13",
+                        b"BASTION-MQOM-TROOT-v14",
                         &[master_ref, &t_bytes],
                     );
                     let nodes = ggm_expand_tree(salt_ref, t as u32, &root_t);
@@ -665,7 +673,7 @@ pub fn sign_hedged(sk: &MqomSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<u
                     for j in 0..MQOM_PARTIES {
                         let j_bytes = (j as u32).to_le_bytes();
                         let com_j = bastion_tweak_512(
-                            b"BASTION-MQOM-COM-v13",
+                            b"BASTION-MQOM-COM-v14",
                             salt_ref,
                             &t_bytes,
                             &j_bytes,
@@ -703,7 +711,7 @@ pub fn sign_hedged(sk: &MqomSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<u
     let mut h_coms = Vec::with_capacity(MQOM_TREES * 64);
     let t0_bytes = 0u32.to_le_bytes();
     let h_com_0 = bastion_hash_512_chunks(
-        b"BASTION-MQOM-RCOM-v13",
+        b"BASTION-MQOM-RCOM-v14",
         &[&salt, &t0_bytes, &tree_com_bufs[0], &d_witness],
     );
     h_coms.extend_from_slice(&h_com_0);
@@ -714,18 +722,18 @@ pub fn sign_hedged(sk: &MqomSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<u
         }
         let t_bytes = (t as u32).to_le_bytes();
         let h_com_t = bastion_hash_512_chunks(
-            b"BASTION-MQOM-RCOM-v13",
+            b"BASTION-MQOM-RCOM-v14",
             &[&salt, &t_bytes, &tree_com_bufs[t], &c_t],
         );
         h_coms.extend_from_slice(&h_com_t);
         c_corrs.push(c_t);
     }
 
-    let h1 = bastion_hash_512_chunks(b"BASTION-MQOM-CH1-v13", &[&pk_bytes, msg, &salt, &h_coms]);
+    let h1 = bastion_hash_512_chunks(b"BASTION-MQOM-CH1-v14", &[&pk_bytes, msg, &salt, &h_coms]);
     let gammas = derive_gammas(&h1);
 
     let (mut m_tags, mut mask_tags) = combine_vole_columns_mqom(&v_cols);
-    let mut u_star = [0u8; F496_BYTES];
+    let mut u_star = [0u8; F512_BYTES];
     u_star.copy_from_slice(&u0[MQOM_WITNESS_BYTES..MQOM_VOLE_BYTES]);
     let mut v_star = horner_combine_mask(&mask_tags);
 
@@ -736,8 +744,8 @@ pub fn sign_hedged(sk: &MqomSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<u
 
     let (mut a0_acc, mut a1_acc) =
         eval_prover_quicksilver(&sk.pk.seed_mq, &gammas, &m_tags, &x_emb);
-    f496_xor_inplace(&mut a0_acc, &v_star);
-    f496_xor_inplace(&mut a1_acc, &u_star);
+    f512_xor_inplace(&mut a0_acc, &v_star);
+    f512_xor_inplace(&mut a1_acc, &u_star);
 
     let (ctr, h2) = grind_h2(&h1, &a1_acc, &a0_acc);
     let (delta_indices, _) = derive_delta(&h2);
@@ -779,6 +787,9 @@ pub fn sign_hedged(sk: &MqomSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<u
     for u in &mut tree_us {
         zeroize_bytes(u);
     }
+    for com_b in &mut tree_com_bufs {
+        zeroize_bytes(com_b);
+    }
     for nodes in &mut tree_nodes {
         for n in nodes {
             zeroize_bytes(n);
@@ -811,9 +822,9 @@ pub fn verify(pk: &MqomPublicKey, msg: &[u8], sig: &[u8]) -> bool {
         return false;
     }
 
-    let mut a1_tilde = [0u8; F496_BYTES];
-    a1_tilde.copy_from_slice(&sig[pos..pos + F496_BYTES]);
-    pos += F496_BYTES;
+    let mut a1_tilde = [0u8; F512_BYTES];
+    a1_tilde.copy_from_slice(&sig[pos..pos + F512_BYTES]);
+    pos += F512_BYTES;
 
     let d_witness = &sig[pos..pos + MQOM_WITNESS_BYTES];
     pos += MQOM_WITNESS_BYTES;
@@ -874,7 +885,7 @@ pub fn verify(pk: &MqomPublicKey, msg: &[u8], sig: &[u8]) -> bool {
                         }
                         let j_bytes = (j as u32).to_le_bytes();
                         let com_j = bastion_tweak_512(
-                            b"BASTION-MQOM-COM-v13",
+                            b"BASTION-MQOM-COM-v14",
                             salt_ref,
                             &t_bytes,
                             &j_bytes,
@@ -907,7 +918,7 @@ pub fn verify(pk: &MqomPublicKey, msg: &[u8], sig: &[u8]) -> bool {
 
                     let corr_slice = if t == 0 { d_witness } else { c_ref[t - 1] };
                     hcom_chunk[local] = bastion_hash_512_chunks(
-                        b"BASTION-MQOM-RCOM-v13",
+                        b"BASTION-MQOM-RCOM-v14",
                         &[salt_ref, &t_bytes, &com_buf, corr_slice],
                     );
                 }
@@ -922,34 +933,34 @@ pub fn verify(pk: &MqomPublicKey, msg: &[u8], sig: &[u8]) -> bool {
 
     let pk_bytes = pk.to_bytes();
     let h1_check =
-        bastion_hash_512_chunks(b"BASTION-MQOM-CH1-v13", &[&pk_bytes, msg, &salt, &h_coms]);
+        bastion_hash_512_chunks(b"BASTION-MQOM-CH1-v14", &[&pk_bytes, msg, &salt, &h_coms]);
     let gammas = derive_gammas(&h1_check);
 
     let (mut k_tags, mask_tags) = combine_vole_columns_mqom(&q_cols);
     for i in 0..MQOM_N {
         let d_emb = f4_to_f256_ct(get_crumb(d_witness, i));
-        f496_xor_mul_f8(&mut k_tags[i], &delta_elem, d_emb);
+        f512_xor_mul_f8(&mut k_tags[i], &delta_elem, d_emb);
     }
 
     let q_star = horner_combine_mask(&mask_tags);
     let mut b_acc = eval_verifier_quicksilver(&pk.seed_mq, &gammas, &k_tags);
-    f496_xor_inplace(&mut b_acc, &q_star);
+    f512_xor_inplace(&mut b_acc, &q_star);
 
-    let mut y_gamma = [0u8; F496_BYTES];
+    let mut y_gamma = [0u8; F512_BYTES];
     for e in 0..MQOM_M {
         let y_emb = f4_to_f256_ct(get_crumb(&pk.y_packed, e));
-        f496_xor_mul_f8(&mut y_gamma, &gammas[e], y_emb);
+        f512_xor_mul_f8(&mut y_gamma, &gammas[e], y_emb);
     }
-    let delta2 = f496_mul(&delta_elem, &delta_elem);
-    let d2_y = f496_mul(&delta2, &y_gamma);
-    f496_xor_inplace(&mut b_acc, &d2_y);
+    let delta2 = f512_mul(&delta_elem, &delta_elem);
+    let d2_y = f512_mul(&delta2, &y_gamma);
+    f512_xor_inplace(&mut b_acc, &d2_y);
 
-    let delta_a1 = f496_mul(&delta_elem, &a1_tilde);
+    let delta_a1 = f512_mul(&delta_elem, &a1_tilde);
     let mut a0_check = b_acc;
-    f496_xor_inplace(&mut a0_check, &delta_a1);
+    f512_xor_inplace(&mut a0_check, &delta_a1);
 
     let h2_check = bastion_hash_512_chunks(
-        b"BASTION-MQOM-CH2-v13",
+        b"BASTION-MQOM-CH2-v14",
         &[&h1_check, &a1_tilde, &a0_check, &ctr_bytes],
     );
     ct_eq(&h2, &h2_check)
