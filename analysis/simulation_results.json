@@ -1,5 +1,5 @@
 {
-  "suite_version": "15.0.0",
+  "suite_version": "16.0.0",
   "simulation_1_kardashev_ii_solar_dyson_bounds": {
     "scope_note": "Full Solar Luminosity (3.828e26 W) Margolus-Levitin quantum speed limit and 2.725 K CMB Landauer erasure limit bound unstructured/generic search only; structural cryptanalysis remains the primary real-world risk.",
     "milestones": [
@@ -55,28 +55,28 @@
       {
         "toy_dimension": 8,
         "lll_swaps": 72,
-        "elapsed_ms": 24.4,
+        "elapsed_ms": 22.23,
         "shortest_vector_norm": 29.14,
         "empirical_root_hermite_delta": 0.99
       },
       {
         "toy_dimension": 12,
         "lll_swaps": 213,
-        "elapsed_ms": 180.31,
+        "elapsed_ms": 182.06,
         "shortest_vector_norm": 32.56,
         "empirical_root_hermite_delta": 1.0026
       },
       {
         "toy_dimension": 16,
         "lll_swaps": 368,
-        "elapsed_ms": 682.97,
+        "elapsed_ms": 482.46,
         "shortest_vector_norm": 37.19,
         "empirical_root_hermite_delta": 1.0103
       },
       {
         "toy_dimension": 20,
         "lll_swaps": 637,
-        "elapsed_ms": 1928.02,
+        "elapsed_ms": 3568.44,
         "shortest_vector_norm": 42.94,
         "empirical_root_hermite_delta": 1.0155
       }
@@ -135,13 +135,13 @@
         "ratio_emp_to_theory": 1.32
       }
     ],
-    "bastion_code_512_v5_prange_classical_bits": 538.55,
-    "bastion_code_512_v5_doom_adjusted_classical_bits": 529.82,
-    "bastion_code_512_v5_conservative_doom_bjmm_classical_bits": 517.82,
-    "bastion_code_512_v5_conservative_doom_bjmm_quantum_bits": 258.91,
-    "bastion_zkp_sd_512_v5_regular_peters_classical_bits": 562.8,
-    "bastion_zkp_sd_512_v5_conservative_regular_bjmm_classical_bits": 529.03,
-    "bastion_zkp_sd_512_v5_conservative_regular_bjmm_quantum_bits": 264.52
+    "bastion_code_512_prange_classical_bits": 538.58,
+    "bastion_code_512_doom_adjusted_classical_bits": 529.85,
+    "bastion_code_512_conservative_doom_bjmm_classical_bits": 517.85,
+    "bastion_code_512_conservative_doom_bjmm_quantum_bits": 258.92,
+    "bastion_zkp_sd_512_4x252_regular_peters_classical_bits": 551.74,
+    "bastion_zkp_sd_512_4x252_conservative_regular_bjmm_classical_bits": 518.64,
+    "bastion_zkp_sd_512_4x252_conservative_regular_bjmm_quantum_bits": 259.32
   },
   "simulation_4_empirical_zkp_cheating_prover": {
     "voleith_ggm_cheating_prover_simulations": [
@@ -181,27 +181,28 @@
         "theoretical_bound": 0.000244
       }
     ],
-    "full_bastion_zkp_v6_blocks": 5,
-    "cat5_trees_depth_grind": "19x13 + 17b grind (263b C / 131.5b QROM)",
-    "q256_trees_depth_grind": "42x12 + 12b grind (515b C / 257.5b QROM)",
-    "cat5_soundness_error_log2": -263.0,
-    "q256_soundness_error_log2": -515.0
+    "full_bastion_zkp_blocks": 4,
+    "voleith_trees_depth_grind": "31x16 + 20b grind over GF(2^512) (512.0b C / 256.0b Q KZ Round-1+Round-2)",
+    "round1_batching_error_log2": -512.0,
+    "round2_vole_grind_error_log2": -515.0,
+    "combined_kz_qrom_bits": 256.0
   },
   "simulation_5_monte_carlo_dfr_stress_test": {
-    "plain_lwe_1856_v6_monte_carlo": {
+    "plain_lwe_1856_leech24_radix9410_monte_carlo": {
       "samples": 5000,
-      "max_observed_abs_noise": 401,
-      "lean4_proven_safe_threshold": 2047,
-      "safety_headroom_ratio": 5.1,
+      "max_observed_abs_coord_noise": 646,
+      "leech24_half_min_dist_norm": 5792.6,
+      "single_coord_margin_threshold": 2047,
+      "safety_headroom_ratio": 3.17,
       "observed_failures": 0,
-      "theoretical_dfr_log2": -274.6
+      "theoretical_leech24_dfr_log2": -260.02
     },
-    "code_512_v6_rm_monte_carlo": {
+    "code_512_rs126_rm_monte_carlo": {
       "rm_block_trials": 20000,
       "simulated_bit_error_rate": 0.4048,
       "observed_rm_block_failures": 0,
-      "rs_error_correction_capacity_bytes": 32,
-      "theoretical_rs_dfr_log2": -271.22
+      "rs_error_correction_capacity_bytes": 31,
+      "theoretical_rs_dfr_log2": -262.3
     }
   },
   "simulation_6_live_rust_binary_entropy": {
@@ -214,35 +215,35 @@
     "passed_statistical_randomness": true
   },
   "simulation_7_live_dudect_timing_audit": {
-    "suite_version": "15.0.0",
+    "suite_version": "16.0.0",
     "methodology": "dudect Welch t-test (5%-95% trimmed, |t| < 4.5 threshold)",
-    "ct_gf16_mul_t": 1.448,
-    "ct_gf16_inv_t": 0.123,
-    "ct_gf256_mul_t": -0.005,
-    "ct_gf256_inv_t": -0.726,
-    "f264_mul_t": -0.427,
-    "f496_mul_t": 0.473,
-    "f512_mul_t": 0.005,
-    "f520_mul_t": 0.605,
-    "ct_eq_64b_t": 0.122,
-    "rs_decode_0err_vs_31err_t": -1.217,
-    "mq_solve_linear_ct_t": -2.949,
-    "ct_sort_network_558_t": -0.489,
-    "bike_rotate_oblivious_t": 0.494,
-    "code_sparse_to_words_oblivious_t": 0.113,
-    "bike_positions_to_poly_oblivious_t": 0.462,
-    "code_sample_fixed_weight_ct_t": -1.937,
-    "bike_sample_error_pair_oblivious_t": -0.392,
-    "zkp_sample_secret_vector_ct_t": 0.604,
-    "leech24_lattice_decode_ct_t": 0.09,
-    "radix9410_pack_ct_t": 0.444,
-    "f16_to_f256_ct_t": 0.633,
-    "f4_to_f256_ct_t": -0.11,
-    "code_kem_decaps_valid_vs_invalid_t": 0.478,
-    "plain_lwe_decaps_valid_vs_invalid_t": -0.489,
-    "bike_decaps_valid_vs_invalid_t": -1.287,
+    "ct_gf16_mul_t": -0.887,
+    "ct_gf16_inv_t": -0.005,
+    "ct_gf256_mul_t": 1.387,
+    "ct_gf256_inv_t": 0.536,
+    "f264_mul_t": 0.187,
+    "f496_mul_t": 0.375,
+    "f512_mul_t": -0.308,
+    "f520_mul_t": 0.608,
+    "ct_eq_64b_t": 0.368,
+    "rs_decode_0err_vs_31err_t": -0.34,
+    "mq_solve_linear_ct_t": 0.635,
+    "ct_sort_network_558_t": 0.41,
+    "bike_rotate_oblivious_t": -0.115,
+    "code_sparse_to_words_oblivious_t": -0.588,
+    "bike_positions_to_poly_oblivious_t": 0.554,
+    "code_sample_fixed_weight_ct_t": 0.163,
+    "bike_sample_error_pair_oblivious_t": 0.854,
+    "zkp_sample_secret_vector_ct_t": 0.215,
+    "leech24_lattice_decode_ct_t": 0.673,
+    "radix9410_pack_ct_t": -0.334,
+    "f16_to_f256_ct_t": -0.5,
+    "f4_to_f256_ct_t": -0.329,
+    "code_kem_decaps_valid_vs_invalid_t": 0.558,
+    "plain_lwe_decaps_valid_vs_invalid_t": -1.087,
+    "bike_decaps_valid_vs_invalid_t": 0.935,
     "audited_primitives": 25,
-    "max_abs_t": 2.949,
+    "max_abs_t": 1.387,
     "passed_dudect_4_5": true
   }
 }

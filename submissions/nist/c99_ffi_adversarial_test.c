@@ -156,11 +156,32 @@ int main(void) {
     CHECK(crypto_sign_open(opened, &aligned_alias[0], sm, smlen, (const unsigned char *)aligned_alias) == -1, "sign open mlen overlaps pk");
     CHECK(bastion_mq512_tiny_sign_derand(mqt_sig, &aligned_alias[0], NULL, 0, (const unsigned char *)aligned_alias, rand64) == -1, "mqt siglen overlaps sk");
 
+    CHECK(BASTION_SIGN_BYTES == 133578, "exact BASTION_SIGN_BYTES macro");
+    CHECK(bastion_self_test() == 0, "fips140-3 bastion_self_test");
+    unsigned char dig512[64];
+    CHECK(bastion_hash_512_digest(NULL, msg, sizeof(msg)) == -1, "hash digest null out");
+    CHECK(bastion_hash_512_digest(dig512, NULL, 1) == -1, "hash digest null non-empty");
+    CHECK(bastion_hash_512_digest(dig512, NULL, 0) == 0, "hash digest empty");
+
+    unsigned char *code_pk = malloc(BASTION_CODE512_PUBLICKEYBYTES);
+    unsigned char code_sk[64];
+    unsigned char *code_ct = malloc(BASTION_CODE512_CIPHERTEXTBYTES);
+    CHECK(code_pk != NULL && code_ct != NULL, "code alloc");
+    CHECK(bastion_code512_kem_keypair(code_pk, code_sk) == 0, "code rand keypair");
+    CHECK(bastion_code512_kem_enc(code_ct, ss1, code_pk) == 0, "code rand enc");
+    CHECK(bastion_code512_kem_dec(ss2, code_ct, code_sk) == 0 && memcmp(ss1, ss2, 64) == 0, "code rand dec match");
+    free(code_pk);
+    free(code_ct);
+
+    CHECK(bastion_mq512_tiny_keypair(mqt_pk, mqt_sk) == 0, "mqt rand keypair");
+    CHECK(bastion_mq512_tiny_sign(mqt_sig, &siglen, msg, sizeof(msg), mqt_sk) == 0 && siglen == BASTION_MQ512_TINY_SIGBYTES, "mqt rand sign");
+    CHECK(bastion_mq512_tiny_verify(mqt_sig, siglen, msg, sizeof(msg), mqt_pk) == 0, "mqt rand verify");
+
     free(kem_pk);
     free(kem_ct);
     free(mqt_pk);
     free(sm);
     free(opened);
-    printf("C99 ADVERSARIAL FFI TORTURE SUITE PASSED (65/65 checks)\n");
+    printf("C99 ADVERSARIAL FFI TORTURE SUITE PASSED (76/76 checks)\n");
     return 0;
 }

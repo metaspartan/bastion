@@ -48,6 +48,12 @@ impl TriKemPublicKey {
         let raw = self.to_bytes();
         bastion_hash_512_chunks(b"BASTION-TRIKEM-PK-COMMIT-v9", &[&raw])
     }
+
+    pub fn validate(&self) -> Result<(), &'static str> {
+        self.plwe_pk.validate()?;
+        self.code_pk.validate()?;
+        self.bike_pk.validate()
+    }
 }
 
 #[derive(Clone)]
@@ -189,6 +195,7 @@ pub fn encaps_from_seed(
 }
 
 pub fn encaps(pk: &TriKemPublicKey) -> Result<(TriKemCiphertext, [u8; TRI_KEM_SS_BYTES]), &'static str> {
+    pk.validate()?;
     let mut drbg = BastionDrbg::from_os()?;
     Ok(encaps_from_seed(pk, drbg.next_64()))
 }

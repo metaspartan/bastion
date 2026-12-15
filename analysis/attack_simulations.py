@@ -194,13 +194,13 @@ def sim_prange_isd_empirical():
         })
     return {
         "empirical_prange_isd_validation": results,
-        "bastion_code_512_v5_prange_classical_bits": 538.55,
-        "bastion_code_512_v5_doom_adjusted_classical_bits": 529.82,
-        "bastion_code_512_v5_conservative_doom_bjmm_classical_bits": 517.82,
-        "bastion_code_512_v5_conservative_doom_bjmm_quantum_bits": 258.91,
-        "bastion_zkp_sd_512_v5_regular_peters_classical_bits": 562.80,
-        "bastion_zkp_sd_512_v5_conservative_regular_bjmm_classical_bits": 529.03,
-        "bastion_zkp_sd_512_v5_conservative_regular_bjmm_quantum_bits": 264.52,
+        "bastion_code_512_prange_classical_bits": 538.58,
+        "bastion_code_512_doom_adjusted_classical_bits": 529.85,
+        "bastion_code_512_conservative_doom_bjmm_classical_bits": 517.85,
+        "bastion_code_512_conservative_doom_bjmm_quantum_bits": 258.92,
+        "bastion_zkp_sd_512_4x252_regular_peters_classical_bits": 551.74,
+        "bastion_zkp_sd_512_4x252_conservative_regular_bjmm_classical_bits": 518.64,
+        "bastion_zkp_sd_512_4x252_conservative_regular_bjmm_quantum_bits": 259.32,
     }
 
 
@@ -226,11 +226,11 @@ def sim_zkp_cheating_prover():
         })
     return {
         "voleith_ggm_cheating_prover_simulations": per_round_results,
-        "full_bastion_zkp_v6_blocks": 5,
-        "cat5_trees_depth_grind": "19x13 + 17b grind (263b C / 131.5b QROM)",
-        "q256_trees_depth_grind": "42x12 + 12b grind (515b C / 257.5b QROM)",
-        "cat5_soundness_error_log2": -263.0,
-        "q256_soundness_error_log2": -515.0,
+        "full_bastion_zkp_blocks": 4,
+        "voleith_trees_depth_grind": "31x16 + 20b grind over GF(2^512) (512.0b C / 256.0b Q KZ Round-1+Round-2)",
+        "round1_batching_error_log2": -512.0,
+        "round2_vole_grind_error_log2": -515.0,
+        "combined_kz_qrom_bits": 256.0,
     }
 
 
@@ -249,11 +249,11 @@ def sim_monte_carlo_dfr():
             acc += a * b
         for _ in range(n_plwe):
             a = rng.getrandbits(2).bit_count() - rng.getrandbits(2).bit_count()
-            acc += a * rng.randint(-2, 1)
+            acc += a * rng.randint(-4, 3)
             b = rng.getrandbits(2).bit_count() - rng.getrandbits(2).bit_count()
-            acc += b * rng.randint(-2, 1)
+            acc += b * rng.randint(-3, 3)
         e_extra = rng.getrandbits(2).bit_count() - rng.getrandbits(2).bit_count()
-        c_round = rng.randint(-128, 127)
+        c_round = rng.randint(-32, 31)
         total = abs(acc + e_extra + c_round)
         if total > max_abs_noise:
             max_abs_noise = total
@@ -269,20 +269,21 @@ def sim_monte_carlo_dfr():
             rm_block_failures += 1
 
     return {
-        "plain_lwe_1856_v6_monte_carlo": {
+        "plain_lwe_1856_leech24_radix9410_monte_carlo": {
             "samples": samples_plwe,
-            "max_observed_abs_noise": max_abs_noise,
-            "lean4_proven_safe_threshold": 2047,
+            "max_observed_abs_coord_noise": max_abs_noise,
+            "leech24_half_min_dist_norm": 5792.6,
+            "single_coord_margin_threshold": 2047,
             "safety_headroom_ratio": round(2047.0 / max(1, max_abs_noise), 2),
             "observed_failures": failures_plwe,
-            "theoretical_dfr_log2": -274.60,
+            "theoretical_leech24_dfr_log2": -260.02,
         },
-        "code_512_v6_rm_monte_carlo": {
+        "code_512_rs126_rm_monte_carlo": {
             "rm_block_trials": rm_trials,
             "simulated_bit_error_rate": p_bit,
             "observed_rm_block_failures": rm_block_failures,
-            "rs_error_correction_capacity_bytes": 32,
-            "theoretical_rs_dfr_log2": -271.22,
+            "rs_error_correction_capacity_bytes": 31,
+            "theoretical_rs_dfr_log2": -262.30,
         },
     }
 
@@ -322,7 +323,7 @@ def sim_live_binary_entropy():
 
 def main():
     report = {
-        "suite_version": "15.0.0",
+        "suite_version": "16.0.0",
         "simulation_1_kardashev_ii_solar_dyson_bounds": sim_kardashev_ii_solar_dyson_bounds(),
         "simulation_2_empirical_lll_lattice_scaling": sim_lll_lattice_scaling(),
         "simulation_3_empirical_prange_isd_scaling": sim_prange_isd_empirical(),
@@ -336,9 +337,10 @@ def main():
         m["clears_solar_dyson_ml_and_landauer"]
         for m in report["simulation_1_kardashev_ii_solar_dyson_bounds"]["milestones"]
     )
-    assert report["simulation_5_monte_carlo_dfr_stress_test"]["plain_lwe_1856_v6_monte_carlo"]["observed_failures"] == 0
-    assert report["simulation_5_monte_carlo_dfr_stress_test"]["code_512_v6_rm_monte_carlo"]["observed_rm_block_failures"] == 0
+    assert report["simulation_5_monte_carlo_dfr_stress_test"]["plain_lwe_1856_leech24_radix9410_monte_carlo"]["observed_failures"] == 0
+    assert report["simulation_5_monte_carlo_dfr_stress_test"]["code_512_rs126_rm_monte_carlo"]["observed_rm_block_failures"] == 0
     assert report["simulation_6_live_rust_binary_entropy"]["passed_statistical_randomness"]
+    assert report["simulation_7_live_dudect_timing_audit"]["passed_dudect_4_5"]
 
     with open(os.path.join("analysis", "simulation_results.json"), "w", encoding="utf-8") as f:
         json.dump(report, f, indent=2)

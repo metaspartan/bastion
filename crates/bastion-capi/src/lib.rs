@@ -1,7 +1,7 @@
 use bastion_pq::ct::zeroize_bytes;
 use bastion_pq::{
-    aead, code_kem, hybrid_kem, hybrid_sig, kdf, mdpc_kem, mq_sig, mqom_sig, rng, tri_kem,
-    zkp_sd_sig,
+    aead, code_kem, easy, hash, hybrid_kem, hybrid_sig, kdf, mdpc_kem, mq_sig, mqom_sig, rng,
+    tri_kem, zkp_sd_sig,
 };
 use core::slice;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -1840,5 +1840,235 @@ pub unsafe extern "C" fn bastion_mqom512_verify(
         } else {
             -1
         }
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bastion_self_test() -> i32 {
+    ffi_guard(|| {
+        if easy::run_power_on_self_test().is_ok() {
+            0
+        } else {
+            -1
+        }
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bastion_hash_512_digest(
+    out: *mut u8,
+    data: *const u8,
+    datalen: u64,
+) -> i32 {
+    ffi_guard(|| {
+        if out.is_null() {
+            return -1;
+        }
+        let s = match opt_slice(data, datalen) {
+            Ok(v) => v,
+            Err(e) => return e,
+        };
+        let mut digest = hash::bastion_hash_512(b"BASTION-NIST-KAT-DIGEST-v16", s);
+        slice::from_raw_parts_mut(out, 64).copy_from_slice(&digest);
+        zeroize_bytes(&mut digest);
+        0
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bastion_code512_kem_keypair(pk: *mut u8, sk: *mut u8) -> i32 {
+    ffi_guard(|| {
+        let mut s = [0u8; 64];
+        if rng::fill_os_random(&mut s).is_err() {
+            zeroize_bytes(&mut s);
+            return -1;
+        }
+        let rc = bastion_code512_kem_keypair_derand(pk, sk, s.as_ptr());
+        zeroize_bytes(&mut s);
+        rc
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bastion_code512_kem_enc(
+    ct: *mut u8,
+    ss: *mut u8,
+    pk: *const u8,
+) -> i32 {
+    ffi_guard(|| {
+        let mut s = [0u8; 64];
+        if rng::fill_os_random(&mut s).is_err() {
+            zeroize_bytes(&mut s);
+            return -1;
+        }
+        let rc = bastion_code512_kem_enc_derand(ct, ss, pk, s.as_ptr());
+        zeroize_bytes(&mut s);
+        rc
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bastion_bike512_keypair(pk: *mut u8, sk: *mut u8) -> i32 {
+    ffi_guard(|| {
+        let mut s = [0u8; 64];
+        if rng::fill_os_random(&mut s).is_err() {
+            zeroize_bytes(&mut s);
+            return -1;
+        }
+        let rc = bastion_bike512_keypair_derand(pk, sk, s.as_ptr());
+        zeroize_bytes(&mut s);
+        rc
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bastion_bike512_enc(
+    ct: *mut u8,
+    ss: *mut u8,
+    pk: *const u8,
+) -> i32 {
+    ffi_guard(|| {
+        let mut s = [0u8; 64];
+        if rng::fill_os_random(&mut s).is_err() {
+            zeroize_bytes(&mut s);
+            return -1;
+        }
+        let rc = bastion_bike512_enc_derand(ct, ss, pk, s.as_ptr());
+        zeroize_bytes(&mut s);
+        rc
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bastion_trikem512_keypair(pk: *mut u8, sk: *mut u8) -> i32 {
+    ffi_guard(|| {
+        let mut s = [0u8; 64];
+        if rng::fill_os_random(&mut s).is_err() {
+            zeroize_bytes(&mut s);
+            return -1;
+        }
+        let rc = bastion_trikem512_keypair_derand(pk, sk, s.as_ptr());
+        zeroize_bytes(&mut s);
+        rc
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bastion_trikem512_enc(
+    ct: *mut u8,
+    ss: *mut u8,
+    pk: *const u8,
+) -> i32 {
+    ffi_guard(|| {
+        let mut s = [0u8; 64];
+        if rng::fill_os_random(&mut s).is_err() {
+            zeroize_bytes(&mut s);
+            return -1;
+        }
+        let rc = bastion_trikem512_enc_derand(ct, ss, pk, s.as_ptr());
+        zeroize_bytes(&mut s);
+        rc
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bastion_mqom512_keypair(pk: *mut u8, sk: *mut u8) -> i32 {
+    ffi_guard(|| {
+        let mut s = [0u8; 64];
+        if rng::fill_os_random(&mut s).is_err() {
+            zeroize_bytes(&mut s);
+            return -1;
+        }
+        let rc = bastion_mqom512_keypair_derand(pk, sk, s.as_ptr());
+        zeroize_bytes(&mut s);
+        rc
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bastion_mqom512_sign(
+    sig: *mut u8,
+    siglen: *mut u64,
+    m: *const u8,
+    mlen: u64,
+    sk: *const u8,
+) -> i32 {
+    ffi_guard(|| {
+        let mut r = [0u8; 64];
+        if rng::fill_os_random(&mut r).is_err() {
+            zeroize_bytes(&mut r);
+            return -1;
+        }
+        let rc = bastion_mqom512_sign_derand(sig, siglen, m, mlen, sk, r.as_ptr());
+        zeroize_bytes(&mut r);
+        rc
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bastion_zkpsd512_keypair(pk: *mut u8, sk: *mut u8) -> i32 {
+    ffi_guard(|| {
+        let mut s = [0u8; 64];
+        if rng::fill_os_random(&mut s).is_err() {
+            zeroize_bytes(&mut s);
+            return -1;
+        }
+        let rc = bastion_zkpsd512_keypair_derand(pk, sk, s.as_ptr());
+        zeroize_bytes(&mut s);
+        rc
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bastion_zkpsd512_sign(
+    sig: *mut u8,
+    siglen: *mut u64,
+    m: *const u8,
+    mlen: u64,
+    sk: *const u8,
+) -> i32 {
+    ffi_guard(|| {
+        let mut r = [0u8; 64];
+        if rng::fill_os_random(&mut r).is_err() {
+            zeroize_bytes(&mut r);
+            return -1;
+        }
+        let rc = bastion_zkpsd512_sign_derand(sig, siglen, m, mlen, sk, r.as_ptr());
+        zeroize_bytes(&mut r);
+        rc
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bastion_mq512_tiny_keypair(pk: *mut u8, sk: *mut u8) -> i32 {
+    ffi_guard(|| {
+        let mut s = [0u8; 64];
+        if rng::fill_os_random(&mut s).is_err() {
+            zeroize_bytes(&mut s);
+            return -1;
+        }
+        let rc = bastion_mq512_tiny_keypair_derand(pk, sk, s.as_ptr());
+        zeroize_bytes(&mut s);
+        rc
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bastion_mq512_tiny_sign(
+    sig: *mut u8,
+    siglen: *mut u64,
+    m: *const u8,
+    mlen: u64,
+    sk: *const u8,
+) -> i32 {
+    ffi_guard(|| {
+        let mut r = [0u8; 64];
+        if rng::fill_os_random(&mut r).is_err() {
+            zeroize_bytes(&mut r);
+            return -1;
+        }
+        let rc = bastion_mq512_tiny_sign_derand(sig, siglen, m, mlen, sk, r.as_ptr());
+        zeroize_bytes(&mut r);
+        rc
     })
 }

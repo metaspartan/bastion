@@ -2,6 +2,7 @@ use crate::code_kem::{self, CodeCiphertext, CodePublicKey, CodeSecretKey};
 use crate::ct::zeroize_bytes;
 use crate::hash::bastion_hash_512_chunks;
 use crate::mdpc_kem::{self, BikeCiphertext, BikePublicKey, BikeSecretKey};
+use crate::rng::BastionDrbg;
 
 pub const ZL_KEM_PK_BYTES: usize = mdpc_kem::BIKE_PK_BYTES + code_kem::CODE_PK_BYTES;
 pub const ZL_KEM_CT_BYTES: usize = mdpc_kem::BIKE_CT_BYTES + code_kem::CODE_CT_BYTES;
@@ -34,6 +35,11 @@ impl ZeroLatticeKemPublicKey {
     pub fn compact_commitment(&self) -> [u8; 64] {
         let raw = self.to_bytes();
         bastion_hash_512_chunks(b"BASTION-ZLKEM-PK-COMMIT-v9", &[&raw])
+    }
+
+    pub fn validate(&self) -> Result<(), &'static str> {
+        self.bike_pk.validate()?;
+        self.code_pk.validate()
     }
 }
 
@@ -120,6 +126,19 @@ pub fn keygen_from_seed(mut seed: [u8; 64]) -> (ZeroLatticeKemPublicKey, ZeroLat
     };
     zeroize_bytes(&mut seed);
     (pk, sk)
+}
+
+pub fn keygen() -> Result<(ZeroLatticeKemPublicKey, ZeroLatticeKemSecretKey), &'static str> {
+    let mut drbg = BastionDrbg::from_os()?;
+    Ok(keygen_from_seed(drbg.next_64()))
+}
+
+pub fn encaps(
+    pk: &ZeroLatticeKemPublicKey,
+) -> Result<(ZeroLatticeKemCiphertext, [u8; ZL_KEM_SS_BYTES]), &'static str> {
+    pk.validate()?;
+    let mut drbg = BastionDrbg::from_os()?;
+    Ok(encaps_from_seed(pk, drbg.next_64()))
 }
 
 pub fn encaps_from_seed(

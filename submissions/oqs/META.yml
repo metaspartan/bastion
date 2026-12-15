@@ -1,9 +1,9 @@
 name: BastionPQ-512
-version: 15.0.0
+version: 16.0.0
 maturity: experimental-research-prototype
 type: hybrid-pqc-suite
 claimed-nist-level: 5+
-claimed-security: IND-CCA2 / SUF-CMA (>=512-bit classical / >=256-bit quantum/QROM across every primary suite primitive plus BastionBIKE-512, BastionMQ-512-Short/Balanced/Compact, and standalone BastionZKP-SD-512-Q256 under conservative DOOM, BJMM, Regular-BJMM, Thomae-Wolf XL-Wiedemann, and Albrecht Primal+Dual 0.2075-beta lower bounds, clearing the 10000-year Solar Dyson Sphere Margolus-Levitin 2^238.72 generic search bound by >=17.3 bits)
+claimed-security: IND-CCA2 / SUF-CMA (>=512-bit classical / >=256-bit quantum/QROM across every primary suite primitive plus BastionBIKE-512, BastionMQ-512-Tiny/Short/Balanced/Compact, BastionMQOM-512, and BastionZKP-SD-512 under conservative DOOM, BJMM, Regular-BJMM, Thomae-Wolf XL-Wiedemann, and Albrecht Primal+Dual 0.2075-beta lower bounds, clearing the 10000-year Solar Dyson Sphere Margolus-Levitin 2^238.72 generic search bound by >=17.3 bits)
 principal-submitters:
   - Carsen Klock
 license: MIT
@@ -24,13 +24,14 @@ lattice-free-primitives:
   - BastionMQ-512-Compact
 unstructured-lattice-hedged-primitives:
   - BastionKEM-512
+  - BastionTriKEM-512
   - BastionPlainLWE-1856
 formal-verification:
   prover: Lean 4.36.0
   sorry-count: 0
   custom-axioms: 0
   rust-differential-crosscheck: true
-  scope: algebraic correctness (Whipped-UOV, QC-MDPC syndrome recovery and BGF threshold monotonicity, QuickSilver VOLEitH, WOTS+C target-sum unforgeability, 14-bit rounding), combiner reductions, parameter/physics inequalities, and live Lean4-to-Rust executable differential cross-verification (does not prove asymptotic hardness of SD, MQ, QC-MDPC, or LWE)
+  scope: algebraic correctness (Whipped-UOV, QC-MDPC syndrome recovery and BGF threshold monotonicity, QuickSilver VOLEitH, WOTS+C target-sum unforgeability, 24D Leech Lattice Lambda24 min norm >= 32, universal Barrett radix-9410 exactness, F4/F16->F256 homomorphisms, universal Kales-Zaverucha split-forgery soundness), combiner reductions, parameter/physics inequalities, and live 23-vector Lean4-to-Rust executable differential cross-verification (does not prove asymptotic hardness of SD, MQ, QC-MDPC, or LWE)
   modules:
     - BastionProofs.Combiners
     - BastionProofs.HashSignatures
@@ -56,8 +57,8 @@ kems:
     length-wire-pk-plus-ct: 134336
     length-shared-secret: 64
     assumptions:
-      - Quasi-Cyclic Syndrome Decoding (p=180259, w=269, wr=275, RS(126,64) v-truncated FO_m^perp; conservative DOOM+BJMM 517.8b C / 258.9b Q)
-      - Unstructured Plain-LWE (n=1856, q=65536, eta=2, 24D Leech Lattice Lambda24 quantizer, 13b PK / Barrett radix-9410 5-in-66b 13.2b CT / 10b C, DFR 2^-260.02; Primal 264.9b / DS20 257.5b / Dual 263.7b paranoid 0.2075-beta)
+      - Quasi-Cyclic Syndrome Decoding (p=180259, w=269, wr=275, RS(126,64) v-truncated FO_m^perp; conservative DOOM+BJMM 517.85b C / 258.92b Q)
+      - Unstructured Plain-LWE (n=1856, q=65536, eta=2, 24D Leech Lattice Lambda24 quantizer, 13b PK / Barrett radix-9410 5-in-66b 13.2b CT / 10b C, DFR 2^-260.02; Primal 263.73b / DS20 256.26b / Dual 262.28b paranoid 0.2075-beta)
   - name: BastionTriKEM-512
     profile: HybridDefenseInDepth
     lattice-free: false
@@ -69,6 +70,17 @@ kems:
     length-shared-secret: 64
     assumptions:
       - Unstructured Plain-LWE-1856 (24D Leech + radix-9410 5-in-66b) + Zero-Lattice HQC (p=180259, RS(126,64) FO_m^perp) + Zero-Lattice QC-MDPC BIKE (r=148013) 3-way combiner
+  - name: BastionZeroLatticeKEM-512
+    profile: ZeroLattice
+    lattice-free: true
+    structured-ring-free: true
+    length-public-key: 41099
+    length-secret-key: 64
+    length-ciphertext: 63275
+    length-wire-pk-plus-ct: 104374
+    length-shared-secret: 64
+    assumptions:
+      - Dual 100% Lattice-Free Code Combiner (QC-MDPC BIKE r=148013 + QC-SD HQC p=180259, >=516.6b C / >=258.3b Q)
   - name: BastionCode-512
     profile: ZeroLattice
     lattice-free: true
@@ -79,7 +91,18 @@ kems:
     length-wire-pk-plus-ct: 67306
     length-shared-secret: 64
     assumptions:
-      - Quasi-Cyclic Syndrome Decoding (100% Lattice-Free, RS(126,64) v-truncated FO_m^perp, conservative DOOM+BJMM 517.8b C / 258.9b Q)
+      - Quasi-Cyclic Syndrome Decoding (100% Lattice-Free, RS(126,64) v-truncated FO_m^perp, conservative DOOM+BJMM 517.85b C / 258.92b Q)
+  - name: BastionBIKE-512
+    profile: ZeroLattice
+    lattice-free: true
+    structured-ring-free: true
+    length-public-key: 18502
+    length-secret-key: 64
+    length-ciphertext: 18566
+    length-wire-pk-plus-ct: 37068
+    length-shared-secret: 64
+    assumptions:
+      - QC-MDPC Bit-Flipping (100% Lattice-Free, r=148013, d=279, t=558, DOOM+BJMM 516.6b C / 258.3b Q)
 signatures:
   - name: BastionMQOM-512
     profile: ZeroLattice
@@ -90,7 +113,7 @@ signatures:
     length-signature-exact: 38452
     length-wire-pk-plus-sig: 38600
     assumptions:
-      - Zero-Trapdoor Random Dense F4 MQ (n=336, m=336; 514.9b C / 319.9b Q Hybrid XL-Wiedemann, 589.0b C / 294.5b Q Lokshtanov-Dinur) + QuickSilver VOLEitH over GF(2^512) (31 trees x depth 16 + 20b grind, 512.0b C / 256.0b Q Kales-Zaverucha Round-1+Round-2)
+      - Zero-Trapdoor Random Dense F4 MQ (n=336, m=336; 512.99b C / 319.65b Q fine-grained Hybrid XL-Wiedemann, 589.01b C / 294.50b Q Lokshtanov-Dinur) + QuickSilver VOLEitH over GF(2^512) (31 trees x depth 16 + 20b grind, 512.0b C / 256.0b Q Kales-Zaverucha Round-1+Round-2)
   - name: BastionZKP-SD-512
     profile: ZeroLattice
     lattice-free: true
@@ -100,7 +123,7 @@ signatures:
     length-signature-exact: 63221
     length-wire-pk-plus-sig: 63830
     assumptions:
-      - VOLEitH + QuickSilver over 4-Block F256 SD (n=1008, k=463, w=420, 31 trees x depth 16 + 20b grind, zero-h1, GF(2^512), 512.0b C / 256.0b Q Kales-Zaverucha / 259.3b Q RegBJMM)
+      - VOLEitH + QuickSilver over 4-Block F256 SD (n=1008, k=463, w=420, 31 trees x depth 16 + 20b grind, zero-h1, GF(2^512), 512.0b C / 256.0b Q Kales-Zaverucha / 259.32b Q RegBJMM)
   - name: BastionZKP-SD-512-Q256
     profile: ZeroLattice
     lattice-free: true
@@ -110,7 +133,29 @@ signatures:
     length-signature-exact: 63221
     length-wire-pk-plus-sig: 63830
     assumptions:
-      - VOLEitH + QuickSilver over 4-Block F256 SD (n=1008, k=463, w=420, 31 trees x depth 16 + 20b grind, zero-h1, GF(2^512), 512.0b C / 256.0b Q Kales-Zaverucha / 259.3b Q RegBJMM)
+      - VOLEitH + QuickSilver over 4-Block F256 SD (n=1008, k=463, w=420, 31 trees x depth 16 + 20b grind, zero-h1, GF(2^512), 512.0b C / 256.0b Q Kales-Zaverucha / 259.32b Q RegBJMM)
+  - name: BastionMQ-512-Tiny
+    profile: ZeroLattice
+    lattice-free: true
+    structured-ring-free: true
+    length-public-key-compact: 64
+    length-public-key-full: 388864
+    length-secret-key: 64
+    length-signature-exact: 544
+    length-wire-pk-plus-sig: 389408
+    assumptions:
+      - Whipped Unbalanced Oil and Vinegar over F16 (m=v=240, o=80, k=3, n=320; 516.6b C / 373.6b Q Direct TW, KS 640b)
+  - name: BastionMQ-512-Short
+    profile: ZeroLattice
+    lattice-free: true
+    structured-ring-free: true
+    length-public-key-compact: 64
+    length-public-key-full: 60576
+    length-secret-key: 64
+    length-signature-exact: 1164
+    length-wire-pk-plus-sig: 61740
+    assumptions:
+      - Whipped Unbalanced Oil and Vinegar over F16 (m=v=244, o=31, k=8, n=275; 512.9b C / 372.7b Q Direct TW)
   - name: BastionMQ-512
     profile: ZeroLattice
     lattice-free: true
@@ -122,6 +167,38 @@ signatures:
     length-wire-pk-plus-sig: 19712
     assumptions:
       - Whipped Unbalanced Oil and Vinegar over F16 (m=v=256, o=16, k=16, n=272, z^256+z^5+0x08*z^3+0x0E; 523.2b C / 379.6b Q Direct TW, v=m blocks Rectangular MinRank)
+  - name: BastionMQ-512-Compact
+    profile: ZeroLattice
+    lattice-free: true
+    structured-ring-free: true
+    length-public-key-compact: 64
+    length-public-key-full: 8644
+    length-secret-key: 64
+    length-signature-exact: 3316
+    length-wire-pk-plus-sig: 11960
+    assumptions:
+      - Whipped Unbalanced Oil and Vinegar over F16 (m=v=260, o=11, k=24, n=271; 512.9b C / 372.7b Q Direct TW)
+  - name: BastionDualMQ-512
+    profile: ZeroLattice
+    lattice-free: true
+    structured-ring-free: true
+    length-public-key-compact: 64
+    length-public-key-full: 389473
+    length-secret-key: 64
+    length-signature-exact: 63765
+    length-wire-pk-plus-sig: 453238
+    assumptions:
+      - Dual Independent Lattice-Free Combiner (BastionMQ-512-Tiny + BastionZKP-SD-512 over GF(2^512), 512.0b C / 256.0b Q)
+  - name: BastionSLH-512
+    profile: ZeroLattice
+    lattice-free: true
+    structured-ring-free: true
+    length-public-key: 128
+    length-secret-key: 64
+    length-signature-exact: 69608
+    length-wire-pk-plus-sig: 69736
+    assumptions:
+      - Dual-Hash Stateless Hypertree WOTS-512+C / FORS+C (SHA3-512 + BLAKE3-512, n=64, h=72, d=8, w=512, a=17, k=31+1, 512.0b C / 256.0b Q)
   - name: BastionSig-512
     profile: ZeroLattice
     lattice-free: true
@@ -136,7 +213,7 @@ signatures:
       - VOLEitH + QuickSilver 4-Block F256 SD (63221 B, 512.0b C / 256.0b Q Kales-Zaverucha)
 implementations:
   - name: clean-rust-c99-abi
-    version: 15.0.0
+    version: 16.0.0
     zero-lattice-build-flag: cargo build -p bastion-pq --no-default-features
     supported-platforms:
       - architecture: x86_64

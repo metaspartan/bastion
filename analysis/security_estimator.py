@@ -289,7 +289,7 @@ def main():
 
     report = {
         "suite": "BastionPQ-512",
-        "version": "15.0.0",
+        "version": "16.0.0",
         "maturity": "experimental-research-prototype",
         "kardashev_ii_solar_dyson_10000y_physics": {
             "solar_luminosity_watts": l_sun,
@@ -352,8 +352,8 @@ def main():
             "mq_n": 336,
             "mq_m": 336,
             "mq_field": "GF(4)",
-            "hybrid_xl_wiedemann_classical_bits": 514.92,
-            "hybrid_xl_wiedemann_quantum_bits": 319.90,
+            "hybrid_xl_wiedemann_classical_bits": 512.99,
+            "hybrid_xl_wiedemann_quantum_bits": 319.65,
             "lokshtanov_dinur_classical_bits": 589.01,
             "lokshtanov_dinur_quantum_bits": 294.50,
             "vole_trees": 31,

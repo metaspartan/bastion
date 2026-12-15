@@ -1,6 +1,6 @@
-# Benchmarks & Wire-Size Evolution (`v15.0.0`)
+# Benchmarks & Wire-Size Evolution (`v16.0.0`)
 
-## 1. Measured Release Benchmarks (`v15.0.0`)
+## 1. Measured Release Benchmarks (`v16.0.0`)
 
 Measured on x86_64 hardware using `cargo build --release --workspace` and `./target/release/bastion benchmark` (pure Rust `std`, zero external dependencies: unrolled Keccak-f1600, zero-alloc BLAKE3 + in-place XOR XOF, 24D Leech Lattice $\Lambda_{24}$ + `5-in-66b` Barrett radix-`9410` Plain-LWE quantizer, HQC `RS(126,64)` $v$-truncated `FO_m^⊥` Code-KEM, zero-trapdoor random dense $\mathbb{F}_4$ MQ + $\mathbb{F}_{2^{512}}$ QuickSilver VOLEitH (`BastionMQOM-512`), 64-wide bit-sliced $\mathbb{F}_{16}$ Whipped-UOV including exact 4-word `m=v=256` Balanced, bit-sliced constant-time QC-MDPC BGF, L1-cache-resident `WOTS-512+C` / `FORS-17` SLH, and deterministic `std::thread::scope` multi-core parallelism):
 
@@ -26,9 +26,9 @@ Measured on x86_64 hardware using `cargo build --release --workspace` and `./tar
 
 ---
 
-## 2. Size Compression Progression (`v1.0.0` → `v15.0.0`)
+## 2. Size Compression Progression (`v1.0.0` → `v16.0.0`)
 
-| Artifact | v1.0.0 | v4.0.0 | v11.0.0 | v12.0.0 | **v15.0.0 (Current)** | Total Reduction vs v1.0 |
+| Artifact | v1.0.0 | v4.0.0 | v11.0.0 | v12.0.0 | **v16.0.0 (Current)** | Total Reduction vs v1.0 |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | Zero-Trapdoor VOLEitH Sig (`BastionMQOM-512`) | 481,472 B | 56,392 B | 65,576 B | 39,599 B | **`38,452 B`** *(148 B PK, 256.0b KZ QROM)* | **12.52× smaller (-92.0%)** |
 | `BastionZKP-SD-512` Signature *(256.0b KZ QROM)* | 481,472 B | 56,392 B | 65,576 B | 63,531 B | **63,221 B** *(609 B PK)* | **7.62× smaller (-86.9%)** |
@@ -38,9 +38,9 @@ Measured on x86_64 hardware using `cargo build --release --workspace` and `./tar
 | `BastionPlainLWE` Total Wire *(PK + CT)* | 131,648 B | 98,496 B | 68,856 B | 67,146 B | **67,030 B** *(24D $\Lambda_{24}$ + r9410)* | **-49.1% (-64.6 KB)** |
 | `BastionKEM-512` Combined Wire (`PK + CT`) | 180,866 B | 166,283 B | 136,226 B | 134,452 B | **134,336 B** | **-25.7% (-46.5 KB)** |
 
-## 3. Constant-Time `dudect` Welch's $t$-Test & `-O3` ASM Gate (`bastion timing-audit`, v15.0.0)
+## 3. Constant-Time `dudect` Welch's $t$-Test & `-O3` ASM Gate (`bastion timing-audit`, v16.0.0)
 
-All **25 constant-time primitives** (including `f512_mul`, `radix9410_pack_ct`, `f4_to_f256_ct`, `f496_mul`, `f16_to_f256_ct`, and the 24D Leech Lattice $\Lambda_{24}$ decoder `leech24_decode_ct`) pass `dudect` Welch's t-test (`max |t| = 2.949 < 4.5` via randomized interleaved pairs), and `python3 analysis/asm_sidechannel_audit.py` verifies **0 secret `DIV`/`IDIV` across all `387` audited secret-handling functions, 0 secret variable shifts (`shl/shr %cl,`), 11/11 mandatory zero-branch targets with 0 missing symbols (`ct_bit_u64`, `leech24_decode_ct`, `gf256_inv_ct`, `gf16_inv_ct`, `gf256_mul_ct_for_audit`, `gf16_mul_ct_for_audit`, `f4_mul_ct_for_audit`, `f4_to_f256_ct`, `f16_to_f256_ct`, `compress_ct_9410`, `decompress_ct_9410`), and 0 dead-store-eliminated zeroize calls** in emitted `-O3` x86_64 machine code.
+All **25 constant-time primitives** (including `f512_mul`, `radix9410_pack_ct`, `f4_to_f256_ct`, `f496_mul`, `f16_to_f256_ct`, and the 24D Leech Lattice $\Lambda_{24}$ decoder `leech24_decode_ct`) pass `dudect` Welch's t-test (`max |t| = 1.387 < 4.5` via randomized interleaved pairs), and `python3 analysis/asm_sidechannel_audit.py` verifies **0 secret `DIV`/`IDIV` across all `391` audited secret-handling functions, 0 secret variable shifts (`shl/shr %cl,`), 11/11 mandatory zero-branch targets with 0 missing symbols (`ct_bit_u64`, `leech24_decode_ct`, `gf256_inv_ct`, `gf16_inv_ct`, `gf256_mul_ct_for_audit`, `gf16_mul_ct_for_audit`, `f4_mul_ct_for_audit`, `f4_to_f256_ct`, `f16_to_f256_ct`, `compress_ct_9410`, `decompress_ct_9410`), and 0 dead-store-eliminated zeroize calls** in emitted `-O3` x86_64 machine code.
 
 | Primitive Tested | Class 0 vs. Class 1 | Welch's $t$-Statistic | Pass (`|t| < 4.5`) |
 | :--- | :--- | :---: | :---: |

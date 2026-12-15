@@ -697,6 +697,13 @@ impl BikePublicKey {
     pub fn compact_commitment(&self) -> [u8; 64] {
         bastion_hash_512_chunks(b"BASTION-BIKE-PK-COMMIT-v8", &[&self.h_bytes])
     }
+
+    pub fn validate(&self) -> Result<(), &'static str> {
+        if !tail_padding_valid(&self.h_bytes) {
+            return Err("Invalid or non-canonical BastionBIKE-512 public key");
+        }
+        Ok(())
+    }
 }
 
 #[derive(Clone)]

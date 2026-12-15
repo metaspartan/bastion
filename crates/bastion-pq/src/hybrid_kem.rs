@@ -69,6 +69,11 @@ impl BastionKemPublicKey {
         let plwe_pk = PlainLwePublicKey::from_bytes(&bytes[CODE_PK_BYTES..])?;
         Ok(Self { code_pk, plwe_pk })
     }
+
+    pub fn validate(&self) -> Result<(), &'static str> {
+        self.code_pk.validate()?;
+        self.plwe_pk.validate()
+    }
 }
 
 #[derive(Clone)]
@@ -174,6 +179,7 @@ pub fn encaps_from_seed(
 pub fn encaps(
     pk: &BastionKemPublicKey,
 ) -> Result<(BastionKemCiphertext, [u8; 64]), &'static str> {
+    pk.validate()?;
     let mut drbg = BastionDrbg::from_os()?;
     Ok(encaps_from_seed(pk, drbg.next_64()))
 }

@@ -639,6 +639,20 @@ impl PlainLwePublicKey {
         let b_mat = unpack_13bit(&bytes[64..]);
         Ok(Self { seed_a, b_mat })
     }
+
+    pub fn validate(&self) -> Result<(), &'static str> {
+        if self.b_mat.len() != PLWE_N * PLWE_NBAR {
+            return Err("Invalid BastionPlainLWE-1856 public key matrix length");
+        }
+        let mut non_canon = 0u16;
+        for &x in &self.b_mat {
+            non_canon |= x & 0x0007;
+        }
+        if ct_barrier_u16(non_canon) != 0 {
+            return Err("Non-canonical BastionPlainLWE-1856 public key low bits");
+        }
+        Ok(())
+    }
 }
 
 #[derive(Clone)]

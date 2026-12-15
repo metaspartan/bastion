@@ -525,6 +525,13 @@ impl CodePublicKey {
         let s_bytes = s_slice.to_vec();
         Ok(Self { seed_h, s_bytes })
     }
+
+    pub fn validate(&self) -> Result<(), &'static str> {
+        if !tail_padding_valid(&self.s_bytes) {
+            return Err("Invalid or non-canonical BastionCode-512 public key");
+        }
+        Ok(())
+    }
 }
 
 #[derive(Clone)]

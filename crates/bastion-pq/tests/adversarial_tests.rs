@@ -2216,3 +2216,49 @@ fn adv_easy_open_verify_rejects_malformed_public_keys_and_post_covers_v15() {
         Err(bastion_pq::easy::BastionError::KeyParseError)
     );
 }
+
+#[test]
+fn adv_fips203_kem_encaps_key_validation_and_low3bit_plwe_rejection() {
+    let (mut zl_pk, zl_sk) = bastion_pq::dual_code_kem::keygen().unwrap();
+    let (zl_ct, zl_ss) = bastion_pq::dual_code_kem::encaps(&zl_pk).unwrap();
+    assert_eq!(bastion_pq::dual_code_kem::decaps(&zl_sk, &zl_ct), zl_ss);
+    let last_bike = zl_pk.bike_pk.h_bytes.len() - 1;
+    zl_pk.bike_pk.h_bytes[last_bike] |= 0x80;
+    assert!(bastion_pq::dual_code_kem::encaps(&zl_pk).is_err());
+
+    #[cfg(feature = "plain-lwe")]
+    {
+        let (mut k_pk, _) = bastion_pq::hybrid_kem::keygen().unwrap();
+        assert!(k_pk.validate().is_ok());
+        k_pk.plwe_pk.b_mat[0] |= 1;
+        assert!(k_pk.plwe_pk.validate().is_err());
+        assert!(bastion_pq::hybrid_kem::encaps(&k_pk).is_err());
+        k_pk.plwe_pk.b_mat[0] &= !0x0007;
+        k_pk.plwe_pk.b_mat.push(0);
+        assert!(bastion_pq::hybrid_kem::encaps(&k_pk).is_err());
+
+        let (mut tri_pk, _) = bastion_pq::tri_kem::keygen().unwrap();
+        assert!(tri_pk.validate().is_ok());
+        tri_pk.plwe_pk.b_mat[5] |= 2;
+        assert!(bastion_pq::tri_kem::encaps(&tri_pk).is_err());
+    }
+}
+
+#[test]
+fn adv_fips140_3_pairwise_consistency_test_valid_and_mismatched_keys() {
+    let (b_pk1, b_sk1) = bastion_pq::easy::generate_encryption_keypair().unwrap();
+    let (b_pk2, _) = bastion_pq::easy::generate_encryption_keypair().unwrap();
+    assert!(bastion_pq::easy::verify_bike_keypair_pct(&b_pk1, &b_sk1).is_ok());
+    assert_eq!(
+        bastion_pq::easy::verify_bike_keypair_pct(&b_pk2, &b_sk1),
+        Err(bastion_pq::easy::BastionError::SelfTestFailed)
+    );
+
+    let (m_pk1, m_sk1) = bastion_pq::easy::generate_signing_keypair().unwrap();
+    let (m_pk2, _) = bastion_pq::easy::generate_signing_keypair().unwrap();
+    assert!(bastion_pq::easy::verify_mq_tiny_keypair_pct(&m_pk1, &m_sk1).is_ok());
+    assert_eq!(
+        bastion_pq::easy::verify_mq_tiny_keypair_pct(&m_pk2, &m_sk1),
+        Err(bastion_pq::easy::BastionError::SelfTestFailed)
+    );
+}

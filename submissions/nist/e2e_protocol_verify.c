@@ -4,67 +4,82 @@
 #include "include/api.h"
 
 int main(void) {
+    if (bastion_self_test() != 0) {
+        fprintf(stderr, "FIPS 140-3 power-on self-test failed\n");
+        return 1;
+    }
+
     unsigned char server_sig_pk[BASTION_SIGN_PUBLICKEYBYTES];
     unsigned char server_sig_sk[BASTION_SIGN_SECRETKEYBYTES];
+    unsigned char *server_kem_pk = NULL;
+    unsigned char *signed_ephem = NULL;
+    unsigned char *verified_kem_pk = NULL;
+    unsigned char *kem_ct = NULL;
+    int rc = 0;
+
     if (crypto_sign_keypair(server_sig_pk, server_sig_sk) != 0) {
         fprintf(stderr, "Server identity keygen failed\n");
         return 1;
     }
 
-    unsigned char *server_kem_pk = (unsigned char *)malloc(BASTION_KEM_PUBLICKEYBYTES);
+    server_kem_pk = (unsigned char *)malloc(BASTION_KEM_PUBLICKEYBYTES);
     unsigned char server_kem_sk[BASTION_KEM_SECRETKEYBYTES];
     if (!server_kem_pk || crypto_kem_keypair(server_kem_pk, server_kem_sk) != 0) {
         fprintf(stderr, "Server ephemeral KEM keygen failed\n");
-        free(server_kem_pk);
-        return 2;
+        rc = 2;
+        goto cleanup;
     }
 
-    unsigned char *signed_ephem = (unsigned char *)malloc(BASTION_SIGN_MAX_BYTES + BASTION_KEM_PUBLICKEYBYTES);
+    signed_ephem = (unsigned char *)malloc(BASTION_SIGN_BYTES + BASTION_KEM_PUBLICKEYBYTES);
     unsigned long long signed_len = 0;
     if (!signed_ephem || crypto_sign(signed_ephem, &signed_len, server_kem_pk, BASTION_KEM_PUBLICKEYBYTES, server_sig_sk) != 0) {
         fprintf(stderr, "Server signing ephemeral KEM PK failed\n");
-        free(server_kem_pk);
-        free(signed_ephem);
-        return 3;
+        rc = 3;
+        goto cleanup;
     }
 
-    unsigned char *verified_kem_pk = (unsigned char *)malloc(BASTION_KEM_PUBLICKEYBYTES);
+    verified_kem_pk = (unsigned char *)malloc(BASTION_KEM_PUBLICKEYBYTES);
     unsigned long long verified_len = 0;
     if (!verified_kem_pk || crypto_sign_open(verified_kem_pk, &verified_len, signed_ephem, signed_len, server_sig_pk) != 0) {
         fprintf(stderr, "Client failed to authenticate Server ephemeral key against 64-byte compact PK\n");
-        free(server_kem_pk);
-        free(signed_ephem);
-        free(verified_kem_pk);
-        return 4;
+        rc = 4;
+        goto cleanup;
     }
     if (verified_len != BASTION_KEM_PUBLICKEYBYTES ||
         memcmp(verified_kem_pk, server_kem_pk, BASTION_KEM_PUBLICKEYBYTES) != 0) {
         fprintf(stderr, "Authenticated KEM PK mismatch\n");
-        free(server_kem_pk);
-        free(signed_ephem);
-        free(verified_kem_pk);
-        return 5;
+        rc = 5;
+        goto cleanup;
     }
 
-    unsigned char *kem_ct = (unsigned char *)malloc(BASTION_KEM_CIPHERTEXTBYTES);
+    signed_ephem[750] ^= 0x01;
+    unsigned long long forged_len = 999;
+    if (crypto_sign_open(verified_kem_pk, &forged_len, signed_ephem, signed_len, server_sig_pk) == 0 ||
+        forged_len != 0) {
+        fprintf(stderr, "Active MitM signature tamper was not rejected\n");
+        rc = 14;
+        goto cleanup;
+    }
+    signed_ephem[750] ^= 0x01;
+
+    kem_ct = (unsigned char *)malloc(BASTION_KEM_CIPHERTEXTBYTES);
     unsigned char client_ss[BASTION_KEM_BYTES];
     if (!kem_ct || crypto_kem_enc(kem_ct, client_ss, verified_kem_pk) != 0) {
         fprintf(stderr, "Client KEM encapsulation failed\n");
-        free(server_kem_pk);
-        free(signed_ephem);
-        free(verified_kem_pk);
-        free(kem_ct);
-        return 6;
+        rc = 6;
+        goto cleanup;
     }
 
     unsigned char server_ss[BASTION_KEM_BYTES];
     if (crypto_kem_dec(server_ss, kem_ct, server_kem_sk) != 0) {
         fprintf(stderr, "Server KEM decapsulation failed\n");
-        return 7;
+        rc = 7;
+        goto cleanup;
     }
     if (memcmp(client_ss, server_ss, BASTION_KEM_BYTES) != 0) {
         fprintf(stderr, "512-bit session key mismatch\n");
-        return 8;
+        rc = 8;
+        goto cleanup;
     }
 
     const unsigned char aad[] = "TLS1.4-BASTIONPQ512-RECORD-0";
@@ -76,18 +91,21 @@ int main(void) {
     unsigned long long aead_ct_len = 0;
     if (bastion_aead_encrypt(aead_ct, &aead_ct_len, client_ss, nonce, aad, sizeof(aad) - 1, msg, sizeof(msg) - 1) != 0) {
         fprintf(stderr, "Client AEAD encryption failed\n");
-        return 9;
+        rc = 9;
+        goto cleanup;
     }
 
     unsigned char decrypted[256];
     unsigned long long dec_len = 0;
     if (bastion_aead_decrypt(decrypted, &dec_len, server_ss, nonce, aad, sizeof(aad) - 1, aead_ct, aead_ct_len) != 0) {
         fprintf(stderr, "Server AEAD decryption failed\n");
-        return 10;
+        rc = 10;
+        goto cleanup;
     }
     if (dec_len != sizeof(msg) - 1 || memcmp(decrypted, msg, (size_t)dec_len) != 0) {
         fprintf(stderr, "Decrypted plaintext mismatch\n");
-        return 11;
+        rc = 11;
+        goto cleanup;
     }
 
     aead_ct[aead_ct_len - 1] ^= 0x80;
@@ -95,7 +113,8 @@ int main(void) {
     if (bastion_aead_decrypt(decrypted, &tamper_len, server_ss, nonce, aad, sizeof(aad) - 1, aead_ct, aead_ct_len) == 0 ||
         tamper_len != 0) {
         fprintf(stderr, "Active MitM AEAD tag tamper was not rejected\n");
-        return 12;
+        rc = 12;
+        goto cleanup;
     }
 
     kem_ct[100] ^= 0x04;
@@ -103,17 +122,21 @@ int main(void) {
     if (crypto_kem_dec(mitm_ss, kem_ct, server_kem_sk) != 0 ||
         memcmp(mitm_ss, client_ss, BASTION_KEM_BYTES) == 0) {
         fprintf(stderr, "Active MitM KEM ciphertext tamper was not rejected\n");
-        return 13;
+        rc = 13;
+        goto cleanup;
     }
 
-    free(server_kem_pk);
-    free(signed_ephem);
-    free(verified_kem_pk);
-    free(kem_ct);
     printf("C99 END-TO-END PROTOCOL VERIFICATION PASSED:\n");
+    printf("  0. FIPS 140-3 bastion_self_test() passed\n");
     printf("  1. Server 64-byte compact identity key authenticated ephemeral KEM key (%llu B signed)\n", signed_len);
     printf("  2. Dual-pillar BastionKEM-512 established identical 512-bit session secret (%d B CT)\n", BASTION_KEM_CIPHERTEXTBYTES);
     printf("  3. BastionAEAD-512 encrypted & authenticated application payload (%llu B)\n", dec_len);
     printf("  4. Active MitM attacks on signature, KEM ciphertext, and AEAD tag all rejected.\n");
-    return 0;
+
+cleanup:
+    free(server_kem_pk);
+    free(signed_ephem);
+    free(verified_kem_pk);
+    free(kem_ct);
+    return rc;
 }

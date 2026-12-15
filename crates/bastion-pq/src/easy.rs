@@ -164,7 +164,7 @@ pub fn seal_box(
     if sender_sk.variant != MqVariant::Tiny240 {
         return Err(BastionError::KeyParseError);
     }
-    BikePublicKey::from_bytes(&recipient_pk.h_bytes).map_err(|_| BastionError::KeyParseError)?;
+    recipient_pk.validate().map_err(|_| BastionError::KeyParseError)?;
     MqPublicKey::from_bytes_variant(MqVariant::Tiny240, &sender_sk.pk.to_bytes())
         .map_err(|_| BastionError::KeyParseError)?;
     let m_seed = SecretBytes::<64>::random()?;
@@ -205,7 +205,7 @@ pub fn open_box(
     if sender_pk.variant != MqVariant::Tiny240 {
         return Err(BastionError::KeyParseError);
     }
-    BikePublicKey::from_bytes(&recipient_sk.pk.h_bytes).map_err(|_| BastionError::KeyParseError)?;
+    recipient_sk.pk.validate().map_err(|_| BastionError::KeyParseError)?;
     MqPublicKey::from_bytes_variant(MqVariant::Tiny240, &sender_pk.to_bytes())
         .map_err(|_| BastionError::KeyParseError)?;
     let hdr_len = 4 + mdpc_kem::BIKE_CT_BYTES + 32;
@@ -277,8 +277,7 @@ pub fn seal_vault(
     aad: &[u8],
     plaintext: &[u8],
 ) -> Result<Vec<u8>, BastionError> {
-    ZeroLatticeKemPublicKey::from_bytes(&recipient_pk.to_bytes())
-        .map_err(|_| BastionError::KeyParseError)?;
+    recipient_pk.validate().map_err(|_| BastionError::KeyParseError)?;
     let m_seed = SecretBytes::<64>::random()?;
     let nonce_sec = SecretBytes::<32>::random()?;
     let sig_rand = SecretBytes::<64>::random()?;
@@ -314,8 +313,7 @@ pub fn open_vault(
     aad: &[u8],
     sealed: &[u8],
 ) -> Result<Vec<u8>, BastionError> {
-    ZeroLatticeKemPublicKey::from_bytes(&recipient_sk.pk.to_bytes())
-        .map_err(|_| BastionError::KeyParseError)?;
+    recipient_sk.pk.validate().map_err(|_| BastionError::KeyParseError)?;
     BastionSigPublicKey::from_bytes(&sender_pk.to_bytes())
         .map_err(|_| BastionError::KeyParseError)?;
     let hdr_len = 4 + dual_code_kem::ZL_KEM_CT_BYTES + 32;
@@ -386,8 +384,7 @@ pub fn seal_fortress(
     aad: &[u8],
     plaintext: &[u8],
 ) -> Result<Vec<u8>, BastionError> {
-    TriKemPublicKey::from_bytes(&recipient_pk.to_bytes())
-        .map_err(|_| BastionError::KeyParseError)?;
+    recipient_pk.validate().map_err(|_| BastionError::KeyParseError)?;
     let m_seed = SecretBytes::<64>::random()?;
     let nonce_sec = SecretBytes::<32>::random()?;
     let sig_rand = SecretBytes::<64>::random()?;
@@ -424,8 +421,7 @@ pub fn open_fortress(
     aad: &[u8],
     sealed: &[u8],
 ) -> Result<Vec<u8>, BastionError> {
-    TriKemPublicKey::from_bytes(&recipient_sk.pk.to_bytes())
-        .map_err(|_| BastionError::KeyParseError)?;
+    recipient_sk.pk.validate().map_err(|_| BastionError::KeyParseError)?;
     BastionSigPublicKey::from_bytes(&sender_pk.to_bytes())
         .map_err(|_| BastionError::KeyParseError)?;
     let hdr_len = 4 + tri_kem::TRI_KEM_CT_BYTES + 32;
@@ -460,6 +456,38 @@ pub fn open_fortress(
     zeroize_bytes(&mut ss);
     zeroize_bytes(&mut nonce);
     pt
+}
+
+pub fn verify_bike_keypair_pct(pk: &BikePublicKey, sk: &BikeSecretKey) -> Result<(), BastionError> {
+    pk.validate().map_err(|_| BastionError::KeyParseError)?;
+    sk.pk.validate().map_err(|_| BastionError::KeyParseError)?;
+    let seed = SecretBytes::<64>::random()?;
+    let (ct, mut ss_enc) = mdpc_kem::encaps_from_seed(pk, *seed.as_bytes());
+    let mut ss_dec = mdpc_kem::decaps(sk, &ct);
+    let ok = ct_eq(&ss_enc, &ss_dec);
+    zeroize_bytes(&mut ss_enc);
+    zeroize_bytes(&mut ss_dec);
+    if !ok {
+        return Err(BastionError::SelfTestFailed);
+    }
+    Ok(())
+}
+
+pub fn verify_mq_tiny_keypair_pct(
+    pk: &MqPublicKey,
+    sk: &MqSecretKey,
+) -> Result<(), BastionError> {
+    if pk.variant != MqVariant::Tiny240 || sk.variant != MqVariant::Tiny240 {
+        return Err(BastionError::KeyParseError);
+    }
+    MqPublicKey::from_bytes_variant(MqVariant::Tiny240, &pk.to_bytes())
+        .map_err(|_| BastionError::KeyParseError)?;
+    let rand = SecretBytes::<64>::random()?;
+    let sig = mq_sig::sign_hedged(sk, b"BASTION-FIPS140-3-PCT-v16", rand.as_bytes());
+    if !mq_sig::verify(pk, b"BASTION-FIPS140-3-PCT-v16", &sig) {
+        return Err(BastionError::SelfTestFailed);
+    }
+    Ok(())
 }
 
 pub fn run_power_on_self_test() -> Result<(), BastionError> {
