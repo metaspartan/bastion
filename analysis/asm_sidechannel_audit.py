@@ -11,6 +11,7 @@ SECRET_NO_DIV_PATTERNS = [
     "code_kem",
     "mdpc_kem",
     "plain_lwe_kem",
+    "prime_kem",
     "pke_decrypt",
     "decaps",
     "mq_sig",

@@ -2436,6 +2436,19 @@ fn adv_mq_ultra_368b_pure_uov_and_304b_independent_batch() {
     let parsed = threshold_mq::UltraBlockBatchSignature::from_bytes(&wire).unwrap();
     assert!(threshold_mq::verify_block_batch_ultra(&[&pk1, &pk2], msg, &parsed));
     assert!(!threshold_mq::verify_block_batch_ultra(&[&pk1, &pk2], b"forged", &parsed));
+
+    let vk_u = mq_sig::MqVerifierKey::from_public_key(&pk1).unwrap();
+    assert!(vk_u.verify_precomputed(msg, &sig));
+    assert!(!vk_u.verify_precomputed(b"wrong msg", &sig));
+    assert!(!vk_u.verify_precomputed(msg, &bad_sig));
+
+    let (tpk, tsk) = mq_sig::keygen_tiny_from_seed([0xB5u8; 64]);
+    let tsig = mq_sig::sign_hedged(&tsk, msg, &[0xB6u8; 64]);
+    let vk_t = mq_sig::MqVerifierKey::from_public_key(&tpk).unwrap();
+    assert!(vk_t.verify_precomputed(msg, &tsig));
+    let mut bad_tsig = tsig.clone();
+    bad_tsig[80] ^= 1;
+    assert!(!vk_t.verify_precomputed(msg, &bad_tsig));
 }
 
 #[cfg(feature = "plain-lwe")]

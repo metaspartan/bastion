@@ -1391,3 +1391,131 @@ pub fn verify_batch(pk: &MqPublicKey, items: &[(&[u8], &[u8])]) -> bool {
     }
     all_ok
 }
+
+pub struct MqVerifierKey {
+    pub variant: MqVariant,
+    pub pk_commit: [u8; MQ_COMPACT_PK_BYTES],
+    p_upper: Vec<BsVec>,
+}
+
+impl MqVerifierKey {
+    pub fn from_public_key(pk: &MqPublicKey) -> Result<Self, &'static str> {
+        let spec = spec_for(pk.variant);
+        if pk.p3_bytes.len() != spec.p3_terms() * spec.m_bytes() {
+            return Err("Invalid BastionMQ-512 public key length");
+        }
+        let v_dim = spec.v;
+        let o_dim = spec.o;
+        let n_dim = spec.n();
+        let mb = spec.m_bytes();
+        let total_terms = (n_dim * (n_dim + 1)) / 2;
+        let pk_commit = pk.compact_commitment();
+
+        let mut p_upper = vec![BS_ZERO; total_terms];
+        let mut raw = Vec::new();
+        let mut idx = 0usize;
+        for r in 0..v_dim {
+            expand_p12_row(spec, &pk.seed_pk, r, &mut raw);
+            let cols_p1 = v_dim - r;
+            for offset in 0..cols_p1 {
+                p_upper[idx] = bytes_to_bs(&raw[offset * mb..(offset + 1) * mb], mb);
+                idx += 1;
+            }
+            for b in 0..o_dim {
+                let off = cols_p1 + b;
+                p_upper[idx] = bytes_to_bs(&raw[off * mb..(off + 1) * mb], mb);
+                idx += 1;
+            }
+        }
+        let p3_bs = unpack_p3_bs(spec, &pk.p3_bytes);
+        p_upper[idx..].copy_from_slice(&p3_bs);
+
+        Ok(Self {
+            variant: pk.variant,
+            pk_commit,
+            p_upper,
+        })
+    }
+
+    pub fn verify_precomputed(&self, msg: &[u8], sig: &[u8]) -> bool {
+        let spec = spec_for(self.variant);
+        if sig.len() != spec.sig_bytes() {
+            return false;
+        }
+        let mb = spec.m_bytes();
+        let mut raw_t = vec![0u8; mb];
+        bastion_xof_chunks(spec.dom_target, &[&self.pk_commit, msg, &sig[..64]], &mut raw_t);
+        let mut target = vec![0u8; spec.m];
+        for i in 0..mb {
+            target[2 * i] = raw_t[i] & 0x0F;
+            target[2 * i + 1] = (raw_t[i] >> 4) & 0x0F;
+        }
+
+        let k_dim = spec.k;
+        let n_dim = spec.n();
+        let shifts = spec.shifts();
+        let words = spec.m_words();
+
+        let mut s_vecs = vec![0u8; k_dim * n_dim];
+        let s_bytes = &sig[64..];
+        for idx in 0..(k_dim * n_dim) {
+            let b = s_bytes[idx >> 1];
+            s_vecs[idx] = if idx & 1 == 0 { b & 0x0F } else { (b >> 4) & 0x0F };
+        }
+
+        let mut buckets: Vec<[BsVec; 16]> = vec![[BS_ZERO; 16]; shifts];
+        let mut term_idx = 0usize;
+        if k_dim == 1 {
+            let b0 = &mut buckets[0];
+            for r in 0..n_dim {
+                let sr = s_vecs[r];
+                if sr == 0 {
+                    term_idx += n_dim - r;
+                    continue;
+                }
+                for c in r..n_dim {
+                    let sc = s_vecs[c];
+                    let prod = gf16_mul_ct(sr, sc) as usize;
+                    if prod != 0 {
+                        bs_xor_inplace(&mut b0[prod], &self.p_upper[term_idx], words);
+                    }
+                    term_idx += 1;
+                }
+            }
+        } else {
+            for r in 0..n_dim {
+                for c in r..n_dim {
+                    let p_rc = &self.p_upper[term_idx];
+                    let mut ell = 0usize;
+                    for i in 0..k_dim {
+                        let sir = s_vecs[i * n_dim + r];
+                        let sic = s_vecs[i * n_dim + c];
+                        let diag_s = gf16_mul_ct(sir, sic) as usize;
+                        if diag_s != 0 {
+                            bs_xor_inplace(&mut buckets[ell][diag_s], p_rc, words);
+                        }
+                        ell += 1;
+                        for j in (i + 1)..k_dim {
+                            let cross_s = (gf16_mul_ct(sir, s_vecs[j * n_dim + c])
+                                ^ gf16_mul_ct(sic, s_vecs[j * n_dim + r])) as usize;
+                            if cross_s != 0 {
+                                bs_xor_inplace(&mut buckets[ell][cross_s], p_rc, words);
+                            }
+                            ell += 1;
+                        }
+                    }
+                    term_idx += 1;
+                }
+            }
+        }
+
+        let mut acc_total = vec![BS_ZERO; shifts];
+        for ell in 0..shifts {
+            for s in 1u8..16 {
+                bs_xor_mul_scalar(&mut acc_total[ell], &buckets[ell][s as usize], s, words);
+            }
+        }
+        let eval = reduce_shift_accumulators(spec, &acc_total);
+        ct_eq(&eval, &target)
+    }
+}

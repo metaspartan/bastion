@@ -15,6 +15,8 @@ BastionPQ-512 is a zero-dependency Rust and C99 post-quantum cryptographic suite
 
 ![BastionPQ-512 v18.0.0 Post-Quantum Comparison & 10,000-Year Solar Dyson Sphere Survival](docs/bastion_pqc_comparison.png)
 
+![BastionPQ-512 Post-Quantum Blockchain TPS Ceiling](docs/bastion_blockchain_tps.png)
+
 ---
 
 ## Comparison vs. Leading Non-PQ & Post-Quantum Algorithms

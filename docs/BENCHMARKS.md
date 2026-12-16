@@ -1,5 +1,7 @@
 # Benchmarks & Wire-Size Evolution (`v18.0.0`)
 
+![BastionPQ-512 Post-Quantum Blockchain TPS Ceiling](bastion_blockchain_tps.png)
+
 ## 1. Measured Release Benchmarks (`v18.0.0`)
 
 Measured on x86_64 hardware using `cargo build --release --workspace` and `./target/release/bastion benchmark` (pure Rust `std`, zero external dependencies: unrolled Keccak-f1600, zero-alloc BLAKE3 + in-place XOR XOF, 24D Leech Lattice $\Lambda_{24}$ + `5-in-66b` Barrett radix-`9410` Plain-LWE quantizer, HQC `RS(126,64)` $v$-truncated `FO_m^⊥` Code-KEM, zero-trapdoor random dense $\mathbb{F}_4$ MQ + $\mathbb{F}_{2^{512}}$ QuickSilver VOLEitH (`BastionMQOM-512`), 64-wide bit-sliced $\mathbb{F}_{16}$ Whipped-UOV including exact 4-word `m=v=256` Balanced, bit-sliced constant-time QC-MDPC BGF, L1-cache-resident `WOTS-512+C` / `FORS-17` SLH, and deterministic `std::thread::scope` multi-core parallelism):
