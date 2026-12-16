@@ -345,7 +345,7 @@ theorem prime_kem_dfr_zero_no_wraparound (gr fe : Int)
     -5985 ≤ gr + 3 * fe ∧ gr + 3 * fe ≤ 5985 := by
   omega
 
-theorem barrett_11971_div_exact_all (v : Nat) (hv : v < 11971 ^ 3) :
+theorem barrett_11971_div_exact_all (v : Nat) (hv : v < 2 ^ 42) :
     let q0 := (v * 1540952641693221) / 2 ^ 64
     let r0 := v - q0 * 11971
     let q := if r0 >= 11971 then q0 + 1 else q0

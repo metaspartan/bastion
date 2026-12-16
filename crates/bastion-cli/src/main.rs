@@ -1359,6 +1359,19 @@ fn run_timing_audit() -> Result<(), String> {
             black_box(mqom_sig::f4_to_f256_ct(black_box(x)));
         },
     );
+    let (prime_pk, prime_sk) = bastion_pq::prime_kem::keygen_from_seed([0x6Du8; 64]);
+    let (prime_ct_ok, _) = bastion_pq::prime_kem::encaps_from_seed(&prime_pk, [0x6Eu8; 64]);
+    let mut prime_ct_bad = prime_ct_ok.clone();
+    prime_ct_bad.bytes[100] ^= 0x01;
+    let t_prime_decaps = measure_dudect(
+        400,
+        1,
+        |cls, _| if cls { true } else { false },
+        |&is_bad| {
+            let ct = if is_bad { &prime_ct_bad } else { &prime_ct_ok };
+            black_box(bastion_pq::prime_kem::decaps(&prime_sk, black_box(ct)));
+        },
+    );
 
     println!("{{");
     println!("  \"suite_version\": \"{}\",", SUITE_VERSION);
@@ -1388,6 +1401,7 @@ fn run_timing_audit() -> Result<(), String> {
     println!("  \"code_kem_decaps_valid_vs_invalid_t\": {:.3},", t_code_decaps);
     println!("  \"plain_lwe_decaps_valid_vs_invalid_t\": {:.3},", t_lwe_decaps);
     println!("  \"bike_decaps_valid_vs_invalid_t\": {:.3},", t_bike_decaps);
+    println!("  \"prime_kem_decaps_valid_vs_invalid_t\": {:.3},", t_prime_decaps);
     let max_abs = [
         t_gf16_mul.abs(),
         t_gf16_inv.abs(),
@@ -1414,10 +1428,11 @@ fn run_timing_audit() -> Result<(), String> {
         t_code_decaps.abs(),
         t_lwe_decaps.abs(),
         t_bike_decaps.abs(),
+        t_prime_decaps.abs(),
     ]
     .into_iter()
     .fold(0.0f64, f64::max);
-    println!("  \"audited_primitives\": 25,");
+    println!("  \"audited_primitives\": 26,");
     println!("  \"max_abs_t\": {:.3},", max_abs);
     println!("  \"passed_dudect_4_5\": {}", max_abs < 4.5);
     println!("}}");

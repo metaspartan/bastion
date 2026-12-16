@@ -685,7 +685,7 @@ def scrutiny_structural_collapse_and_side_channel_matrix():
             "nonce_misuse_resistant_siv_aead": True,
             "x86_64_release_asm_zero_secret_div_varshift_and_11_mandatory_zero_branch_targets": True,
             "post_assembly_fault_injection_checks_all_signers": True,
-            "dudect_audited_primitives": 25,
+            "dudect_audited_primitives": 26,
             "lean4_masking_and_tri_combiner_modules": 13,
         },
     }

@@ -55,6 +55,8 @@ SECRET_NO_VARSHIFT_FUNCTIONS = [
     "f4_mul_ct_for_audit",
     "f4_to_f256_ct",
     "f16_to_f256_ct",
+    "fq_inv_ct",
+    "fq_mod_ct_for_audit",
 ]
 
 ZERO_BRANCH_FUNCTIONS = [

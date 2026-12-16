@@ -1284,11 +1284,7 @@ pub fn verify_batch(pk: &MqPublicKey, items: &[(&[u8], &[u8])]) -> bool {
         all_s.push(s_vecs);
     }
 
-    let threads = std::thread::available_parallelism()
-        .map(|n| n.get())
-        .unwrap_or(1)
-        .min(16);
-    let rows_per_chunk = (v_dim + threads - 1) / threads;
+    let (threads, rows_per_chunk) = thread_chunk_params(v_dim);
     let mut partial_acc: Vec<Vec<Vec<BsVec>>> = (0..threads)
         .map(|_| (0..batch).map(|_| vec![BS_ZERO; shifts]).collect())
         .collect();

@@ -449,6 +449,9 @@ pub fn round1_partial_sign(
     if ticket.r1_consumed {
         return Err("Slot ticket Round 1 already consumed");
     }
+    if ticket.r_share_gf256.len() != MQ_TINY_M * MQ_TINY_M || ticket.b0_share_gf256.len() != MQ_TINY_M {
+        return Err("Malformed Round 1 slot ticket share");
+    }
     if quorum.len() != validator.threshold as usize {
         return Err("Quorum size does not match threshold");
     }
@@ -528,6 +531,9 @@ pub fn round2_partial_sign(
     }
     if !ticket.r1_consumed || ticket.r2_consumed {
         return Err("Invalid slot ticket state for Round 2");
+    }
+    if ticket.v_share_gf256.len() != MQ_TINY_K * MQ_TINY_V || validator.o_share_gf256.len() != MQ_TINY_V * MQ_TINY_O {
+        return Err("Malformed Round 2 validator or slot share");
     }
     if quorum.len() != validator.threshold as usize || y_sol_gf16.len() != MQ_TINY_K * MQ_TINY_O {
         return Err("Invalid Round 2 arguments");
@@ -626,6 +632,9 @@ pub fn aggregate_round2_to_signature(
     for idx in 0..((MQ_TINY_K * MQ_TINY_N) / 2) {
         sig.push((s_nibs[2 * idx] & 0x0F) | ((s_nibs[2 * idx + 1] & 0x0F) << 4));
     }
+    zeroize_bytes(&mut u_sum);
+    zeroize_bytes(&mut u_gf16);
+    zeroize_bytes(&mut s_nibs);
 
     if ct_barrier_u8(mq_sig::verify(committee_pk, msg, &sig) as u8) != 1 {
         zeroize_bytes(&mut sig);
@@ -840,17 +849,38 @@ pub fn additive_sign_committee(
     pub_ticket: &ThresholdMqPublicTicket,
     msg: &[u8],
 ) -> Result<Vec<u8>, &'static str> {
-    if validators.len() < 2 || validators.len() != tickets.len() {
+    if validators.len() < 2
+        || validators.len() != tickets.len()
+        || validators.len() != validators[0].total_validators as usize
+        || pub_ticket.w_inv_gf16.len() != MQ_TINY_M * MQ_TINY_M
+    {
         return Err("Validator and slot ticket count mismatch");
     }
     let pk = &validators[0].committee_pk;
+    let pk_commit = pk.compact_commitment();
+    let mut seen = vec![false; validators.len()];
+    for (val, tkt) in validators.iter().zip(tickets.iter()) {
+        if val.total_validators != validators[0].total_validators
+            || (val.index as usize) >= validators.len()
+            || seen[val.index as usize]
+            || val.index != tkt.index
+            || tkt.slot_id != pub_ticket.slot_id
+            || tkt.r1_consumed
+            || tkt.r2_consumed
+            || val.o_share_gf16.len() != MQ_TINY_V * MQ_TINY_O
+            || tkt.r_share_gf16.len() != MQ_TINY_M * MQ_TINY_M
+            || tkt.b0_share_gf16.len() != MQ_TINY_M
+            || tkt.v_share_gf16.len() != MQ_TINY_K * MQ_TINY_V
+            || !ct_eq(&val.committee_pk.compact_commitment(), &pk_commit)
+        {
+            return Err("Invalid, duplicate, or mismatched additive committee share");
+        }
+        seen[val.index as usize] = true;
+    }
     let target = hash_target_tiny(pk, msg, &pub_ticket.salt);
     let mut z_sum = vec![0u8; MQ_TINY_M];
 
-    for (val, tkt) in validators.iter().zip(tickets.iter_mut()) {
-        if val.index != tkt.index || tkt.slot_id != pub_ticket.slot_id || tkt.r1_consumed {
-            return Err("Invalid or already consumed additive Round 1 ticket");
-        }
+    for (_val, tkt) in validators.iter().zip(tickets.iter_mut()) {
         for r in 0..MQ_TINY_M {
             let r_row = &tkt.r_share_gf16[r * MQ_TINY_M..(r + 1) * MQ_TINY_M];
             let mut acc = tkt.b0_share_gf16[r];
@@ -866,13 +896,11 @@ pub fn additive_sign_committee(
         tkt.b0_share_gf16.clear();
     }
 
-    let y_sol = mat_vec_gf16(MQ_TINY_M, &pub_ticket.w_inv_gf16, &z_sum);
+    let mut y_sol = mat_vec_gf16(MQ_TINY_M, &pub_ticket.w_inv_gf16, &z_sum);
+    zeroize_bytes(&mut z_sum);
     let mut u_sum = vec![0u8; MQ_TINY_K * MQ_TINY_V];
 
     for (val, tkt) in validators.iter().zip(tickets.iter_mut()) {
-        if tkt.r2_consumed {
-            return Err("Additive Round 2 ticket already consumed");
-        }
         for i in 0..MQ_TINY_K {
             let base_u = i * MQ_TINY_V;
             let base_y = i * MQ_TINY_O;
@@ -898,12 +926,15 @@ pub fn additive_sign_committee(
         s_nibs[base_s..base_s + MQ_TINY_V].copy_from_slice(&u_sum[base_u..base_u + MQ_TINY_V]);
         s_nibs[base_s + MQ_TINY_V..base_s + MQ_TINY_N].copy_from_slice(&y_sol[base_y..base_y + MQ_TINY_O]);
     }
+    zeroize_bytes(&mut y_sol);
+    zeroize_bytes(&mut u_sum);
 
     let mut sig = Vec::with_capacity(MQ_TINY_SIG_BYTES);
     sig.extend_from_slice(&pub_ticket.salt);
     for idx in 0..((MQ_TINY_K * MQ_TINY_N) / 2) {
         sig.push((s_nibs[2 * idx] & 0x0F) | ((s_nibs[2 * idx + 1] & 0x0F) << 4));
     }
+    zeroize_bytes(&mut s_nibs);
 
     if ct_barrier_u8(mq_sig::verify(pk, msg, &sig) as u8) != 1 {
         zeroize_bytes(&mut sig);

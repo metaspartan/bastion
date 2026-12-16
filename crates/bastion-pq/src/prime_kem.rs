@@ -1,4 +1,8 @@
-use crate::ct::{ct_barrier_u64, ct_barrier_u8, ct_eq, ct_select, ct_sort_usize, zeroize_bytes, zeroize_u16};
+use crate::ct::{
+    ct_barrier_u16, ct_barrier_u32, ct_barrier_u64, ct_barrier_u8, ct_eq, ct_eq_mask_u8,
+    ct_eq_mask_usize, ct_select, ct_sort_usize, zeroize_bytes, zeroize_i32, zeroize_u16,
+    zeroize_usize,
+};
 use crate::hash::{bastion_hash_512_chunks, bastion_xof_chunks};
 use crate::rng::fill_os_random;
 
@@ -36,17 +40,22 @@ pub fn fq_mod_ct(v: u64) -> u16 {
     barrett_divmod_q(v).1
 }
 
+#[inline(never)]
+pub fn fq_mod_ct_for_audit(v: u64) -> u16 {
+    fq_mod_ct(v)
+}
+
 #[inline(always)]
 fn fq_add_ct(a: u16, b: u16) -> u16 {
     let s = (a as u32) + (b as u32);
-    let ge = 0u32.wrapping_sub(((s.wrapping_sub(PRIME_Q as u32)) >> 31) ^ 1);
+    let ge = ct_barrier_u32(0u32.wrapping_sub(((s.wrapping_sub(PRIME_Q as u32)) >> 31) ^ 1));
     s.wrapping_sub((PRIME_Q as u32) & ge) as u16
 }
 
 #[inline(always)]
 fn fq_sub_ct(a: u16, b: u16) -> u16 {
     let d = (a as u32).wrapping_sub(b as u32);
-    let borrow = 0u32.wrapping_sub(d >> 31);
+    let borrow = ct_barrier_u32(0u32.wrapping_sub(d >> 31));
     d.wrapping_add((PRIME_Q as u32) & borrow) as u16
 }
 
@@ -57,12 +66,12 @@ fn fq_mul_ct(a: u16, b: u16) -> u16 {
 
 #[inline(never)]
 pub fn fq_inv_ct(a: u16) -> u16 {
-    let mut base = a;
+    let mut base = ct_barrier_u16(a);
     let mut acc = 1u16;
     let exp: u16 = PRIME_Q - 2;
     for bit in 0..14 {
         let take = ((exp >> bit) & 1) as u16;
-        let mask = 0u16.wrapping_sub(take);
+        let mask = ct_barrier_u16(0u16.wrapping_sub(take));
         let prod = fq_mul_ct(acc, base);
         acc = (prod & mask) | (acc & !mask);
         base = fq_mul_ct(base, base);
@@ -73,13 +82,13 @@ pub fn fq_inv_ct(a: u16) -> u16 {
 #[inline(always)]
 fn fq_to_centered_ct(a: u16) -> i32 {
     let v = a as i32;
-    let gt = 0i32.wrapping_sub((((PRIME_Q_HALF - v) >> 31) & 1) as i32);
+    let gt = ct_barrier_u32(0u32.wrapping_sub((((PRIME_Q_HALF - v) as u32) >> 31) & 1)) as i32;
     v - ((PRIME_Q as i32) & gt)
 }
 
 #[inline(always)]
 fn centered_to_fq_ct(v: i32) -> u16 {
-    let neg = 0i32.wrapping_sub((v >> 31) & 1);
+    let neg = ct_barrier_u32(0u32.wrapping_sub(((v as u32) >> 31) & 1)) as i32;
     (v + ((PRIME_Q as i32) & neg)) as u16
 }
 
@@ -88,15 +97,15 @@ fn f3_from_centered_i32_ct(v: i32) -> i8 {
     let u = (v + 6000) as u32;
     let q = ((u as u64 * MU_3) >> 32) as u32;
     let r = u.wrapping_sub(q.wrapping_mul(3));
-    let is_two = 0i32.wrapping_sub(((r ^ 2) == 0) as i32);
+    let is_two = (ct_eq_mask_u8(r as u8, 2) as i8) as i32;
     (r as i32 - (3 & is_two)) as i8
 }
 
 #[inline(always)]
 fn f3_add_ct(a: i8, b: i8) -> i8 {
     let s = (a as i32) + (b as i32);
-    let gt1 = 0i32.wrapping_sub((((1 - s) >> 31) & 1) as i32);
-    let lt_m1 = 0i32.wrapping_sub((((s + 1) >> 31) & 1) as i32);
+    let gt1 = ct_barrier_u32(0u32.wrapping_sub((((1 - s) as u32) >> 31) & 1)) as i32;
+    let lt_m1 = ct_barrier_u32(0u32.wrapping_sub((((s + 1) as u32) >> 31) & 1)) as i32;
     (s - (3 & gt1) + (3 & lt_m1)) as i8
 }
 
@@ -145,6 +154,12 @@ fn poly_mul_fq_small(h: &[u16; PRIME_P], s: &[i8; PRIME_P]) -> [u16; PRIME_P] {
     for i in 0..PRIME_P {
         out[i] = fq_mod_ct((acc[i] + bias) as u64);
     }
+    for x in acc.iter_mut() {
+        unsafe {
+            core::ptr::write_volatile(x, 0);
+        }
+    }
+    core::sync::atomic::compiler_fence(core::sync::atomic::Ordering::SeqCst);
     out
 }
 
@@ -166,9 +181,10 @@ fn poly_mul_f3(a: &[i8; PRIME_P], b: &[i8; PRIME_P]) -> [i8; PRIME_P] {
         let u = (acc[i] + 6000) as u32;
         let q = ((u as u64 * MU_3) >> 32) as u32;
         let r = u.wrapping_sub(q.wrapping_mul(3));
-        let is_two = 0i32.wrapping_sub(((r ^ 2) == 0) as i32);
+        let is_two = (ct_eq_mask_u8(r as u8, 2) as i8) as i32;
         out[i] = (r as i32 - (3 & is_two)) as i8;
     }
+    zeroize_i32(&mut acc);
     out
 }
 
@@ -192,10 +208,11 @@ fn recip_f3_ct(input: &[i8; PRIME_P]) -> Option<[i8; PRIME_P]> {
         }
         v[0] = 0;
 
-        let g0_nz = (g[0] != 0) as i32;
-        let d_pos = (delta > 0) as i32;
-        let swap = 0i8.wrapping_sub((g0_nz & d_pos) as i8);
-        let swap32 = 0i32.wrapping_sub(g0_nz & d_pos);
+        let g0_u = g[0] as u8 as u32;
+        let g0_nz = ((g0_u | g0_u.wrapping_neg()) >> 31) & 1;
+        let d_pos = ((0i32.wrapping_sub(delta) as u32) >> 31) & 1;
+        let swap32 = ct_barrier_u32(0u32.wrapping_sub(g0_nz & d_pos)) as i32;
+        let swap = swap32 as i8;
         delta = ((-delta) & swap32) | (delta & !swap32);
         for i in 0..=PRIME_P {
             let tf = (f[i] ^ g[i]) & swap;
@@ -224,9 +241,14 @@ fn recip_f3_ct(input: &[i8; PRIME_P]) -> Option<[i8; PRIME_P]> {
     for i in 0..PRIME_P {
         out[i] = scale * v[PRIME_P - 1 - i];
     }
+    zeroize_i8(&mut f);
+    zeroize_i8(&mut g);
+    zeroize_i8(&mut v);
+    zeroize_i8(&mut r);
     if ct_barrier_u8(ok as u8) == 1 {
         Some(out)
     } else {
+        zeroize_i8(&mut out);
         None
     }
 }
@@ -251,10 +273,11 @@ fn recip_3f_fq_ct(f_small: &[i8; PRIME_P]) -> Option<[u16; PRIME_P]> {
         }
         v[0] = 0;
 
-        let g0_nz = (g[0] != 0) as i32;
-        let d_pos = (delta > 0) as i32;
-        let swap16 = 0u16.wrapping_sub((g0_nz & d_pos) as u16);
-        let swap32 = 0i32.wrapping_sub(g0_nz & d_pos);
+        let g0_u = g[0] as u32;
+        let g0_nz = ((g0_u | g0_u.wrapping_neg()) >> 31) & 1;
+        let d_pos = ((0i32.wrapping_sub(delta) as u32) >> 31) & 1;
+        let swap32 = ct_barrier_u32(0u32.wrapping_sub(g0_nz & d_pos)) as i32;
+        let swap16 = swap32 as u16;
         delta = ((-delta) & swap32) | (delta & !swap32);
         for i in 0..=PRIME_P {
             let tf = (f[i] ^ g[i]) & swap16;
@@ -315,10 +338,11 @@ fn sample_short_weight_w_ct(domain: &[u8], seed: &[u8; 64], counter: u32) -> [i8
     let mut out = [0i8; PRIME_P];
     for i in 0..PRIME_P {
         let tag = (keys[i] & 3) as u8;
-        let is_pos = 0i8.wrapping_sub((tag == 1) as i8);
-        let is_neg = 0i8.wrapping_sub((tag == 3) as i8);
+        let is_pos = ct_eq_mask_u8(tag, 1) as i8;
+        let is_neg = ct_eq_mask_u8(tag, 3) as i8;
         out[i] = (1i8 & is_pos) | ((-1i8) & is_neg);
     }
+    zeroize_usize(&mut keys);
     out
 }
 
@@ -616,7 +640,7 @@ pub fn encaps(
 pub fn decaps(sk: &PrimeKemSecretKey, ct: &PrimeKemCiphertext) -> [u8; PRIME_SS_BYTES] {
     let pk_commit = sk.pk.commitment();
     let ct_hash = bastion_hash_512_chunks(b"BASTION-PRIMEKEM-CTH-v18", &[&ct.bytes]);
-    let ss_rej = bastion_hash_512_chunks(
+    let mut ss_rej = bastion_hash_512_chunks(
         b"BASTION-PRIMEKEM-REJ-v18",
         &[&sk.z_rej, &ct_hash, &pk_commit],
     );
@@ -640,9 +664,9 @@ pub fn decaps(sk: &PrimeKemSecretKey, ct: &PrimeKemCiphertext) -> [u8; PRIME_SS_
     zeroize_i8(&mut e3);
     let mut weight = 0usize;
     for &x in &r_rec {
-        weight += (x != 0) as usize;
+        weight += (x & 1) as usize;
     }
-    let wt_ok = ct_barrier_u8((weight == PRIME_W) as u8);
+    let wt_ok = ct_barrier_u8((ct_eq_mask_usize(weight, PRIME_W) & 1) as u8);
     let ct_re = encrypt_deterministic(&sk.pk, &r_rec);
     let ct_ok = ct_barrier_u8(ct_eq(&ct_re, &ct.bytes) as u8);
     let valid = (wt_ok & ct_ok) == 1;
@@ -654,5 +678,6 @@ pub fn decaps(sk: &PrimeKemSecretKey, ct: &PrimeKemCiphertext) -> [u8; PRIME_SS_
     let mut out = [0u8; PRIME_SS_BYTES];
     ct_select(valid, &ss_ok, &ss_rej, &mut out);
     zeroize_bytes(&mut ss_ok);
+    zeroize_bytes(&mut ss_rej);
     out
 }
