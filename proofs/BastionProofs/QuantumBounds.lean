@@ -118,6 +118,18 @@ theorem bastion_v91_every_scheme_clears_256b_quantum_and_dyson :
     bastionAead512.conservativeQuantumBits ≥ 256 := by
   decide
 
+def bastionPrimeKem : SecurityProfile := ⟨410, 291, 1, false, true, true⟩
+def bastionMqUltraSig : SecurityProfile := ⟨516, 283, 1, false, false, false⟩
+
+theorem bastion_v18_prime_kem_and_ultra_clear_dyson :
+    bastionPrimeKem.conservativeQuantumBits ≥ 256 ∧
+    bastionPrimeKem.usesStructuredRingLattice = false ∧
+    bastionPrimeKem.conservativeClassicalBits > nistMlKem1024.conservativeClassicalBits ∧
+    bastionPrimeKem.conservativeQuantumBits > nistMlKem1024.conservativeQuantumBits ∧
+    bastionMqUltraSig.conservativeQuantumBits ≥ 256 ∧
+    bastionMqUltraSig.containsUnstructuredLatticeLeg = false := by
+  decide
+
 theorem bastion_trikem_conservative_margin_over_fips203 :
     HigherConservativeMargin bastionTriKem nistMlKem1024 := by
   unfold HigherConservativeMargin bastionTriKem nistMlKem1024

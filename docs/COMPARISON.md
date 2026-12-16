@@ -1,6 +1,6 @@
-# BastionPQ-512 vs. Leading Non-PQ & Post-Quantum Algorithms (`v17.0.0`)
+# BastionPQ-512 vs. Leading Non-PQ & Post-Quantum Algorithms (`v18.0.0`)
 
-![BastionPQ-512 v17.0.0 Post-Quantum Comparison & 10,000-Year Solar Dyson Sphere Survival](bastion_pqc_comparison.png)
+![BastionPQ-512 v18.0.0 Post-Quantum Comparison & 10,000-Year Solar Dyson Sphere Survival](bastion_pqc_comparison.png)
 
 All figures below are generated and asserted by [`analysis/security_estimator.py`](../analysis/security_estimator.py) and [`analysis/comparison_security_tests.py`](../analysis/comparison_security_tests.py) -> [`analysis/threat_survival_matrix.json`](../analysis/threat_survival_matrix.json).
 
@@ -89,7 +89,7 @@ All figures below are generated and asserted by [`analysis/security_estimator.py
 
 ## 4. Full-Stack Component Mapping (Non-PQ & Post-Quantum)
 
-| Traditional / NIST Primitive | BastionPQ-512 `v17.0.0` Drop-In Component | Profile Availability |
+| Traditional / NIST Primitive | BastionPQ-512 `v18.0.0` Drop-In Component | Profile Availability |
 | :--- | :--- | :--- |
 | RSA-OAEP / DH / ECDH / X25519 / X448 / ML-KEM / BIKE / HQC / FrodoKEM / McEliece | `BastionBIKE-512` (`37.1 KB` wire), `BastionCode-512`, `BastionZeroLatticeKEM-512` (Dual Code), `BastionKEM-512` (Hybrid), or `BastionTriKEM-512` (3-Pillar Zero-SPOF) | `ZeroLattice` / `HybridDefenseInDepth` |
 | RSA-PSS / DSA / ECDSA / Ed25519 / Ed448 / Schnorr / BLS12-381 / ML-DSA / Falcon / MAYO / FAEST / SLH-DSA / LMS / XMSS | `BastionMQ-512-Tiny` (`544 B`), `Short` (`1,164 B`), `Balanced` (`2,240 B`), `Compact` (`11.96 KB` wire), `BastionMQOM-512` (`38.5 KB` zero-trapdoor $\mathbb{F}_4$ MQ), `BastionZKP-SD-512` (`63.2 KB`), `BastionDualMQ-512`, `BastionSLH-512` (`69.6 KB`), or `BastionSig-512` | `ZeroLattice` (100% Lattice-Free) |

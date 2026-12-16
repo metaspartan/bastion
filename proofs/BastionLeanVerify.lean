@@ -90,7 +90,7 @@ def main : IO Unit := do
   let gf16Invs := (#[1, 2, 5, 9, 13, 15] : Array UInt8).map gf16InvU8
 
   IO.println "{"
-  IO.println "  \"suite_version\": \"17.0.0\","
+  IO.println "  \"suite_version\": \"18.0.0\","
   IO.println s!"  \"gf16_muls\": \"{bytesToHex gf16Muls}\","
   IO.println s!"  \"gf16_invs\": \"{bytesToHex gf16Invs}\","
   IO.println s!"  \"f16_to_f256_hex\": \"{bytesToHex f16Embed}\","

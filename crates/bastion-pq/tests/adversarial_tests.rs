@@ -2437,3 +2437,45 @@ fn adv_mq_ultra_368b_pure_uov_and_304b_independent_batch() {
     assert!(threshold_mq::verify_block_batch_ultra(&[&pk1, &pk2], msg, &parsed));
     assert!(!threshold_mq::verify_block_batch_ultra(&[&pk1, &pk2], b"forged", &parsed));
 }
+
+#[cfg(feature = "plain-lwe")]
+#[test]
+fn adv_prime_kem_275kb_dfr0_cca2_canonical_and_cross_key() {
+    use bastion_pq::prime_kem;
+
+    let (pk1, sk1) = prime_kem::keygen_from_seed([0xC1u8; 64]);
+    let (pk2, sk2) = prime_kem::keygen_from_seed([0xC2u8; 64]);
+    assert!(format!("{:?}", sk1).contains("REDACTED"));
+    let pk1_bytes = pk1.to_bytes();
+    assert_eq!(pk1_bytes.len(), 3214);
+    assert_eq!(prime_kem::PrimeKemPublicKey::from_bytes(&pk1_bytes).unwrap(), pk1);
+
+    for i in 0u8..16 {
+        let (ct, ss_enc) = prime_kem::encaps_from_seed(&pk1, [0xD0u8.wrapping_add(i); 64]);
+        assert_eq!(ct.to_bytes().len(), 2819);
+        let ss_dec = prime_kem::decaps(&sk1, &ct);
+        assert_eq!(ss_enc, ss_dec);
+        assert_ne!(prime_kem::decaps(&sk2, &ct), ss_enc);
+    }
+
+    let (ct, ss_enc) = prime_kem::encaps_from_seed(&pk1, [0xE1u8; 64]);
+    let mut ct_bad = ct.clone();
+    ct_bad.bytes[100] ^= 0x01;
+    let ss_rej1 = prime_kem::decaps(&sk1, &ct_bad);
+    let ss_rej2 = prime_kem::decaps(&sk1, &ct_bad);
+    assert_ne!(ss_rej1, ss_enc);
+    assert_eq!(ss_rej1, ss_rej2);
+
+    let mut bad_pk = pk1_bytes.clone();
+    bad_pk[3213] |= 0x80;
+    assert!(prime_kem::PrimeKemPublicKey::from_bytes(&bad_pk).is_err());
+
+    let mut bad_ct_pad = ct.to_bytes();
+    bad_ct_pad[2818] |= 0xF0;
+    assert!(prime_kem::PrimeKemCiphertext::from_bytes(&bad_ct_pad).is_err());
+    assert_ne!(
+        prime_kem::decaps(&sk1, &prime_kem::PrimeKemCiphertext { bytes: bad_ct_pad }),
+        ss_enc
+    );
+    assert_eq!(pk2.to_bytes().len(), 3214);
+}

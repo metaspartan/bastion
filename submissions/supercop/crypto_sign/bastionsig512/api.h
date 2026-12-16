@@ -5,7 +5,7 @@
 #define CRYPTO_PUBLICKEYBYTES 64
 #define CRYPTO_BYTES 133578
 #define CRYPTO_ALGNAME "BastionSig-512"
-#define CRYPTO_VERSION "17.0.0"
+#define CRYPTO_VERSION "18.0.0"
 
 int crypto_sign_keypair(unsigned char *pk, unsigned char *sk);
 int crypto_sign(unsigned char *sm, unsigned long long *smlen, const unsigned char *m, unsigned long long mlen, const unsigned char *sk);

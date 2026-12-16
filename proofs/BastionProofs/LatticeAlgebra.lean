@@ -339,4 +339,32 @@ theorem radix9410_pack_capacity_and_v13_sizes :
     67030 < 67146 := by
   decide
 
+theorem prime_kem_dfr_zero_no_wraparound (gr fe : Int)
+    (hgr : -1496 ≤ gr ∧ gr ≤ 1496)
+    (hfe : -1496 ≤ fe ∧ fe ≤ 1496) :
+    -5985 ≤ gr + 3 * fe ∧ gr + 3 * fe ≤ 5985 := by
+  omega
+
+theorem barrett_11971_div_exact_all (v : Nat) (hv : v < 11971 ^ 3) :
+    let q0 := (v * 1540952641693221) / 2 ^ 64
+    let r0 := v - q0 * 11971
+    let q := if r0 >= 11971 then q0 + 1 else q0
+    q = v / 11971 := by
+  dsimp only
+  split <;> omega
+
+theorem bastion_prime_kem_v18_exact_sizes :
+    16 * 748 + 1 ≤ 11971 ∧
+    11971 % 6 = 1 ∧
+    (11971 - 1) / 3 = 3990 ∧
+    3990 < 4096 ∧
+    11971 ^ 3 < 2 ^ 41 ∧
+    ((1879 + 2) / 3 * 41 + 7) / 8 = 3214 ∧
+    (1879 * 12 + 7) / 8 = 2819 ∧
+    3214 + 2819 = 6033 ∧
+    2819 * 33 < 94049 ∧
+    2819 * 7 < 21632 ∧
+    2819 < 5154 := by
+  decide
+
 end BastionProofs.LatticeAlgebra
