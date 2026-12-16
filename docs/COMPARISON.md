@@ -1,8 +1,10 @@
-# BastionPQ-512 vs. Leading Non-PQ & Post-Quantum Algorithms (`v16.0.0`)
+# BastionPQ-512 vs. Leading Non-PQ & Post-Quantum Algorithms (`v17.0.0`)
+
+![BastionPQ-512 v17.0.0 Post-Quantum Comparison & 10,000-Year Solar Dyson Sphere Survival](bastion_pqc_comparison.png)
 
 All figures below are generated and asserted by [`analysis/security_estimator.py`](../analysis/security_estimator.py) and [`analysis/comparison_security_tests.py`](../analysis/comparison_security_tests.py) -> [`analysis/threat_survival_matrix.json`](../analysis/threat_survival_matrix.json).
 
-> **Trade-Off & Maturity Note:** Standardized NIST schemes (`ML-KEM-1024`, `ML-DSA-87`, `SLH-DSA-256f`, `HQC-256`) are production-ready and extensively peer-reviewed. BastionPQ-512 `v16.0.0` is an **experimental research prototype** in which **100% of Bastion primitives** (all 14 KEM, Signature, and AEAD schemes) clear the 10,000-year Solar Dyson Sphere Margolus-Levitin generic-search bound ($2^{238.72}$ quantum operations) and score **6/6** on our assumption-resilience matrix, including the zero-trapdoor $\mathbb{F}_4$ `BastionMQOM-512` (`38,452 B` sig / `148 B` PK, `512.0b` classical / `256.0b` Kales-Zaverucha QROM across both rounds).
+> **Trade-Off & Maturity Note:** Standardized NIST schemes (`ML-KEM-1024`, `ML-DSA-87`, `SLH-DSA-256f`, `HQC-256`) are production-ready and extensively peer-reviewed. BastionPQ-512 `v17.0.0` is an **experimental research prototype** in which **100% of Bastion primitives** clear the 10,000-year Solar Dyson Sphere Margolus-Levitin generic-search bound ($2^{238.72}$ quantum operations) and score **6/6** on our assumption-resilience matrix, including `BastionMQ-512-Ultra` (`368 B` pure UOV, 1.81× smaller than Falcon-512), `BastionThresholdMQ-512` (`544 B` zero-SNARK/zero-STARK $N \to 1$ validator aggregation), `BastionBatchMQ-512` (`304–480 B/sig` independent block batch), and zero-trapdoor $\mathbb{F}_4$ `BastionMQOM-512` (`38.5 KB` sig / `148 B` PK, `512.0b` classical / `256.0b` Kales-Zaverucha QROM across both rounds).
 
 ---
 
@@ -87,7 +89,7 @@ All figures below are generated and asserted by [`analysis/security_estimator.py
 
 ## 4. Full-Stack Component Mapping (Non-PQ & Post-Quantum)
 
-| Traditional / NIST Primitive | BastionPQ-512 `v16.0.0` Drop-In Component | Profile Availability |
+| Traditional / NIST Primitive | BastionPQ-512 `v17.0.0` Drop-In Component | Profile Availability |
 | :--- | :--- | :--- |
 | RSA-OAEP / DH / ECDH / X25519 / X448 / ML-KEM / BIKE / HQC / FrodoKEM / McEliece | `BastionBIKE-512` (`37.1 KB` wire), `BastionCode-512`, `BastionZeroLatticeKEM-512` (Dual Code), `BastionKEM-512` (Hybrid), or `BastionTriKEM-512` (3-Pillar Zero-SPOF) | `ZeroLattice` / `HybridDefenseInDepth` |
 | RSA-PSS / DSA / ECDSA / Ed25519 / Ed448 / Schnorr / BLS12-381 / ML-DSA / Falcon / MAYO / FAEST / SLH-DSA / LMS / XMSS | `BastionMQ-512-Tiny` (`544 B`), `Short` (`1,164 B`), `Balanced` (`2,240 B`), `Compact` (`11.96 KB` wire), `BastionMQOM-512` (`38.5 KB` zero-trapdoor $\mathbb{F}_4$ MQ), `BastionZKP-SD-512` (`63.2 KB`), `BastionDualMQ-512`, `BastionSLH-512` (`69.6 KB`), or `BastionSig-512` | `ZeroLattice` (100% Lattice-Free) |

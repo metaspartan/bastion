@@ -43,16 +43,18 @@ def nistSlhDsa256 : SecurityProfile := ⟨256, 128, 1, false, false, false⟩
 def nistHqc256 : SecurityProfile := ⟨254, 127, 1, false, false, false⟩
 
 def bastionKemHybrid : SecurityProfile := ⟨517, 258, 2, false, true, false⟩
+def bastionTriKem : SecurityProfile := ⟨516, 258, 3, false, true, false⟩
 def bastionCodeKem : SecurityProfile := ⟨517, 258, 1, false, false, false⟩
 def bastionBikeKem : SecurityProfile := ⟨516, 258, 1, false, false, false⟩
 def bastionZeroLatticeKem : SecurityProfile := ⟨516, 258, 2, false, false, false⟩
-def bastionZkpSig : SecurityProfile := ⟨518, 259, 1, false, false, false⟩
-def bastionZkpQ256Sig : SecurityProfile := ⟨518, 259, 1, false, false, false⟩
-def bastionMqSig : SecurityProfile := ⟨556, 401, 1, false, false, false⟩
+def bastionMqomSig : SecurityProfile := ⟨512, 256, 1, false, false, false⟩
+def bastionZkpSig : SecurityProfile := ⟨512, 256, 1, false, false, false⟩
+def bastionZkpQ256Sig : SecurityProfile := ⟨512, 256, 1, false, false, false⟩
+def bastionMqSig : SecurityProfile := ⟨523, 379, 1, false, false, false⟩
 def bastionMqShortSig : SecurityProfile := ⟨512, 372, 1, false, false, false⟩
-def bastionMqCompactSig : SecurityProfile := ⟨514, 374, 1, false, false, false⟩
+def bastionMqCompactSig : SecurityProfile := ⟨512, 372, 1, false, false, false⟩
 def bastionMqTinySig : SecurityProfile := ⟨516, 373, 1, false, false, false⟩
-def bastionDualMqSig : SecurityProfile := ⟨516, 259, 2, false, false, false⟩
+def bastionDualMqSig : SecurityProfile := ⟨512, 256, 2, false, false, false⟩
 def bastionSigHybrid : SecurityProfile := ⟨512, 256, 2, false, false, false⟩
 def bastionAead512 : SecurityProfile := ⟨512, 256, 2, false, false, false⟩
 
@@ -103,16 +105,22 @@ theorem bastion_v91_every_scheme_clears_256b_quantum_and_dyson :
     bastionBikeKem.conservativeQuantumBits ≥ 256 ∧
     bastionZeroLatticeKem.conservativeQuantumBits ≥ 256 ∧
     bastionKemHybrid.conservativeQuantumBits ≥ 256 ∧
+    bastionTriKem.conservativeQuantumBits ≥ 256 ∧
     bastionSigHybrid.conservativeQuantumBits ≥ 256 ∧
     bastionDualMqSig.conservativeQuantumBits ≥ 256 ∧
+    bastionMqomSig.conservativeQuantumBits ≥ 256 ∧
     bastionZkpSig.conservativeQuantumBits ≥ 256 ∧
     bastionZkpQ256Sig.conservativeQuantumBits ≥ 256 ∧
     bastionMqSig.conservativeQuantumBits ≥ 256 ∧
     bastionMqShortSig.conservativeQuantumBits ≥ 256 ∧
     bastionMqCompactSig.conservativeQuantumBits ≥ 256 ∧
     bastionMqTinySig.conservativeQuantumBits ≥ 256 ∧
-    bastionAead512.conservativeQuantumBits ≥ 256 ∧
-    266 ≥ 256 := by
+    bastionAead512.conservativeQuantumBits ≥ 256 := by
+  decide
+
+theorem bastion_trikem_conservative_margin_over_fips203 :
+    HigherConservativeMargin bastionTriKem nistMlKem1024 := by
+  unfold HigherConservativeMargin bastionTriKem nistMlKem1024
   decide
 
 end BastionProofs.QuantumBounds

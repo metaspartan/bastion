@@ -5,7 +5,7 @@
 #define CRYPTO_PUBLICKEYBYTES 148
 #define CRYPTO_BYTES 38452
 #define CRYPTO_ALGNAME "BastionMQOM-512"
-#define CRYPTO_VERSION "16.0.0"
+#define CRYPTO_VERSION "17.0.0"
 
 int bastion_mqom512_keypair(unsigned char *pk, unsigned char *sk);
 int bastion_mqom512_sign(unsigned char *sig, unsigned long long *siglen, const unsigned char *m, unsigned long long mlen, const unsigned char *sk);

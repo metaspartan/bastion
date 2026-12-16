@@ -138,12 +138,26 @@ pub unsafe extern "C" fn crypto_kem_dec(ss: *mut u8, ct: *const u8, sk: *const u
         let ct_slice = slice::from_raw_parts(ct, hybrid_kem::HYBRID_KEM_CT_BYTES);
         let ciphertext = match hybrid_kem::BastionKemCiphertext::from_bytes(ct_slice) {
             Ok(c) => c,
-            Err(_) => return -1,
+            Err(_) => {
+                if !ranges_overlap(ss, 64, ct, hybrid_kem::HYBRID_KEM_CT_BYTES)
+                    && !ranges_overlap(ss, 64, sk, hybrid_kem::COMPACT_KEM_SK_BYTES)
+                {
+                    zeroize_bytes(slice::from_raw_parts_mut(ss, 64));
+                }
+                return -1;
+            }
         };
         let sk_slice = slice::from_raw_parts(sk, hybrid_kem::COMPACT_KEM_SK_BYTES);
         let compact_sk = match hybrid_kem::CompactKemSecretKey::from_bytes(sk_slice) {
             Ok(k) => k,
-            Err(_) => return -1,
+            Err(_) => {
+                if !ranges_overlap(ss, 64, ct, hybrid_kem::HYBRID_KEM_CT_BYTES)
+                    && !ranges_overlap(ss, 64, sk, hybrid_kem::COMPACT_KEM_SK_BYTES)
+                {
+                    zeroize_bytes(slice::from_raw_parts_mut(ss, 64));
+                }
+                return -1;
+            }
         };
         let (_, full_sk) = compact_sk.expand();
         let mut shared = hybrid_kem::decaps(&full_sk, &ciphertext);
@@ -227,7 +241,14 @@ pub unsafe extern "C" fn bastion_code512_kem_dec(
             code_kem::CODE_CT_BYTES,
         )) {
             Ok(c) => c,
-            Err(_) => return -1,
+            Err(_) => {
+                if !ranges_overlap(ss, 64, ct, code_kem::CODE_CT_BYTES)
+                    && !ranges_overlap(ss, 64, sk, 64)
+                {
+                    zeroize_bytes(slice::from_raw_parts_mut(ss, 64));
+                }
+                return -1;
+            }
         };
         let mut s = [0u8; 64];
         s.copy_from_slice(slice::from_raw_parts(sk, 64));
@@ -1360,7 +1381,14 @@ pub unsafe extern "C" fn bastion_bike512_dec(
             mdpc_kem::BIKE_CT_BYTES,
         )) {
             Ok(v) => v,
-            Err(_) => return -1,
+            Err(_) => {
+                if !ranges_overlap(ss, mdpc_kem::BIKE_SS_BYTES, ct, mdpc_kem::BIKE_CT_BYTES)
+                    && !ranges_overlap(ss, mdpc_kem::BIKE_SS_BYTES, sk, 64)
+                {
+                    zeroize_bytes(slice::from_raw_parts_mut(ss, mdpc_kem::BIKE_SS_BYTES));
+                }
+                return -1;
+            }
         };
         let mut s = [0u8; 64];
         s.copy_from_slice(slice::from_raw_parts(sk, 64));
@@ -1560,7 +1588,14 @@ pub unsafe extern "C" fn bastion_trikem512_dec(
             tri_kem::TRI_KEM_CT_BYTES,
         )) {
             Ok(v) => v,
-            Err(_) => return -1,
+            Err(_) => {
+                if !ranges_overlap(ss, 64, ct, tri_kem::TRI_KEM_CT_BYTES)
+                    && !ranges_overlap(ss, 64, sk, 64)
+                {
+                    zeroize_bytes(slice::from_raw_parts_mut(ss, 64));
+                }
+                return -1;
+            }
         };
         let mut s = [0u8; 64];
         s.copy_from_slice(slice::from_raw_parts(sk, 64));

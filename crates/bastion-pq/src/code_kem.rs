@@ -105,6 +105,7 @@ pub fn rs_decode_block_ct(received: &[u8; RS_N]) -> [u8; RS_K] {
 
     let mut c = [0u8; RS_PARITY + 1];
     let mut b_shift = [0u8; RS_PARITY + 1];
+    let mut temp = [0u8; RS_PARITY + 1];
     c[0] = 1;
     b_shift[1] = 1;
     let mut l: u32 = 0;
@@ -118,11 +119,11 @@ pub fn rs_decode_block_ct(received: &[u8; RS_N]) -> [u8; RS_K] {
         let d_nz = ct_nonzero_mask_u8(d);
         let cond_update = d_nz & ct_le_mask_u32(2 * l, n as u32);
         let coef = gf_mul(&t, d, gf_inv(&t, bb)) & d_nz;
-        let temp = c;
+        temp.copy_from_slice(&c);
         for i in 0..=RS_PARITY {
             c[i] ^= gf_mul(&t, coef, b_shift[i]);
         }
-        let new_l = (n as u32) + 1 - l;
+        let new_l = ((n as u32) + 1).wrapping_sub(l);
         let cu32 = 0u32.wrapping_sub((cond_update & 1) as u32);
         l = (new_l & cu32) | (l & !cu32);
         bb = (d & cond_update) | (bb & !cond_update);
@@ -177,6 +178,7 @@ pub fn rs_decode_block_ct(received: &[u8; RS_N]) -> [u8; RS_K] {
     zeroize_bytes(&mut syn);
     zeroize_bytes(&mut c);
     zeroize_bytes(&mut b_shift);
+    zeroize_bytes(&mut temp);
     zeroize_bytes(&mut omega);
     zeroize_bytes(&mut corrected);
     out
@@ -247,12 +249,13 @@ fn encode_message(msg: &[u8; 64]) -> Vec<u64> {
     let mut words = vec![0u64; PARAM_WORDS];
     let mut w_idx = 0usize;
     for &b in &rs_cw {
-        let cw = rm17_encode_byte(b);
+        let mut cw = rm17_encode_byte(b);
         for _ in 0..RM_REP {
             words[w_idx] = cw[0];
             words[w_idx + 1] = cw[1];
             w_idx += 2;
         }
+        zeroize_u64(&mut cw);
     }
     zeroize_bytes(&mut rs_cw);
     mask_top_word(&mut words);
@@ -321,7 +324,9 @@ fn bytes_to_words(bytes: &[u8]) -> Vec<u64> {
 fn expand_dense(domain: &[u8], seed: &[u8; 64]) -> Vec<u64> {
     let mut raw = vec![0u8; PARAM_BYTES];
     bastion_xof_chunks(domain, &[seed], &mut raw);
-    bytes_to_words(&raw)
+    let words = bytes_to_words(&raw);
+    zeroize_bytes(&mut raw);
+    words
 }
 
 fn sample_fixed_weight(domain: &[u8], seed: &[u8; 64], weight: usize) -> Vec<usize> {

@@ -6,7 +6,7 @@
 #define CRYPTO_CIPHERTEXTBYTES 94049
 #define CRYPTO_BYTES 64
 #define CRYPTO_ALGNAME "BastionTriKEM-512"
-#define CRYPTO_VERSION "16.0.0"
+#define CRYPTO_VERSION "17.0.0"
 
 int bastion_trikem512_keypair(unsigned char *pk, unsigned char *sk);
 int bastion_trikem512_enc(unsigned char *ct, unsigned char *ss, const unsigned char *pk);

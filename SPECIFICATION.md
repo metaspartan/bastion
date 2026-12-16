@@ -1,6 +1,6 @@
 # BastionPQ-512 Formal Cryptographic Specification
 
-**Version:** 16.0.0  
+**Version:** 17.0.0  
 **Status:** Experimental Research Prototype (Not Production Audited)  
 **Author & Copyright:** Carsen Klock (2026)  
 **License:** MIT
@@ -9,7 +9,7 @@
 
 ## 1. Scope, Profiles, and Security Objectives
 
-BastionPQ-512 `v16.0.0` defines an experimental, zero-dependency post-quantum cryptographic suite engineered around four goals:
+BastionPQ-512 `v17.0.0` defines an experimental, zero-dependency post-quantum cryptographic suite engineered around four goals:
 
 1. **Conservative $\ge 256$-Bit Quantum Floor Across Every Primary Suite Primitive:** Every primary suite primitive (`BastionKEM-512`, `BastionTriKEM-512`, `BastionCode-512`, `BastionBIKE-512`, `BastionZeroLatticeKEM-512`, `BastionPlainLWE-1856`, `BastionSig-512`, `BastionSLH-512`, `BastionZKP-SD-512`, `BastionMQOM-512`, `BastionMQ-512` family, `BastionDualMQ-512`, `BastionAEAD-512`, `BastionAEAD-512-SIV`, `BastionHash-512`) clears **$\ge 256$ bits of quantum/QROM security** under conservative lower-bound estimators (DOOM + sub-linear BJMM, regular split-weight BJMM, Thomae-Wolf XL / MinRank, Lokshtanov-Dinur, and Albrecht Primal + Dual paranoid `0.2075·β` quantum-walk LWE), placing generic-search work above the 10,000-year Full Solar Dyson Sphere Margolus-Levitin bound ($2^{238.72}$ ops).
 2. **Zero Structured Cyclotomic Rings:** No Ring-LWE, Module-LWE, or NTRU polynomial rings.

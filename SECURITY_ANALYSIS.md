@@ -1,4 +1,4 @@
-# BastionPQ-512 Security Analysis & Cryptanalysis Report (`v16.0.0`)
+# BastionPQ-512 Security Analysis & Cryptanalysis Report (`v17.0.0`)
 
 **Status:** Experimental Research Prototype — Not Independently Audited  
 **Copyright (c) 2026 Carsen Klock — MIT License**
@@ -7,7 +7,7 @@
 
 ## 1. Threat Model & Scientific Posture
 
-BastionPQ-512 `v16.0.0` is an experimental research prototype engineered so that **every primary primitive clears $\ge 256$ bits of quantum security even under conservative lower-bound cryptanalytic estimators**, while avoiding structured cyclotomic polynomial rings and combining independent hard-problem families via Lean-4-checked reductions.
+BastionPQ-512 `v17.0.0` is an experimental research prototype engineered so that **every primary primitive clears $\ge 256$ bits of quantum security even under conservative lower-bound cryptanalytic estimators**, while avoiding structured cyclotomic polynomial rings and combining independent hard-problem families via Lean-4-checked reductions.
 
 - **Primary real-world risk:** Structural algebraic or algorithmic cryptanalysis (as historically seen with SIKE, Rainbow, and HAWK) and implementation side channels — **not** generic brute force.
 - **Unreviewed novel components:** `BastionMQOM-512` (zero-trapdoor random dense $\mathbb{F}_4$ MQ + QuickSilver VOLE-in-the-Head over $\mathbb{F}_{2^{512}}$), `BastionZKP-SD-512` (VOLE-in-the-Head + QuickSilver over 4-block $\mathbb{F}_{2^8}$ SD), and the `BastionMQ-512` Whipped-UOV parameter sets have not undergone independent third-party cryptanalysis. Inside `BastionSig-512`, `BastionZKP-SD-512` is AND-combined with the conservative dual-hash hypertree `BastionSLH-512` so that a break of the ZKP leg alone cannot forge `BastionSig-512` (`Combiners.lean`). For zero-SPOF defense against unknown structural breaks, use `easy::seal_fortress` (`BastionTriKEM-512` + `BastionSig-512` + `BastionAEAD-512-SIV`).

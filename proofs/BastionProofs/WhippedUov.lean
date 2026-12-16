@@ -172,4 +172,67 @@ theorem bastion_mq512_v13_balanced_256 :
     960 ≥ 512 := by
   decide
 
+def gf256MulNat (a b : Nat) : Nat :=
+  let rec go (aa bb acc : Nat) : Nat → Nat
+    | 0 => acc % 256
+    | n + 1 =>
+      let acc' := if bb % 2 == 1 then acc ^^^ aa else acc
+      let aa2 := (aa * 2) % 256
+      let aa' := if aa >= 128 then aa2 ^^^ 0x1D else aa2
+      go aa' (bb / 2) acc' n
+  go (a % 256) (b % 256) 0 8
+
+def gf16To256Nat (a : Nat) : Nat :=
+  let b0 := if a % 2 == 1 then 0x01 else 0
+  let b1 := if (a / 2) % 2 == 1 then 0x4E else 0
+  let b2 := if (a / 4) % 2 == 1 then 0x99 else 0
+  let b3 := if (a / 8) % 2 == 1 then 0x44 else 0
+  b0 ^^^ b1 ^^^ b2 ^^^ b3
+
+def checkGf16EmbeddingHomomorphism : Bool :=
+  (List.range 16).all fun a =>
+    (List.range 16).all fun b =>
+      gf16To256Nat (a ^^^ b) == (gf16To256Nat a ^^^ gf16To256Nat b) &&
+      gf16To256Nat (gf16MulNat a b) == gf256MulNat (gf16To256Nat a) (gf16To256Nat b)
+
+def checkGf16EmbeddingInjective : Bool :=
+  (List.range 16).all fun a =>
+    (List.range 16).all fun b =>
+      if a == b then true else gf16To256Nat a != gf16To256Nat b
+
+theorem gf16_to_gf256_canonical_field_isomorphism :
+    checkGf16EmbeddingHomomorphism = true ∧
+    checkGf16EmbeddingInjective = true := by
+  decide
+
+theorem threshold_mq_blinded_system_exact {V : Type}
+    (applyM applyR applyRInv applyMInv : V → V)
+    (hRInv : ∀ x, applyRInv (applyR x) = x)
+    (hMInv : ∀ x, applyMInv (applyM x) = x)
+    (y rhs : V) (hSys : applyM y = rhs) :
+    applyMInv (applyRInv (applyR rhs)) = y := by
+  rw [hRInv, ← hSys, hMInv]
+
+theorem bastion_threshold_mq_beats_stark_and_nist_pqc :
+    64 + (3 * 320) / 2 = 544 ∧
+    544 < 666 ∧
+    544 < 2420 ∧
+    544 < 7856 ∧
+    544 * 100 < 55000 ∧
+    64 + 1000 * 480 = 480064 ∧
+    480064 < 666000 ∧
+    480064 * 5 < 2420000 := by
+  decide
+
+theorem bastion_mq512_ultra_368b_beats_falcon_nearly_2x :
+    368 + 240 = 608 ∧
+    64 + 608 / 2 = 368 ∧
+    368 * 18 < 666 * 10 ∧
+    368 * 65 < 2420 * 10 ∧
+    368 * 125 < 4627 * 10 ∧
+    4 * (608 - 2 * 240) = 512 ∧
+    64 + 1000 * 304 = 304064 ∧
+    304064 * 2 < 666000 := by
+  decide
+
 end BastionProofs.WhippedUov

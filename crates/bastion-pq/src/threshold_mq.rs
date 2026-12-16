@@ -1,0 +1,1072 @@
+use crate::ct::{
+    ct_barrier_u8, ct_eq, ct_eq_mask_u16, ct_eq_mask_u8, ct_nonzero_mask_u8, gf256_inv_ct,
+    gf256_mul_ct, zeroize_bytes, zeroize_u16,
+};
+use crate::hash::{bastion_hash_512_chunks, bastion_xof_chunks};
+use crate::mq_sig::{
+    self, compute_vinegar_system_tiny, gf16_inv_ct, gf16_mul_ct, hash_target_tiny, o_mat_ref,
+    sign_with_salt_tiny, sign_with_salt_ultra, MqPublicKey, MqSecretKey, MqVariant, MQ_TINY_K,
+    MQ_TINY_M, MQ_TINY_N, MQ_TINY_O, MQ_TINY_SIG_BYTES, MQ_TINY_V, MQ_ULTRA_K, MQ_ULTRA_N,
+    MQ_ULTRA_SIG_BYTES,
+};
+use crate::rng::BastionDrbg;
+
+pub const THRESHOLD_MQ_SIG_BYTES: usize = MQ_TINY_SIG_BYTES;
+pub const BATCH_MQ_HEADER_BYTES: usize = 64;
+pub const BATCH_MQ_ENTRY_BYTES: usize = (MQ_TINY_K * MQ_TINY_N) / 2;
+pub const BATCH_MQ_ULTRA_ENTRY_BYTES: usize = (MQ_ULTRA_K * MQ_ULTRA_N) / 2;
+
+#[inline]
+pub fn gf16_to_gf256_ct(a: u8) -> u8 {
+    let x = ct_barrier_u8(a & 0x0F);
+    (0u8.wrapping_sub(x & 1) & 0x01)
+        ^ (0u8.wrapping_sub((x >> 1) & 1) & 0x4E)
+        ^ (0u8.wrapping_sub((x >> 2) & 1) & 0x99)
+        ^ (0u8.wrapping_sub((x >> 3) & 1) & 0x44)
+}
+
+#[inline]
+pub fn gf256_to_gf16_ct(x: u8) -> Option<u8> {
+    let mut found: u8 = 0;
+    let mut out: u8 = 0;
+    for nib in 0u8..16 {
+        let eq = ct_eq_mask_u8(x, gf16_to_gf256_ct(nib));
+        found |= eq;
+        out |= nib & eq;
+    }
+    if ct_barrier_u8(found) == 0xFF {
+        Some(out)
+    } else {
+        None
+    }
+}
+
+pub fn invert_matrix_gf16_ct(dim: usize, mat: &[u8]) -> Option<Vec<u8>> {
+    if dim == 0 || dim >= (u16::MAX as usize) || mat.len() != dim.saturating_mul(dim) {
+        return None;
+    }
+    let stride = dim * 2;
+    let mut aug = vec![0u8; dim * stride];
+    for r in 0..dim {
+        for c in 0..dim {
+            aug[r * stride + c] = mat[r * dim + c] & 0x0F;
+        }
+        aug[r * stride + dim + r] = 1;
+    }
+
+    let mut used_row = vec![0u8; dim];
+    let mut row_pivot_col = vec![u16::MAX; dim];
+    let mut is_piv = vec![0u8; dim];
+    let mut piv = vec![0u8; stride];
+
+    for col in 0..dim {
+        piv.fill(0);
+        let mut found_piv: u8 = 0;
+        for r in 0..dim {
+            let r_off = r * stride;
+            let nz = ct_nonzero_mask_u8(aug[r_off + col]);
+            let cand = (!used_row[r]) & nz & (!found_piv);
+            found_piv |= cand;
+            used_row[r] |= cand;
+            is_piv[r] = cand;
+            let c16 = (cand as u16) | ((cand as u16) << 8);
+            row_pivot_col[r] = ((col as u16) & c16) | (row_pivot_col[r] & !c16);
+            for c in col..stride {
+                piv[c] ^= aug[r_off + c] & cand;
+            }
+        }
+
+        let inv = gf16_inv_ct(piv[col]);
+        let scale = (inv & found_piv) | (1u8 & !found_piv);
+        for c in col..stride {
+            piv[c] = gf16_mul_ct(piv[c], scale);
+        }
+
+        for r in 0..dim {
+            let r_off = r * stride;
+            let pr = is_piv[r];
+            let inv_pr = !pr;
+            let factor = aug[r_off + col] & found_piv & inv_pr;
+            for c in col..stride {
+                let elim = aug[r_off + c] ^ gf16_mul_ct(factor, piv[c]);
+                aug[r_off + c] = (piv[c] & pr) | (elim & inv_pr);
+            }
+        }
+    }
+
+    let mut all_used: u8 = 0xFF;
+    for r in 0..dim {
+        all_used &= used_row[r];
+    }
+    if ct_barrier_u8(all_used) != 0xFF {
+        zeroize_bytes(&mut aug);
+        zeroize_bytes(&mut used_row);
+        zeroize_bytes(&mut is_piv);
+        zeroize_bytes(&mut piv);
+        zeroize_u16(&mut row_pivot_col);
+        return None;
+    }
+
+    let mut inv_mat = vec![0u8; dim * dim];
+    for target_r in 0..dim {
+        for r in 0..dim {
+            let eq = ct_eq_mask_u16(row_pivot_col[r], target_r as u16);
+            for c in 0..dim {
+                inv_mat[target_r * dim + c] ^= (aug[r * stride + dim + c] & 0x0F) & eq;
+            }
+        }
+    }
+
+    zeroize_bytes(&mut aug);
+    zeroize_bytes(&mut used_row);
+    zeroize_bytes(&mut is_piv);
+    zeroize_bytes(&mut piv);
+    zeroize_u16(&mut row_pivot_col);
+    Some(inv_mat)
+}
+
+fn mat_mul_gf16(dim: usize, a: &[u8], b: &[u8]) -> Vec<u8> {
+    let mut out = vec![0u8; dim * dim];
+    for r in 0..dim {
+        let a_row = &a[r * dim..(r + 1) * dim];
+        let o_row = &mut out[r * dim..(r + 1) * dim];
+        for k in 0..dim {
+            let aik = a_row[k];
+            let b_row = &b[k * dim..(k + 1) * dim];
+            for c in 0..dim {
+                o_row[c] ^= gf16_mul_ct(aik, b_row[c]);
+            }
+        }
+    }
+    out
+}
+
+fn mat_vec_gf16(dim: usize, a: &[u8], x: &[u8]) -> Vec<u8> {
+    let mut out = vec![0u8; dim];
+    for r in 0..dim {
+        let a_row = &a[r * dim..(r + 1) * dim];
+        let mut acc = 0u8;
+        for c in 0..dim {
+            acc ^= gf16_mul_ct(a_row[c], x[c]);
+        }
+        out[r] = acc;
+    }
+    out
+}
+
+fn lagrange_at_zero_gf256(my_index: u8, quorum: &[u8]) -> Result<u8, &'static str> {
+    if my_index == 0 || my_index == 255 {
+        return Err("Invalid validator index");
+    }
+    let mut found = false;
+    let mut num = 1u8;
+    let mut den = 1u8;
+    for (i, &xj) in quorum.iter().enumerate() {
+        if xj == 0 || xj == 255 {
+            return Err("Invalid quorum index");
+        }
+        for &xk in &quorum[i + 1..] {
+            if xj == xk {
+                return Err("Duplicate quorum index");
+            }
+        }
+        if xj == my_index {
+            found = true;
+        } else {
+            num = gf256_mul_ct(num, xj);
+            den = gf256_mul_ct(den, xj ^ my_index);
+        }
+    }
+    if !found {
+        return Err("Validator not in quorum");
+    }
+    Ok(gf256_mul_ct(num, gf256_inv_ct(den)))
+}
+
+fn shamir_split_gf16_as_gf256(
+    secret_gf16: &[u8],
+    threshold: u8,
+    total_shares: u8,
+    drbg: &mut BastionDrbg,
+) -> Vec<Vec<u8>> {
+    let len = secret_gf16.len();
+    let deg = (threshold - 1) as usize;
+    let mut coeffs = vec![0u8; deg * len];
+    drbg.fill_bytes(&mut coeffs);
+
+    let mut out: Vec<Vec<u8>> = (0..total_shares as usize)
+        .map(|_| vec![0u8; len])
+        .collect();
+
+    for (idx_pos, share) in out.iter_mut().enumerate() {
+        let x = (idx_pos + 1) as u8;
+        for pos in 0..len {
+            let mut acc = 0u8;
+            for d in (0..deg).rev() {
+                acc = gf256_mul_ct(acc, x) ^ coeffs[d * len + pos];
+            }
+            acc = gf256_mul_ct(acc, x) ^ gf16_to_gf256_ct(secret_gf16[pos]);
+            share[pos] = acc;
+        }
+    }
+    zeroize_bytes(&mut coeffs);
+    out
+}
+
+fn quorum_binding_hash(slot_id: u64, quorum: &[u8], msg: &[u8]) -> [u8; 64] {
+    let mut sorted = quorum.to_vec();
+    sorted.sort_unstable();
+    let slot_bytes = slot_id.to_le_bytes();
+    let qlen = (sorted.len() as u64).to_le_bytes();
+    bastion_hash_512_chunks(
+        b"BASTION-THRMQ-QUORUM-BIND-v17",
+        &[&slot_bytes, &qlen, &sorted, msg],
+    )
+}
+
+#[derive(Clone)]
+pub struct ThresholdMqValidatorKey {
+    pub index: u8,
+    pub threshold: u8,
+    pub total_validators: u8,
+    pub committee_pk: MqPublicKey,
+    o_share_gf256: Vec<u8>,
+}
+
+impl Drop for ThresholdMqValidatorKey {
+    fn drop(&mut self) {
+        zeroize_bytes(&mut self.o_share_gf256);
+    }
+}
+
+impl core::fmt::Debug for ThresholdMqValidatorKey {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            f,
+            "ThresholdMqValidatorKey(index={}, {}-of-{}, [REDACTED])",
+            self.index, self.threshold, self.total_validators
+        )
+    }
+}
+
+#[derive(Clone)]
+pub struct ThresholdMqPublicTicket {
+    pub slot_id: u64,
+    pub threshold: u8,
+    pub total_validators: u8,
+    pub salt: [u8; 64],
+    pub w_inv_gf16: Vec<u8>,
+}
+
+pub struct ThresholdMqSlotShare {
+    pub index: u8,
+    pub slot_id: u64,
+    r1_consumed: bool,
+    r2_consumed: bool,
+    bound_quorum_hash: [u8; 64],
+    r_share_gf256: Vec<u8>,
+    b0_share_gf256: Vec<u8>,
+    v_share_gf256: Vec<u8>,
+}
+
+impl Drop for ThresholdMqSlotShare {
+    fn drop(&mut self) {
+        zeroize_bytes(&mut self.r_share_gf256);
+        zeroize_bytes(&mut self.b0_share_gf256);
+        zeroize_bytes(&mut self.v_share_gf256);
+        zeroize_bytes(&mut self.bound_quorum_hash);
+    }
+}
+
+impl core::fmt::Debug for ThresholdMqSlotShare {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            f,
+            "ThresholdMqSlotShare(index={}, slot={}, r1={}, r2={}, [REDACTED])",
+            self.index, self.slot_id, self.r1_consumed, self.r2_consumed
+        )
+    }
+}
+
+#[derive(Clone)]
+pub struct ThresholdMqRound1Share {
+    pub index: u8,
+    pub slot_id: u64,
+    pub z_share_gf256: Vec<u8>,
+}
+
+#[derive(Clone)]
+pub struct ThresholdMqRound2Share {
+    pub index: u8,
+    pub slot_id: u64,
+    pub u_share_gf256: Vec<u8>,
+}
+
+pub fn deal_committee_from_seed(
+    threshold: u8,
+    total_validators: u8,
+    mut keygen_seed: [u8; 64],
+    mut share_seed: [u8; 64],
+) -> Result<(MqPublicKey, MqSecretKey, Vec<ThresholdMqValidatorKey>), &'static str> {
+    if threshold < 2 || total_validators < threshold || total_validators == 255 {
+        zeroize_bytes(&mut keygen_seed);
+        zeroize_bytes(&mut share_seed);
+        return Err("Invalid threshold parameters (require 2 <= t <= n <= 254)");
+    }
+    let (pk, sk) = mq_sig::keygen_tiny_from_seed(keygen_seed);
+    zeroize_bytes(&mut keygen_seed);
+    let mut drbg = BastionDrbg::from_seed(share_seed);
+    zeroize_bytes(&mut share_seed);
+
+    let o_shares = shamir_split_gf16_as_gf256(o_mat_ref(&sk), threshold, total_validators, &mut drbg);
+    let mut validators = Vec::with_capacity(total_validators as usize);
+    for (idx_pos, o_sh) in o_shares.into_iter().enumerate() {
+        validators.push(ThresholdMqValidatorKey {
+            index: (idx_pos + 1) as u8,
+            threshold,
+            total_validators,
+            committee_pk: pk.clone(),
+            o_share_gf256: o_sh,
+        });
+    }
+    Ok((pk, sk, validators))
+}
+
+pub fn preprocess_slot_from_seed(
+    sk: &MqSecretKey,
+    threshold: u8,
+    total_validators: u8,
+    slot_id: u64,
+    mut seed: [u8; 64],
+) -> Result<(ThresholdMqPublicTicket, Vec<ThresholdMqSlotShare>), &'static str> {
+    if sk.variant != MqVariant::Tiny240 {
+        zeroize_bytes(&mut seed);
+        return Err("Threshold MQ requires BastionMQ-512-Tiny committee key");
+    }
+    if threshold < 2 || total_validators < threshold || total_validators == 255 {
+        zeroize_bytes(&mut seed);
+        return Err("Invalid threshold parameters (require 2 <= t <= n <= 254)");
+    }
+    let m = MQ_TINY_M;
+    let v_len = MQ_TINY_K * MQ_TINY_V;
+    let slot_bytes = slot_id.to_le_bytes();
+    let salt = bastion_hash_512_chunks(b"BASTION-THRMQ-SLOT-SALT-v17", &[&seed, &slot_bytes]);
+    let mut drbg = BastionDrbg::from_seed(bastion_hash_512_chunks(
+        b"BASTION-THRMQ-SLOT-DRBG-v17",
+        &[&seed, &slot_bytes],
+    ));
+    zeroize_bytes(&mut seed);
+
+    let mut attempt = 0u32;
+    loop {
+        let att_bytes = attempt.to_le_bytes();
+        let mut raw_v = vec![0u8; (v_len + 1) / 2];
+        let mut raw_r = vec![0u8; (m * m + 1) / 2];
+        bastion_xof_chunks(
+            b"BASTION-THRMQ-VINEGAR-v17",
+            &[&salt, &slot_bytes, &att_bytes],
+            &mut raw_v,
+        );
+        drbg.fill_bytes(&mut raw_r);
+
+        let mut v_vecs = vec![0u8; v_len];
+        for i in 0..v_len {
+            let b = raw_v[i >> 1];
+            v_vecs[i] = if i & 1 == 0 { b & 0x0F } else { (b >> 4) & 0x0F };
+        }
+        let mut r_mat = vec![0u8; m * m];
+        for i in 0..(m * m) {
+            let b = raw_r[i >> 1];
+            r_mat[i] = if i & 1 == 0 { b & 0x0F } else { (b >> 4) & 0x0F };
+        }
+        zeroize_bytes(&mut raw_v);
+        zeroize_bytes(&mut raw_r);
+
+        let (mut y_v, mut mat_a) = compute_vinegar_system_tiny(sk, &v_vecs);
+        let mut w_mat = mat_mul_gf16(m, &r_mat, &mat_a);
+        if let Some(w_inv) = invert_matrix_gf16_ct(m, &w_mat) {
+            let mut b0 = mat_vec_gf16(m, &r_mat, &y_v);
+            let r_shares = shamir_split_gf16_as_gf256(&r_mat, threshold, total_validators, &mut drbg);
+            let b0_shares = shamir_split_gf16_as_gf256(&b0, threshold, total_validators, &mut drbg);
+            let v_shares = shamir_split_gf16_as_gf256(&v_vecs, threshold, total_validators, &mut drbg);
+
+            zeroize_bytes(&mut v_vecs);
+            zeroize_bytes(&mut r_mat);
+            zeroize_bytes(&mut y_v);
+            zeroize_bytes(&mut mat_a);
+            zeroize_bytes(&mut w_mat);
+            zeroize_bytes(&mut b0);
+
+            let mut slot_shares = Vec::with_capacity(total_validators as usize);
+            for ((idx_pos, r_sh), (b0_sh, v_sh)) in r_shares
+                .into_iter()
+                .enumerate()
+                .zip(b0_shares.into_iter().zip(v_shares.into_iter()))
+            {
+                slot_shares.push(ThresholdMqSlotShare {
+                    index: (idx_pos + 1) as u8,
+                    slot_id,
+                    r1_consumed: false,
+                    r2_consumed: false,
+                    bound_quorum_hash: [0u8; 64],
+                    r_share_gf256: r_sh,
+                    b0_share_gf256: b0_sh,
+                    v_share_gf256: v_sh,
+                });
+            }
+            let pub_ticket = ThresholdMqPublicTicket {
+                slot_id,
+                threshold,
+                total_validators,
+                salt,
+                w_inv_gf16: w_inv,
+            };
+            return Ok((pub_ticket, slot_shares));
+        }
+
+        zeroize_bytes(&mut v_vecs);
+        zeroize_bytes(&mut r_mat);
+        zeroize_bytes(&mut y_v);
+        zeroize_bytes(&mut mat_a);
+        zeroize_bytes(&mut w_mat);
+        attempt = attempt.wrapping_add(1);
+        if attempt >= 1024 {
+            return Err("Failed to sample invertible blinded Whipped-UOV slot ticket");
+        }
+    }
+}
+
+pub fn round1_partial_sign(
+    validator: &ThresholdMqValidatorKey,
+    ticket: &mut ThresholdMqSlotShare,
+    pub_ticket: &ThresholdMqPublicTicket,
+    quorum: &[u8],
+    msg: &[u8],
+) -> Result<ThresholdMqRound1Share, &'static str> {
+    if validator.index != ticket.index || ticket.slot_id != pub_ticket.slot_id {
+        return Err("Validator or slot ticket mismatch");
+    }
+    if ticket.r1_consumed {
+        return Err("Slot ticket Round 1 already consumed");
+    }
+    if quorum.len() != validator.threshold as usize {
+        return Err("Quorum size does not match threshold");
+    }
+    let lambda = lagrange_at_zero_gf256(validator.index, quorum)?;
+    let target = hash_target_tiny(&validator.committee_pk, msg, &pub_ticket.salt);
+    let mut target_256 = vec![0u8; MQ_TINY_M];
+    for i in 0..MQ_TINY_M {
+        target_256[i] = gf16_to_gf256_ct(target[i]);
+    }
+
+    let mut z_share = vec![0u8; MQ_TINY_M];
+    for r in 0..MQ_TINY_M {
+        let r_row = &ticket.r_share_gf256[r * MQ_TINY_M..(r + 1) * MQ_TINY_M];
+        let mut acc = ticket.b0_share_gf256[r];
+        for c in 0..MQ_TINY_M {
+            acc ^= gf256_mul_ct(r_row[c], target_256[c]);
+        }
+        z_share[r] = gf256_mul_ct(acc, lambda);
+    }
+
+    ticket.r1_consumed = true;
+    ticket.bound_quorum_hash = quorum_binding_hash(ticket.slot_id, quorum, msg);
+    zeroize_bytes(&mut ticket.r_share_gf256);
+    zeroize_bytes(&mut ticket.b0_share_gf256);
+    ticket.r_share_gf256.clear();
+    ticket.b0_share_gf256.clear();
+
+    Ok(ThresholdMqRound1Share {
+        index: validator.index,
+        slot_id: ticket.slot_id,
+        z_share_gf256: z_share,
+    })
+}
+
+pub fn aggregate_round1(
+    pub_ticket: &ThresholdMqPublicTicket,
+    shares: &[ThresholdMqRound1Share],
+) -> Result<Vec<u8>, &'static str> {
+    if shares.len() != pub_ticket.threshold as usize {
+        return Err("Insufficient Round 1 shares");
+    }
+    let mut z_sum = vec![0u8; MQ_TINY_M];
+    for (i, sh) in shares.iter().enumerate() {
+        if sh.slot_id != pub_ticket.slot_id
+            || sh.index == 0
+            || sh.index > pub_ticket.total_validators
+            || sh.z_share_gf256.len() != MQ_TINY_M
+        {
+            return Err("Invalid Round 1 share");
+        }
+        for other in &shares[i + 1..] {
+            if sh.index == other.index {
+                return Err("Duplicate Round 1 validator index");
+            }
+        }
+        for r in 0..MQ_TINY_M {
+            z_sum[r] ^= sh.z_share_gf256[r];
+        }
+    }
+
+    let mut z_gf16 = vec![0u8; MQ_TINY_M];
+    for r in 0..MQ_TINY_M {
+        z_gf16[r] = gf256_to_gf16_ct(z_sum[r]).ok_or("Byzantine Round 1 share outside GF(16) subfield")?;
+    }
+    Ok(mat_vec_gf16(MQ_TINY_M, &pub_ticket.w_inv_gf16, &z_gf16))
+}
+
+pub fn round2_partial_sign(
+    validator: &ThresholdMqValidatorKey,
+    ticket: &mut ThresholdMqSlotShare,
+    quorum: &[u8],
+    msg: &[u8],
+    y_sol_gf16: &[u8],
+) -> Result<ThresholdMqRound2Share, &'static str> {
+    if validator.index != ticket.index {
+        return Err("Validator mismatch");
+    }
+    if !ticket.r1_consumed || ticket.r2_consumed {
+        return Err("Invalid slot ticket state for Round 2");
+    }
+    if quorum.len() != validator.threshold as usize || y_sol_gf16.len() != MQ_TINY_K * MQ_TINY_O {
+        return Err("Invalid Round 2 arguments");
+    }
+    for &nib in y_sol_gf16 {
+        if nib >= 16 {
+            return Err("Non-canonical oil vector nibble");
+        }
+    }
+    let qhash = quorum_binding_hash(ticket.slot_id, quorum, msg);
+    if !ct_eq(&qhash, &ticket.bound_quorum_hash) {
+        return Err("Quorum or message mismatch between Round 1 and Round 2");
+    }
+    let lambda = lagrange_at_zero_gf256(validator.index, quorum)?;
+
+    let mut y_256 = vec![0u8; MQ_TINY_K * MQ_TINY_O];
+    for i in 0..y_256.len() {
+        y_256[i] = gf16_to_gf256_ct(y_sol_gf16[i]);
+    }
+
+    let mut u_share = vec![0u8; MQ_TINY_K * MQ_TINY_V];
+    for i in 0..MQ_TINY_K {
+        let base_u = i * MQ_TINY_V;
+        let base_y = i * MQ_TINY_O;
+        for r in 0..MQ_TINY_V {
+            let mut acc = ticket.v_share_gf256[base_u + r];
+            let o_row = &validator.o_share_gf256[r * MQ_TINY_O..(r + 1) * MQ_TINY_O];
+            for b in 0..MQ_TINY_O {
+                acc ^= gf256_mul_ct(o_row[b], y_256[base_y + b]);
+            }
+            u_share[base_u + r] = gf256_mul_ct(acc, lambda);
+        }
+    }
+
+    ticket.r2_consumed = true;
+    zeroize_bytes(&mut ticket.v_share_gf256);
+    zeroize_bytes(&mut ticket.bound_quorum_hash);
+    ticket.v_share_gf256.clear();
+
+    Ok(ThresholdMqRound2Share {
+        index: validator.index,
+        slot_id: ticket.slot_id,
+        u_share_gf256: u_share,
+    })
+}
+
+pub fn aggregate_round2_to_signature(
+    committee_pk: &MqPublicKey,
+    pub_ticket: &ThresholdMqPublicTicket,
+    msg: &[u8],
+    y_sol_gf16: &[u8],
+    shares: &[ThresholdMqRound2Share],
+) -> Result<Vec<u8>, &'static str> {
+    if committee_pk.variant != MqVariant::Tiny240 {
+        return Err("Committee public key must be BastionMQ-512-Tiny");
+    }
+    if shares.len() != pub_ticket.threshold as usize || y_sol_gf16.len() != MQ_TINY_K * MQ_TINY_O {
+        return Err("Invalid Round 2 aggregation inputs");
+    }
+    let u_len = MQ_TINY_K * MQ_TINY_V;
+    let mut u_sum = vec![0u8; u_len];
+    for (i, sh) in shares.iter().enumerate() {
+        if sh.slot_id != pub_ticket.slot_id
+            || sh.index == 0
+            || sh.index > pub_ticket.total_validators
+            || sh.u_share_gf256.len() != u_len
+        {
+            return Err("Invalid Round 2 share");
+        }
+        for other in &shares[i + 1..] {
+            if sh.index == other.index {
+                return Err("Duplicate Round 2 validator index");
+            }
+        }
+        for idx in 0..u_len {
+            u_sum[idx] ^= sh.u_share_gf256[idx];
+        }
+    }
+
+    let mut u_gf16 = vec![0u8; u_len];
+    for idx in 0..u_len {
+        u_gf16[idx] = gf256_to_gf16_ct(u_sum[idx]).ok_or("Byzantine Round 2 share outside GF(16) subfield")?;
+    }
+
+    let mut s_nibs = vec![0u8; MQ_TINY_K * MQ_TINY_N];
+    for i in 0..MQ_TINY_K {
+        let base_s = i * MQ_TINY_N;
+        let base_u = i * MQ_TINY_V;
+        let base_y = i * MQ_TINY_O;
+        s_nibs[base_s..base_s + MQ_TINY_V].copy_from_slice(&u_gf16[base_u..base_u + MQ_TINY_V]);
+        s_nibs[base_s + MQ_TINY_V..base_s + MQ_TINY_N].copy_from_slice(&y_sol_gf16[base_y..base_y + MQ_TINY_O]);
+    }
+
+    let mut sig = Vec::with_capacity(MQ_TINY_SIG_BYTES);
+    sig.extend_from_slice(&pub_ticket.salt);
+    for idx in 0..((MQ_TINY_K * MQ_TINY_N) / 2) {
+        sig.push((s_nibs[2 * idx] & 0x0F) | ((s_nibs[2 * idx + 1] & 0x0F) << 4));
+    }
+
+    if ct_barrier_u8(mq_sig::verify(committee_pk, msg, &sig) as u8) != 1 {
+        zeroize_bytes(&mut sig);
+        return Err("Aggregated threshold signature failed Whipped-UOV verification");
+    }
+    Ok(sig)
+}
+
+#[derive(Clone)]
+pub struct AdditiveMqValidatorKey {
+    pub index: u32,
+    pub total_validators: u32,
+    pub committee_pk: MqPublicKey,
+    o_share_gf16: Vec<u8>,
+}
+
+impl Drop for AdditiveMqValidatorKey {
+    fn drop(&mut self) {
+        zeroize_bytes(&mut self.o_share_gf16);
+    }
+}
+
+impl core::fmt::Debug for AdditiveMqValidatorKey {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            f,
+            "AdditiveMqValidatorKey(index={}, total={}, [REDACTED])",
+            self.index, self.total_validators
+        )
+    }
+}
+
+pub struct AdditiveMqSlotShare {
+    pub index: u32,
+    pub slot_id: u64,
+    r1_consumed: bool,
+    r2_consumed: bool,
+    r_share_gf16: Vec<u8>,
+    b0_share_gf16: Vec<u8>,
+    v_share_gf16: Vec<u8>,
+}
+
+impl Drop for AdditiveMqSlotShare {
+    fn drop(&mut self) {
+        zeroize_bytes(&mut self.r_share_gf16);
+        zeroize_bytes(&mut self.b0_share_gf16);
+        zeroize_bytes(&mut self.v_share_gf16);
+    }
+}
+
+impl core::fmt::Debug for AdditiveMqSlotShare {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            f,
+            "AdditiveMqSlotShare(index={}, slot={}, [REDACTED])",
+            self.index, self.slot_id
+        )
+    }
+}
+
+fn additive_split_gf16(secret_gf16: &[u8], n: usize, drbg: &mut BastionDrbg) -> Vec<Vec<u8>> {
+    let len = secret_gf16.len();
+    let mut shares = Vec::with_capacity(n);
+    let mut last = secret_gf16.to_vec();
+    let mut raw = vec![0u8; (len + 1) / 2];
+    for _ in 0..(n - 1) {
+        drbg.fill_bytes(&mut raw);
+        let mut sh = vec![0u8; len];
+        for i in 0..len {
+            let b = raw[i >> 1];
+            let nib = if i & 1 == 0 { b & 0x0F } else { (b >> 4) & 0x0F };
+            sh[i] = nib;
+            last[i] ^= nib;
+        }
+        shares.push(sh);
+    }
+    zeroize_bytes(&mut raw);
+    shares.push(last);
+    shares
+}
+
+pub fn deal_additive_committee_from_seed(
+    total_validators: u32,
+    mut keygen_seed: [u8; 64],
+    mut share_seed: [u8; 64],
+) -> Result<(MqPublicKey, MqSecretKey, Vec<AdditiveMqValidatorKey>), &'static str> {
+    if total_validators < 2 || total_validators > 100_000 {
+        zeroize_bytes(&mut keygen_seed);
+        zeroize_bytes(&mut share_seed);
+        return Err("Invalid additive committee size");
+    }
+    let (pk, sk) = mq_sig::keygen_tiny_from_seed(keygen_seed);
+    zeroize_bytes(&mut keygen_seed);
+    let mut drbg = BastionDrbg::from_seed(share_seed);
+    zeroize_bytes(&mut share_seed);
+
+    let o_shares = additive_split_gf16(o_mat_ref(&sk), total_validators as usize, &mut drbg);
+    let mut validators = Vec::with_capacity(total_validators as usize);
+    for (idx, o_sh) in o_shares.into_iter().enumerate() {
+        validators.push(AdditiveMqValidatorKey {
+            index: idx as u32,
+            total_validators,
+            committee_pk: pk.clone(),
+            o_share_gf16: o_sh,
+        });
+    }
+    Ok((pk, sk, validators))
+}
+
+pub fn preprocess_additive_slot_from_seed(
+    sk: &MqSecretKey,
+    total_validators: u32,
+    slot_id: u64,
+    mut seed: [u8; 64],
+) -> Result<(ThresholdMqPublicTicket, Vec<AdditiveMqSlotShare>), &'static str> {
+    if sk.variant != MqVariant::Tiny240 || total_validators < 2 || total_validators > 100_000 {
+        zeroize_bytes(&mut seed);
+        return Err("Invalid additive slot parameters");
+    }
+    let m = MQ_TINY_M;
+    let v_len = MQ_TINY_K * MQ_TINY_V;
+    let slot_bytes = slot_id.to_le_bytes();
+    let salt = bastion_hash_512_chunks(b"BASTION-ADDMQ-SLOT-SALT-v17", &[&seed, &slot_bytes]);
+    let mut drbg = BastionDrbg::from_seed(bastion_hash_512_chunks(
+        b"BASTION-ADDMQ-SLOT-DRBG-v17",
+        &[&seed, &slot_bytes],
+    ));
+    zeroize_bytes(&mut seed);
+
+    let mut attempt = 0u32;
+    loop {
+        let att_bytes = attempt.to_le_bytes();
+        let mut raw_v = vec![0u8; (v_len + 1) / 2];
+        let mut raw_r = vec![0u8; (m * m + 1) / 2];
+        bastion_xof_chunks(
+            b"BASTION-ADDMQ-VINEGAR-v17",
+            &[&salt, &slot_bytes, &att_bytes],
+            &mut raw_v,
+        );
+        drbg.fill_bytes(&mut raw_r);
+
+        let mut v_vecs = vec![0u8; v_len];
+        for i in 0..v_len {
+            let b = raw_v[i >> 1];
+            v_vecs[i] = if i & 1 == 0 { b & 0x0F } else { (b >> 4) & 0x0F };
+        }
+        let mut r_mat = vec![0u8; m * m];
+        for i in 0..(m * m) {
+            let b = raw_r[i >> 1];
+            r_mat[i] = if i & 1 == 0 { b & 0x0F } else { (b >> 4) & 0x0F };
+        }
+        zeroize_bytes(&mut raw_v);
+        zeroize_bytes(&mut raw_r);
+
+        let (mut y_v, mut mat_a) = compute_vinegar_system_tiny(sk, &v_vecs);
+        let mut w_mat = mat_mul_gf16(m, &r_mat, &mat_a);
+        if let Some(w_inv) = invert_matrix_gf16_ct(m, &w_mat) {
+            let mut b0 = mat_vec_gf16(m, &r_mat, &y_v);
+            let n = total_validators as usize;
+            let r_shares = additive_split_gf16(&r_mat, n, &mut drbg);
+            let b0_shares = additive_split_gf16(&b0, n, &mut drbg);
+            let v_shares = additive_split_gf16(&v_vecs, n, &mut drbg);
+
+            zeroize_bytes(&mut v_vecs);
+            zeroize_bytes(&mut r_mat);
+            zeroize_bytes(&mut y_v);
+            zeroize_bytes(&mut mat_a);
+            zeroize_bytes(&mut w_mat);
+            zeroize_bytes(&mut b0);
+
+            let mut slot_shares = Vec::with_capacity(n);
+            for ((idx, r_sh), (b0_sh, v_sh)) in r_shares
+                .into_iter()
+                .enumerate()
+                .zip(b0_shares.into_iter().zip(v_shares.into_iter()))
+            {
+                slot_shares.push(AdditiveMqSlotShare {
+                    index: idx as u32,
+                    slot_id,
+                    r1_consumed: false,
+                    r2_consumed: false,
+                    r_share_gf16: r_sh,
+                    b0_share_gf16: b0_sh,
+                    v_share_gf16: v_sh,
+                });
+            }
+            let pub_ticket = ThresholdMqPublicTicket {
+                slot_id,
+                threshold: 0,
+                total_validators: 0,
+                salt,
+                w_inv_gf16: w_inv,
+            };
+            return Ok((pub_ticket, slot_shares));
+        }
+
+        zeroize_bytes(&mut v_vecs);
+        zeroize_bytes(&mut r_mat);
+        zeroize_bytes(&mut y_v);
+        zeroize_bytes(&mut mat_a);
+        zeroize_bytes(&mut w_mat);
+        attempt = attempt.wrapping_add(1);
+        if attempt >= 1024 {
+            return Err("Failed to sample invertible additive slot ticket");
+        }
+    }
+}
+
+pub fn additive_sign_committee(
+    validators: &[AdditiveMqValidatorKey],
+    tickets: &mut [AdditiveMqSlotShare],
+    pub_ticket: &ThresholdMqPublicTicket,
+    msg: &[u8],
+) -> Result<Vec<u8>, &'static str> {
+    if validators.len() < 2 || validators.len() != tickets.len() {
+        return Err("Validator and slot ticket count mismatch");
+    }
+    let pk = &validators[0].committee_pk;
+    let target = hash_target_tiny(pk, msg, &pub_ticket.salt);
+    let mut z_sum = vec![0u8; MQ_TINY_M];
+
+    for (val, tkt) in validators.iter().zip(tickets.iter_mut()) {
+        if val.index != tkt.index || tkt.slot_id != pub_ticket.slot_id || tkt.r1_consumed {
+            return Err("Invalid or already consumed additive Round 1 ticket");
+        }
+        for r in 0..MQ_TINY_M {
+            let r_row = &tkt.r_share_gf16[r * MQ_TINY_M..(r + 1) * MQ_TINY_M];
+            let mut acc = tkt.b0_share_gf16[r];
+            for c in 0..MQ_TINY_M {
+                acc ^= gf16_mul_ct(r_row[c], target[c]);
+            }
+            z_sum[r] ^= acc;
+        }
+        tkt.r1_consumed = true;
+        zeroize_bytes(&mut tkt.r_share_gf16);
+        zeroize_bytes(&mut tkt.b0_share_gf16);
+        tkt.r_share_gf16.clear();
+        tkt.b0_share_gf16.clear();
+    }
+
+    let y_sol = mat_vec_gf16(MQ_TINY_M, &pub_ticket.w_inv_gf16, &z_sum);
+    let mut u_sum = vec![0u8; MQ_TINY_K * MQ_TINY_V];
+
+    for (val, tkt) in validators.iter().zip(tickets.iter_mut()) {
+        if tkt.r2_consumed {
+            return Err("Additive Round 2 ticket already consumed");
+        }
+        for i in 0..MQ_TINY_K {
+            let base_u = i * MQ_TINY_V;
+            let base_y = i * MQ_TINY_O;
+            for r in 0..MQ_TINY_V {
+                let mut acc = tkt.v_share_gf16[base_u + r];
+                let o_row = &val.o_share_gf16[r * MQ_TINY_O..(r + 1) * MQ_TINY_O];
+                for b in 0..MQ_TINY_O {
+                    acc ^= gf16_mul_ct(o_row[b], y_sol[base_y + b]);
+                }
+                u_sum[base_u + r] ^= acc;
+            }
+        }
+        tkt.r2_consumed = true;
+        zeroize_bytes(&mut tkt.v_share_gf16);
+        tkt.v_share_gf16.clear();
+    }
+
+    let mut s_nibs = vec![0u8; MQ_TINY_K * MQ_TINY_N];
+    for i in 0..MQ_TINY_K {
+        let base_s = i * MQ_TINY_N;
+        let base_u = i * MQ_TINY_V;
+        let base_y = i * MQ_TINY_O;
+        s_nibs[base_s..base_s + MQ_TINY_V].copy_from_slice(&u_sum[base_u..base_u + MQ_TINY_V]);
+        s_nibs[base_s + MQ_TINY_V..base_s + MQ_TINY_N].copy_from_slice(&y_sol[base_y..base_y + MQ_TINY_O]);
+    }
+
+    let mut sig = Vec::with_capacity(MQ_TINY_SIG_BYTES);
+    sig.extend_from_slice(&pub_ticket.salt);
+    for idx in 0..((MQ_TINY_K * MQ_TINY_N) / 2) {
+        sig.push((s_nibs[2 * idx] & 0x0F) | ((s_nibs[2 * idx + 1] & 0x0F) << 4));
+    }
+
+    if ct_barrier_u8(mq_sig::verify(pk, msg, &sig) as u8) != 1 {
+        zeroize_bytes(&mut sig);
+        return Err("Aggregated additive committee signature failed verification");
+    }
+    Ok(sig)
+}
+
+fn derive_block_signer_salt(block_salt: &[u8; 64], pk: &MqPublicKey, msg: &[u8]) -> [u8; 64] {
+    let pk_commit = pk.compact_commitment();
+    bastion_hash_512_chunks(
+        b"BASTION-MQ-BLOCK-SALT-v17",
+        &[block_salt, &pk_commit, msg],
+    )
+}
+
+#[derive(Clone)]
+pub struct BlockBatchSignature {
+    pub block_salt: [u8; 64],
+    pub entries: Vec<[u8; BATCH_MQ_ENTRY_BYTES]>,
+}
+
+impl BlockBatchSignature {
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut out = Vec::with_capacity(BATCH_MQ_HEADER_BYTES + self.entries.len() * BATCH_MQ_ENTRY_BYTES);
+        out.extend_from_slice(&self.block_salt);
+        for e in &self.entries {
+            out.extend_from_slice(e);
+        }
+        out
+    }
+
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, &'static str> {
+        if bytes.len() < BATCH_MQ_HEADER_BYTES + BATCH_MQ_ENTRY_BYTES {
+            return Err("Block batch signature too short");
+        }
+        let body = bytes.len() - BATCH_MQ_HEADER_BYTES;
+        if body % BATCH_MQ_ENTRY_BYTES != 0 {
+            return Err("Invalid block batch signature length");
+        }
+        let mut block_salt = [0u8; 64];
+        block_salt.copy_from_slice(&bytes[..64]);
+        let count = body / BATCH_MQ_ENTRY_BYTES;
+        let mut entries = Vec::with_capacity(count);
+        for i in 0..count {
+            let mut e = [0u8; BATCH_MQ_ENTRY_BYTES];
+            let start = 64 + i * BATCH_MQ_ENTRY_BYTES;
+            e.copy_from_slice(&bytes[start..start + BATCH_MQ_ENTRY_BYTES]);
+            entries.push(e);
+        }
+        Ok(Self { block_salt, entries })
+    }
+}
+
+pub fn sign_block_batch_entry(
+    sk: &MqSecretKey,
+    block_salt: &[u8; 64],
+    msg: &[u8],
+) -> Result<[u8; BATCH_MQ_ENTRY_BYTES], &'static str> {
+    if sk.variant != MqVariant::Tiny240 {
+        return Err("Block batch compression requires BastionMQ-512-Tiny");
+    }
+    let signer_salt = derive_block_signer_salt(block_salt, &sk.pk, msg);
+    let full_sig = sign_with_salt_tiny(sk, msg, signer_salt);
+    let mut entry = [0u8; BATCH_MQ_ENTRY_BYTES];
+    entry.copy_from_slice(&full_sig[64..]);
+    Ok(entry)
+}
+
+pub fn verify_block_batch(
+    pks: &[&MqPublicKey],
+    msg: &[u8],
+    batch: &BlockBatchSignature,
+) -> bool {
+    if pks.is_empty() || pks.len() != batch.entries.len() {
+        return false;
+    }
+    let mut all_ok: u8 = 1;
+    let mut full_sig = vec![0u8; MQ_TINY_SIG_BYTES];
+    for (pk, entry) in pks.iter().zip(batch.entries.iter()) {
+        if pk.variant != MqVariant::Tiny240 {
+            return false;
+        }
+        let signer_salt = derive_block_signer_salt(&batch.block_salt, pk, msg);
+        full_sig[..64].copy_from_slice(&signer_salt);
+        full_sig[64..].copy_from_slice(entry);
+        all_ok &= mq_sig::verify(pk, msg, &full_sig) as u8;
+    }
+    ct_barrier_u8(all_ok) == 1
+}
+
+#[derive(Clone)]
+pub struct UltraBlockBatchSignature {
+    pub block_salt: [u8; 64],
+    pub entries: Vec<[u8; BATCH_MQ_ULTRA_ENTRY_BYTES]>,
+}
+
+impl UltraBlockBatchSignature {
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut out =
+            Vec::with_capacity(BATCH_MQ_HEADER_BYTES + self.entries.len() * BATCH_MQ_ULTRA_ENTRY_BYTES);
+        out.extend_from_slice(&self.block_salt);
+        for e in &self.entries {
+            out.extend_from_slice(e);
+        }
+        out
+    }
+
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, &'static str> {
+        if bytes.len() < BATCH_MQ_HEADER_BYTES + BATCH_MQ_ULTRA_ENTRY_BYTES {
+            return Err("Ultra block batch signature too short");
+        }
+        let body = bytes.len() - BATCH_MQ_HEADER_BYTES;
+        if body % BATCH_MQ_ULTRA_ENTRY_BYTES != 0 {
+            return Err("Invalid ultra block batch signature length");
+        }
+        let mut block_salt = [0u8; 64];
+        block_salt.copy_from_slice(&bytes[..64]);
+        let count = body / BATCH_MQ_ULTRA_ENTRY_BYTES;
+        let mut entries = Vec::with_capacity(count);
+        for i in 0..count {
+            let mut e = [0u8; BATCH_MQ_ULTRA_ENTRY_BYTES];
+            let start = 64 + i * BATCH_MQ_ULTRA_ENTRY_BYTES;
+            e.copy_from_slice(&bytes[start..start + BATCH_MQ_ULTRA_ENTRY_BYTES]);
+            entries.push(e);
+        }
+        Ok(Self { block_salt, entries })
+    }
+}
+
+pub fn sign_block_batch_ultra_entry(
+    sk: &MqSecretKey,
+    block_salt: &[u8; 64],
+    msg: &[u8],
+) -> Result<[u8; BATCH_MQ_ULTRA_ENTRY_BYTES], &'static str> {
+    if sk.variant != MqVariant::Ultra368 {
+        return Err("Ultra block batch compression requires BastionMQ-512-Ultra");
+    }
+    let signer_salt = derive_block_signer_salt(block_salt, &sk.pk, msg);
+    let full_sig = sign_with_salt_ultra(sk, msg, signer_salt);
+    let mut entry = [0u8; BATCH_MQ_ULTRA_ENTRY_BYTES];
+    entry.copy_from_slice(&full_sig[64..]);
+    Ok(entry)
+}
+
+pub fn verify_block_batch_ultra(
+    pks: &[&MqPublicKey],
+    msg: &[u8],
+    batch: &UltraBlockBatchSignature,
+) -> bool {
+    if pks.is_empty() || pks.len() != batch.entries.len() {
+        return false;
+    }
+    let mut all_ok: u8 = 1;
+    let mut full_sig = vec![0u8; MQ_ULTRA_SIG_BYTES];
+    for (pk, entry) in pks.iter().zip(batch.entries.iter()) {
+        if pk.variant != MqVariant::Ultra368 {
+            return false;
+        }
+        let signer_salt = derive_block_signer_salt(&batch.block_salt, pk, msg);
+        full_sig[..64].copy_from_slice(&signer_salt);
+        full_sig[64..].copy_from_slice(entry);
+        all_ok &= mq_sig::verify(pk, msg, &full_sig) as u8;
+    }
+    ct_barrier_u8(all_ok) == 1
+}

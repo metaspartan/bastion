@@ -709,7 +709,9 @@ pub fn sign_hedged(sk: &SlhSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<u8
         leaf_idx = (tree_idx & leaf_mask) as usize;
         tree_idx >>= SLH_HP;
     }
-    if !ct_eq(&current_root, &sk.pk.pk_root) {
+    if crate::ct::ct_barrier_u8(ct_eq(&current_root, &sk.pk.pk_root) as u8) != 1
+        || sig.len() != SLH_SIG_BYTES
+    {
         zeroize_bytes(&mut sig);
         panic!("BastionSLH-512 signing fault-injection check failed");
     }

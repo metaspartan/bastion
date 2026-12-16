@@ -20,7 +20,7 @@ int main(void) {
     unsigned char mac_tag[64];
     const unsigned char salt[] = "c99-quickstart-salt";
     const unsigned char info[] = "c99-quickstart-mac-key";
-    const unsigned char msg[] = "Authenticated via BastionPQ-512 v6 C99 ABI";
+    const unsigned char msg[] = "Authenticated via BastionPQ-512 v17 C99 ABI";
 
     if (bastion_kdf_extract(prk, salt, sizeof(salt) - 1, ss_enc, 64) != 0) return 5;
     if (bastion_kdf_expand(derived_key, 64, prk, info, sizeof(info) - 1) != 0) return 6;

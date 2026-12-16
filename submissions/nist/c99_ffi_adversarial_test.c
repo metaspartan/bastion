@@ -166,12 +166,41 @@ int main(void) {
     unsigned char *code_pk = malloc(BASTION_CODE512_PUBLICKEYBYTES);
     unsigned char code_sk[64];
     unsigned char *code_ct = malloc(BASTION_CODE512_CIPHERTEXTBYTES);
+    unsigned char zero64[64];
+    memset(zero64, 0, sizeof(zero64));
     CHECK(code_pk != NULL && code_ct != NULL, "code alloc");
     CHECK(bastion_code512_kem_keypair(code_pk, code_sk) == 0, "code rand keypair");
     CHECK(bastion_code512_kem_enc(code_ct, ss1, code_pk) == 0, "code rand enc");
     CHECK(bastion_code512_kem_dec(ss2, code_ct, code_sk) == 0 && memcmp(ss1, ss2, 64) == 0, "code rand dec match");
+    code_ct[22532] |= 0x80;
+    memset(ss2, 0xAA, 64);
+    CHECK(bastion_code512_kem_dec(ss2, code_ct, code_sk) == -1 && memcmp(ss2, zero64, 64) == 0, "code malformed ct zeroizes ss");
     free(code_pk);
     free(code_ct);
+
+    kem_ct[22532] |= 0x80;
+    memset(ss2, 0xAA, 64);
+    CHECK(crypto_kem_dec(ss2, kem_ct, kem_sk) == -1 && memcmp(ss2, zero64, 64) == 0, "kem malformed ct zeroizes ss");
+
+    unsigned char *bike_pk = malloc(BASTION_BIKE512_PUBLICKEYBYTES);
+    unsigned char bike_sk[64];
+    unsigned char *bike_ct = malloc(BASTION_BIKE512_CIPHERTEXTBYTES);
+    CHECK(bike_pk != NULL && bike_ct != NULL && bastion_bike512_keypair_derand(bike_pk, bike_sk, seed) == 0 && bastion_bike512_enc_derand(bike_ct, ss1, bike_pk, rand64) == 0, "bike setup");
+    bike_ct[18501] |= 0x80;
+    memset(ss2, 0xAA, 64);
+    CHECK(bastion_bike512_dec(ss2, bike_ct, bike_sk) == -1 && memcmp(ss2, zero64, 64) == 0, "bike malformed ct zeroizes ss");
+    free(bike_pk);
+    free(bike_ct);
+
+    unsigned char *tri_pk = malloc(BASTION_TRIKEM_PUBLICKEYBYTES);
+    unsigned char tri_sk[64];
+    unsigned char *tri_ct = malloc(BASTION_TRIKEM_CIPHERTEXTBYTES);
+    CHECK(tri_pk != NULL && tri_ct != NULL && bastion_trikem512_keypair_derand(tri_pk, tri_sk, seed) == 0 && bastion_trikem512_enc_derand(tri_ct, ss1, tri_pk, rand64) == 0, "trikem setup");
+    tri_ct[BASTION_TRIKEM_CIPHERTEXTBYTES - 65] |= 0x80;
+    memset(ss2, 0xAA, 64);
+    CHECK(bastion_trikem512_dec(ss2, tri_ct, tri_sk) == -1 && memcmp(ss2, zero64, 64) == 0, "trikem malformed ct zeroizes ss");
+    free(tri_pk);
+    free(tri_ct);
 
     CHECK(bastion_mq512_tiny_keypair(mqt_pk, mqt_sk) == 0, "mqt rand keypair");
     CHECK(bastion_mq512_tiny_sign(mqt_sig, &siglen, msg, sizeof(msg), mqt_sk) == 0 && siglen == BASTION_MQ512_TINY_SIGBYTES, "mqt rand sign");
@@ -182,6 +211,6 @@ int main(void) {
     free(mqt_pk);
     free(sm);
     free(opened);
-    printf("C99 ADVERSARIAL FFI TORTURE SUITE PASSED (76/76 checks)\n");
+    printf("C99 ADVERSARIAL FFI TORTURE SUITE PASSED (82/82 checks)\n");
     return 0;
 }

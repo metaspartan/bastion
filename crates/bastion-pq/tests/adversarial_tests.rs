@@ -2262,3 +2262,178 @@ fn adv_fips140_3_pairwise_consistency_test_valid_and_mismatched_keys() {
         Err(bastion_pq::easy::BastionError::SelfTestFailed)
     );
 }
+
+#[test]
+fn adv_mq_sign_mismatched_variant_panics_and_code_kem_rs_max_errors() {
+    let mut drbg = rng::BastionDrbg::from_seed([0x99u8; 64]);
+    let (_, mut sk) = mq_sig::keygen_variant_from_seed(mq_sig::MqVariant::Tiny240, drbg.next_64());
+    sk.variant = mq_sig::MqVariant::Balanced272;
+    let rand64 = drbg.next_64();
+    let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        mq_sig::sign_hedged(&sk, b"mismatch test", &rand64)
+    }));
+    assert!(res.is_err());
+
+    let msg = drbg.next_64();
+    let cw = code_kem::rs_encode_block(&msg);
+    let mut rx = cw;
+    for i in 0..code_kem::RS_T {
+        let pos = (i * 4 + 1) % code_kem::RS_N;
+        rx[pos] ^= ((i as u8).wrapping_mul(29)).wrapping_add(3);
+    }
+    assert_eq!(code_kem::rs_decode_block_ct(&rx), msg);
+}
+
+#[test]
+fn adv_threshold_mq_3of5_zero_snark_aggregation_and_byzantine_rejection() {
+    use bastion_pq::threshold_mq;
+
+    for a in 0u8..16 {
+        assert_eq!(threshold_mq::gf256_to_gf16_ct(threshold_mq::gf16_to_gf256_ct(a)), Some(a));
+        for b in 0u8..16 {
+            assert_eq!(
+                threshold_mq::gf16_to_gf256_ct(a ^ b),
+                threshold_mq::gf16_to_gf256_ct(a) ^ threshold_mq::gf16_to_gf256_ct(b)
+            );
+            assert_eq!(
+                threshold_mq::gf16_to_gf256_ct(mq_sig::gf16_mul_ct(a, b)),
+                bastion_pq::ct::gf256_mul_ct(
+                    threshold_mq::gf16_to_gf256_ct(a),
+                    threshold_mq::gf16_to_gf256_ct(b)
+                )
+            );
+        }
+    }
+    assert_eq!(threshold_mq::gf256_to_gf16_ct(0x02), None);
+
+    let (pk, sk, validators) =
+        threshold_mq::deal_committee_from_seed(3, 5, [0x41u8; 64], [0x42u8; 64]).unwrap();
+    assert!(format!("{:?}", validators[0]).contains("REDACTED"));
+
+    let msg = b"block-height-999999-post-quantum-attestation";
+    for (slot_id, quorum) in [(1u64, [1u8, 2, 3]), (2u64, [2u8, 4, 5]), (3u64, [1u8, 3, 5])] {
+        let (pub_tkt, mut slot_shares) =
+            threshold_mq::preprocess_slot_from_seed(&sk, 3, 5, slot_id, [0x50u8 + slot_id as u8; 64])
+                .unwrap();
+        let mut r1 = Vec::new();
+        for &idx in &quorum {
+            let i = (idx - 1) as usize;
+            r1.push(
+                threshold_mq::round1_partial_sign(&validators[i], &mut slot_shares[i], &pub_tkt, &quorum, msg)
+                    .unwrap(),
+            );
+        }
+        let i0 = (quorum[0] - 1) as usize;
+        assert!(threshold_mq::round1_partial_sign(&validators[i0], &mut slot_shares[i0], &pub_tkt, &quorum, b"reuse")
+            .is_err());
+
+        let y_sol = threshold_mq::aggregate_round1(&pub_tkt, &r1).unwrap();
+        let mut r2 = Vec::new();
+        for &idx in &quorum {
+            let i = (idx - 1) as usize;
+            r2.push(
+                threshold_mq::round2_partial_sign(&validators[i], &mut slot_shares[i], &quorum, msg, &y_sol)
+                    .unwrap(),
+            );
+        }
+        assert!(threshold_mq::round2_partial_sign(&validators[i0], &mut slot_shares[i0], &quorum, msg, &y_sol).is_err());
+
+        let agg_sig = threshold_mq::aggregate_round2_to_signature(&pk, &pub_tkt, msg, &y_sol, &r2).unwrap();
+        assert_eq!(agg_sig.len(), mq_sig::MQ_TINY_SIG_BYTES);
+        assert!(mq_sig::verify(&pk, msg, &agg_sig));
+        assert!(!mq_sig::verify(&pk, b"wrong block", &agg_sig));
+    }
+
+    let (pub_tkt, mut slot_shares) =
+        threshold_mq::preprocess_slot_from_seed(&sk, 3, 5, 99, [0x77u8; 64]).unwrap();
+    let q = [1u8, 2, 3];
+    let mut r1 = Vec::new();
+    for &idx in &q {
+        let i = (idx - 1) as usize;
+        r1.push(
+            threshold_mq::round1_partial_sign(&validators[i], &mut slot_shares[i], &pub_tkt, &q, msg).unwrap(),
+        );
+    }
+    let mut bad_r1 = r1.clone();
+    bad_r1[0].z_share_gf256[0] ^= 0x02;
+    assert!(threshold_mq::aggregate_round1(&pub_tkt, &bad_r1).is_err());
+    let y_sol = threshold_mq::aggregate_round1(&pub_tkt, &r1).unwrap();
+    assert!(threshold_mq::round2_partial_sign(&validators[0], &mut slot_shares[0], &[1, 2, 4], msg, &y_sol).is_err());
+    let mut r2 = Vec::new();
+    for &idx in &q {
+        let i = (idx - 1) as usize;
+        r2.push(
+            threshold_mq::round2_partial_sign(&validators[i], &mut slot_shares[i], &q, msg, &y_sol).unwrap(),
+        );
+    }
+    let mut bad_r2 = r2.clone();
+    bad_r2[0].u_share_gf256[0] ^= 0x01;
+    assert!(threshold_mq::aggregate_round2_to_signature(&pk, &pub_tkt, msg, &y_sol, &bad_r2).is_err());
+}
+
+#[test]
+fn adv_additive_100_validator_committee_and_independent_block_batch_480b() {
+    use bastion_pq::threshold_mq;
+
+    let (pk, sk, validators) =
+        threshold_mq::deal_additive_committee_from_seed(100, [0x61u8; 64], [0x62u8; 64]).unwrap();
+    let (pub_tkt, mut tickets) =
+        threshold_mq::preprocess_additive_slot_from_seed(&sk, 100, 7, [0x63u8; 64]).unwrap();
+    let msg = b"100-validators-one-544-byte-signature-zero-starks";
+    let agg_sig = threshold_mq::additive_sign_committee(&validators, &mut tickets, &pub_tkt, msg).unwrap();
+    assert_eq!(agg_sig.len(), 544);
+    assert!(mq_sig::verify(&pk, msg, &agg_sig));
+    assert!(threshold_mq::additive_sign_committee(&validators, &mut tickets, &pub_tkt, msg).is_err());
+
+    let mut pks = Vec::new();
+    let mut entries = Vec::new();
+    let block_salt = [0x88u8; 64];
+    for i in 0..4u8 {
+        let (ipk, isk) = mq_sig::keygen_tiny_from_seed([0xA0u8 + i; 64]);
+        let entry = threshold_mq::sign_block_batch_entry(&isk, &block_salt, msg).unwrap();
+        assert_eq!(entry.len(), 480);
+        pks.push(ipk);
+        entries.push(entry);
+    }
+    let batch = threshold_mq::BlockBatchSignature { block_salt, entries };
+    let wire = batch.to_bytes();
+    assert_eq!(wire.len(), 64 + 4 * 480);
+    let parsed = threshold_mq::BlockBatchSignature::from_bytes(&wire).unwrap();
+    let pk_refs: Vec<&mq_sig::MqPublicKey> = pks.iter().collect();
+    assert!(threshold_mq::verify_block_batch(&pk_refs, msg, &parsed));
+    assert!(!threshold_mq::verify_block_batch(&pk_refs, b"tampered block", &parsed));
+    let mut bad = parsed.clone();
+    bad.entries[2][10] ^= 1;
+    assert!(!threshold_mq::verify_block_batch(&pk_refs, msg, &bad));
+}
+
+#[test]
+fn adv_mq_ultra_368b_pure_uov_and_304b_independent_batch() {
+    use bastion_pq::threshold_mq;
+
+    let (pk1, sk1) = mq_sig::keygen_ultra_from_seed([0xB1u8; 64]);
+    let (pk2, sk2) = mq_sig::keygen_ultra_from_seed([0xB2u8; 64]);
+    let msg = b"bastion-mq-512-ultra-368b-beats-falcon-512-by-45-percent";
+    let sig = mq_sig::sign_hedged(&sk1, msg, &[0xB3u8; 64]);
+    assert_eq!(sig.len(), mq_sig::MQ_ULTRA_SIG_BYTES);
+    assert_eq!(sig.len(), 368);
+    assert!(mq_sig::verify(&pk1, msg, &sig));
+    assert!(!mq_sig::verify(&pk1, b"wrong msg", &sig));
+    let mut bad_sig = sig.clone();
+    bad_sig[100] ^= 0x01;
+    assert!(!mq_sig::verify(&pk1, msg, &bad_sig));
+
+    let block_salt = [0xB4u8; 64];
+    let e1 = threshold_mq::sign_block_batch_ultra_entry(&sk1, &block_salt, msg).unwrap();
+    let e2 = threshold_mq::sign_block_batch_ultra_entry(&sk2, &block_salt, msg).unwrap();
+    assert_eq!(e1.len(), 304);
+    let batch = threshold_mq::UltraBlockBatchSignature {
+        block_salt,
+        entries: vec![e1, e2],
+    };
+    let wire = batch.to_bytes();
+    assert_eq!(wire.len(), 64 + 2 * 304);
+    let parsed = threshold_mq::UltraBlockBatchSignature::from_bytes(&wire).unwrap();
+    assert!(threshold_mq::verify_block_batch_ultra(&[&pk1, &pk2], msg, &parsed));
+    assert!(!threshold_mq::verify_block_batch_ultra(&[&pk1, &pk2], b"forged", &parsed));
+}

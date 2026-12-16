@@ -45,6 +45,15 @@ pub const MQ_TINY_P3_TERMS: usize = (MQ_TINY_O * (MQ_TINY_O + 1)) / 2;
 pub const MQ_TINY_PK_BYTES: usize = 64 + MQ_TINY_P3_TERMS * (MQ_TINY_M / 2);
 pub const MQ_TINY_SIG_BYTES: usize = 64 + (MQ_TINY_K * MQ_TINY_N) / 2;
 
+pub const MQ_ULTRA_M: usize = 240;
+pub const MQ_ULTRA_V: usize = 368;
+pub const MQ_ULTRA_O: usize = 240;
+pub const MQ_ULTRA_N: usize = MQ_ULTRA_V + MQ_ULTRA_O;
+pub const MQ_ULTRA_K: usize = 1;
+pub const MQ_ULTRA_P3_TERMS: usize = (MQ_ULTRA_O * (MQ_ULTRA_O + 1)) / 2;
+pub const MQ_ULTRA_PK_BYTES: usize = 64 + MQ_ULTRA_P3_TERMS * (MQ_ULTRA_M / 2);
+pub const MQ_ULTRA_SIG_BYTES: usize = 64 + (MQ_ULTRA_K * MQ_ULTRA_N) / 2;
+
 const MAX_M_WORDS: usize = 5;
 type BsVec = [[u64; 4]; MAX_M_WORDS];
 const BS_ZERO: BsVec = [[0u64; 4]; MAX_M_WORDS];
@@ -55,6 +64,7 @@ pub enum MqVariant {
     Short244,
     Compact256,
     Tiny240,
+    Ultra368,
 }
 
 #[derive(Clone, Copy)]
@@ -189,6 +199,26 @@ const SPEC_TINY_240: MqSpec = MqSpec {
     dom_vinegar: b"BASTION-MQ-TINY-VIN-v11",
 };
 
+const SPEC_ULTRA_368: MqSpec = MqSpec {
+    m: MQ_ULTRA_M,
+    v: MQ_ULTRA_V,
+    o: MQ_ULTRA_O,
+    k: MQ_ULTRA_K,
+    tap_a: 9,
+    tap_b: 2,
+    coef_b: 0x01,
+    coef_0: 0x09,
+    dom_p12: b"BASTION-MQ-ULTRA-P12-v17",
+    dom_oil: b"BASTION-MQ-ULTRA-OIL-v17",
+    dom_pk_commit: b"BASTION-MQ-ULTRA-PKC-v17",
+    dom_pkseed: b"BASTION-MQ-ULTRA-PKS-v17",
+    dom_oseed: b"BASTION-MQ-ULTRA-OS-v17",
+    dom_prf: b"BASTION-MQ-ULTRA-PRF-v17",
+    dom_target: b"BASTION-MQ-ULTRA-TGT-v17",
+    dom_salt: b"BASTION-MQ-ULTRA-SLT-v17",
+    dom_vinegar: b"BASTION-MQ-ULTRA-VIN-v17",
+};
+
 #[inline]
 fn spec_for(variant: MqVariant) -> &'static MqSpec {
     match variant {
@@ -196,6 +226,7 @@ fn spec_for(variant: MqVariant) -> &'static MqSpec {
         MqVariant::Short244 => &SPEC_SHORT_244,
         MqVariant::Compact256 => &SPEC_COMPACT_256,
         MqVariant::Tiny240 => &SPEC_TINY_240,
+        MqVariant::Ultra368 => &SPEC_ULTRA_368,
     }
 }
 
@@ -472,6 +503,32 @@ pub fn keygen_tiny_from_seed(seed: [u8; 64]) -> (MqPublicKey, MqSecretKey) {
     keygen_variant_from_seed(MqVariant::Tiny240, seed)
 }
 
+pub fn keygen_ultra_from_seed(seed: [u8; 64]) -> (MqPublicKey, MqSecretKey) {
+    keygen_variant_from_seed(MqVariant::Ultra368, seed)
+}
+
+#[inline]
+fn thread_chunk_params(v_dim: usize) -> (usize, usize) {
+    let raw = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(1)
+        .min(16);
+    let shift: u32 = if raw >= 16 {
+        4
+    } else if raw >= 8 {
+        3
+    } else if raw >= 4 {
+        2
+    } else if raw >= 2 {
+        1
+    } else {
+        0
+    };
+    let threads = 1usize << shift;
+    let rows_per_chunk = (v_dim + threads - 1) >> shift;
+    (threads, rows_per_chunk)
+}
+
 pub fn keygen_variant_from_seed(variant: MqVariant, seed: [u8; 64]) -> (MqPublicKey, MqSecretKey) {
     let spec = spec_for(variant);
     let seed_pk = bastion_hash_512_chunks(spec.dom_pkseed, &[&seed]);
@@ -485,11 +542,7 @@ pub fn keygen_variant_from_seed(variant: MqVariant, seed: [u8; 64]) -> (MqPublic
     let words = spec.m_words();
     let mb = spec.m_bytes();
 
-    let threads = std::thread::available_parallelism()
-        .map(|n| n.get())
-        .unwrap_or(1)
-        .min(16);
-    let rows_per_chunk = (v_dim + threads - 1) / threads;
+    let (threads, rows_per_chunk) = thread_chunk_params(v_dim);
 
     let mut partial_l: Vec<Vec<BsVec>> = (0..threads)
         .map(|_| vec![BS_ZERO; v_dim * o_dim])
@@ -717,8 +770,143 @@ fn hash_target(spec: &MqSpec, pk: &MqPublicKey, msg: &[u8], salt: &[u8; 64]) -> 
 }
 
 pub fn sign_hedged(sk: &MqSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<u8> {
+    assert_eq!(sk.variant, sk.pk.variant);
     let spec = spec_for(sk.variant);
+    assert_eq!(sk.o_mat.len(), spec.v * spec.o);
+    assert_eq!(sk.l_mat.len(), spec.v * spec.o);
     let salt = bastion_hash_512_chunks(spec.dom_salt, &[&sk.prf_key, opt_rand, msg]);
+    sign_with_salt_inner(sk, msg, salt)
+}
+
+pub(crate) fn sign_with_salt_tiny(sk: &MqSecretKey, msg: &[u8], salt: [u8; 64]) -> Vec<u8> {
+    assert_eq!(sk.variant, MqVariant::Tiny240);
+    assert_eq!(sk.variant, sk.pk.variant);
+    assert_eq!(sk.o_mat.len(), MQ_TINY_V * MQ_TINY_O);
+    assert_eq!(sk.l_mat.len(), MQ_TINY_V * MQ_TINY_O);
+    sign_with_salt_inner(sk, msg, salt)
+}
+
+pub(crate) fn sign_with_salt_ultra(sk: &MqSecretKey, msg: &[u8], salt: [u8; 64]) -> Vec<u8> {
+    assert_eq!(sk.variant, MqVariant::Ultra368);
+    assert_eq!(sk.variant, sk.pk.variant);
+    assert_eq!(sk.o_mat.len(), MQ_ULTRA_V * MQ_ULTRA_O);
+    assert_eq!(sk.l_mat.len(), MQ_ULTRA_V * MQ_ULTRA_O);
+    sign_with_salt_inner(sk, msg, salt)
+}
+
+pub(crate) fn hash_target_tiny(pk: &MqPublicKey, msg: &[u8], salt: &[u8; 64]) -> Vec<u8> {
+    assert_eq!(pk.variant, MqVariant::Tiny240);
+    hash_target(&SPEC_TINY_240, pk, msg, salt)
+}
+
+pub(crate) fn o_mat_ref(sk: &MqSecretKey) -> &[u8] {
+    &sk.o_mat
+}
+
+pub(crate) fn compute_vinegar_system_tiny(sk: &MqSecretKey, v_vecs: &[u8]) -> (Vec<u8>, Vec<u8>) {
+    assert_eq!(sk.variant, MqVariant::Tiny240);
+    assert_eq!(sk.variant, sk.pk.variant);
+    assert_eq!(v_vecs.len(), MQ_TINY_K * MQ_TINY_V);
+    let spec = &SPEC_TINY_240;
+    let m = spec.m;
+    let v_dim = spec.v;
+    let o_dim = spec.o;
+    let k_dim = spec.k;
+    let shifts = spec.shifts();
+    let words = spec.m_words();
+    let mb = spec.m_bytes();
+    let cols = k_dim * o_dim;
+
+    let (threads, rows_per_chunk) = thread_chunk_params(v_dim);
+
+    let mut partial_acc: Vec<Vec<BsVec>> = (0..threads).map(|_| vec![BS_ZERO; shifts]).collect();
+    let seed_pk_ref = &sk.pk.seed_pk;
+    let v_ref = v_vecs;
+
+    std::thread::scope(|s| {
+        for (tid, acc) in partial_acc.iter_mut().enumerate() {
+            let start_r = tid * rows_per_chunk;
+            let end_r = (start_r + rows_per_chunk).min(v_dim);
+            s.spawn(move || {
+                let mut raw = Vec::new();
+                for r in start_r..end_r {
+                    expand_p12_row(spec, seed_pk_ref, r, &mut raw);
+                    let cols_p1 = v_dim - r;
+                    for offset in 0..cols_p1 {
+                        let c = r + offset;
+                        let p1_rc = bytes_to_bs(&raw[offset * mb..(offset + 1) * mb], mb);
+                        let mut ell = 0usize;
+                        for i in 0..k_dim {
+                            let vir = v_ref[i * v_dim + r];
+                            let vic = v_ref[i * v_dim + c];
+                            let diag_s = gf16_mul_ct(vir, vic);
+                            bs_xor_mul_scalar(&mut acc[ell], &p1_rc, diag_s, words);
+                            ell += 1;
+                            for j in (i + 1)..k_dim {
+                                let cross_s = gf16_mul_ct(vir, v_ref[j * v_dim + c])
+                                    ^ gf16_mul_ct(vic, v_ref[j * v_dim + r]);
+                                bs_xor_mul_scalar(&mut acc[ell], &p1_rc, cross_s, words);
+                                ell += 1;
+                            }
+                        }
+                    }
+                }
+            });
+        }
+    });
+
+    let mut acc_total = vec![BS_ZERO; shifts];
+    for tid in 0..threads {
+        for ell in 0..shifts {
+            bs_xor_inplace(&mut acc_total[ell], &partial_acc[tid][ell], words);
+        }
+    }
+    for pa in &mut partial_acc {
+        zeroize_bs_slice(pa);
+    }
+    let y_v = reduce_shift_accumulators(spec, &acc_total);
+    zeroize_bs_slice(&mut acc_total);
+
+    let mut lv = vec![vec![0u8; m]; cols];
+    for j in 0..k_dim {
+        for b in 0..o_dim {
+            let mut col_bs = BS_ZERO;
+            for r in 0..v_dim {
+                let l_rb = &sk.l_mat[r * o_dim + b];
+                bs_xor_mul_scalar(&mut col_bs, l_rb, v_vecs[j * v_dim + r], words);
+            }
+            lv[j * o_dim + b] = bs_to_nibbles(&col_bs, m);
+            zeroize_bs_slice(core::slice::from_mut(&mut col_bs));
+        }
+    }
+
+    let mut mat_a = vec![0u8; m * cols];
+    for i in 0..k_dim {
+        for b in 0..o_dim {
+            let col_idx = i * o_dim + b;
+            let mut col_acc = vec![0u8; m];
+            for j in 0..k_dim {
+                let ell = shift_index(k_dim, i, j);
+                let mut shifted = shift_reduce_single(spec, &lv[j * o_dim + b], ell);
+                for row in 0..m {
+                    col_acc[row] ^= shifted[row];
+                }
+                zeroize_bytes(&mut shifted);
+            }
+            for row in 0..m {
+                mat_a[row * cols + col_idx] = col_acc[row];
+            }
+            zeroize_bytes(&mut col_acc);
+        }
+    }
+    for col in &mut lv {
+        zeroize_bytes(col);
+    }
+    (y_v, mat_a)
+}
+
+fn sign_with_salt_inner(sk: &MqSecretKey, msg: &[u8], salt: [u8; 64]) -> Vec<u8> {
+    let spec = spec_for(sk.variant);
     let target = hash_target(spec, &sk.pk, msg, &salt);
 
     let m = spec.m;
@@ -731,11 +919,7 @@ pub fn sign_hedged(sk: &MqSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<u8>
     let mb = spec.m_bytes();
     let cols = k_dim * o_dim;
 
-    let threads = std::thread::available_parallelism()
-        .map(|n| n.get())
-        .unwrap_or(1)
-        .min(16);
-    let rows_per_chunk = (v_dim + threads - 1) / threads;
+    let (threads, rows_per_chunk) = thread_chunk_params(v_dim);
 
     let mut attempt = 0u32;
     loop {
@@ -930,7 +1114,7 @@ pub fn sign_hedged(sk: &MqSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<u8>
             for col in &mut lv {
                 zeroize_bytes(col);
             }
-            if !verify(&sk.pk, msg, &sig) {
+            if ct_barrier_u8(verify(&sk.pk, msg, &sig) as u8) != 1 {
                 zeroize_bytes(&mut sig);
                 panic!("BastionMQ-512 signing fault-injection check failed");
             }
@@ -975,11 +1159,7 @@ pub fn verify(pk: &MqPublicKey, msg: &[u8], sig: &[u8]) -> bool {
         s_vecs[idx] = if idx & 1 == 0 { b & 0x0F } else { (b >> 4) & 0x0F };
     }
 
-    let threads = std::thread::available_parallelism()
-        .map(|n| n.get())
-        .unwrap_or(1)
-        .min(16);
-    let rows_per_chunk = (v_dim + threads - 1) / threads;
+    let (threads, rows_per_chunk) = thread_chunk_params(v_dim);
     let mut partial_acc: Vec<Vec<BsVec>> = (0..threads).map(|_| vec![BS_ZERO; shifts]).collect();
 
     let seed_pk_ref = &pk.seed_pk;

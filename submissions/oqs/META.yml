@@ -1,5 +1,5 @@
 name: BastionPQ-512
-version: 16.0.0
+version: 17.0.0
 maturity: experimental-research-prototype
 type: hybrid-pqc-suite
 claimed-nist-level: 5+
@@ -213,7 +213,7 @@ signatures:
       - VOLEitH + QuickSilver 4-Block F256 SD (63221 B, 512.0b C / 256.0b Q Kales-Zaverucha)
 implementations:
   - name: clean-rust-c99-abi
-    version: 16.0.0
+    version: 17.0.0
     zero-lattice-build-flag: cargo build -p bastion-pq --no-default-features
     supported-platforms:
       - architecture: x86_64

@@ -1,5 +1,5 @@
 {
-  "suite_version": "16.0.0",
+  "suite_version": "17.0.0",
   "simulation_1_kardashev_ii_solar_dyson_bounds": {
     "scope_note": "Full Solar Luminosity (3.828e26 W) Margolus-Levitin quantum speed limit and 2.725 K CMB Landauer erasure limit bound unstructured/generic search only; structural cryptanalysis remains the primary real-world risk.",
     "milestones": [
@@ -55,28 +55,28 @@
       {
         "toy_dimension": 8,
         "lll_swaps": 72,
-        "elapsed_ms": 22.23,
+        "elapsed_ms": 9.35,
         "shortest_vector_norm": 29.14,
         "empirical_root_hermite_delta": 0.99
       },
       {
         "toy_dimension": 12,
         "lll_swaps": 213,
-        "elapsed_ms": 182.06,
+        "elapsed_ms": 76.34,
         "shortest_vector_norm": 32.56,
         "empirical_root_hermite_delta": 1.0026
       },
       {
         "toy_dimension": 16,
         "lll_swaps": 368,
-        "elapsed_ms": 482.46,
+        "elapsed_ms": 276.97,
         "shortest_vector_norm": 37.19,
         "empirical_root_hermite_delta": 1.0103
       },
       {
         "toy_dimension": 20,
         "lll_swaps": 637,
-        "elapsed_ms": 3568.44,
+        "elapsed_ms": 1018.59,
         "shortest_vector_norm": 42.94,
         "empirical_root_hermite_delta": 1.0155
       }
@@ -215,35 +215,35 @@
     "passed_statistical_randomness": true
   },
   "simulation_7_live_dudect_timing_audit": {
-    "suite_version": "16.0.0",
+    "suite_version": "17.0.0",
     "methodology": "dudect Welch t-test (5%-95% trimmed, |t| < 4.5 threshold)",
-    "ct_gf16_mul_t": -0.887,
-    "ct_gf16_inv_t": -0.005,
-    "ct_gf256_mul_t": 1.387,
-    "ct_gf256_inv_t": 0.536,
-    "f264_mul_t": 0.187,
-    "f496_mul_t": 0.375,
-    "f512_mul_t": -0.308,
-    "f520_mul_t": 0.608,
-    "ct_eq_64b_t": 0.368,
-    "rs_decode_0err_vs_31err_t": -0.34,
-    "mq_solve_linear_ct_t": 0.635,
-    "ct_sort_network_558_t": 0.41,
-    "bike_rotate_oblivious_t": -0.115,
-    "code_sparse_to_words_oblivious_t": -0.588,
-    "bike_positions_to_poly_oblivious_t": 0.554,
-    "code_sample_fixed_weight_ct_t": 0.163,
-    "bike_sample_error_pair_oblivious_t": 0.854,
-    "zkp_sample_secret_vector_ct_t": 0.215,
-    "leech24_lattice_decode_ct_t": 0.673,
-    "radix9410_pack_ct_t": -0.334,
-    "f16_to_f256_ct_t": -0.5,
-    "f4_to_f256_ct_t": -0.329,
-    "code_kem_decaps_valid_vs_invalid_t": 0.558,
-    "plain_lwe_decaps_valid_vs_invalid_t": -1.087,
-    "bike_decaps_valid_vs_invalid_t": 0.935,
+    "ct_gf16_mul_t": 0.743,
+    "ct_gf16_inv_t": -0.45,
+    "ct_gf256_mul_t": -0.506,
+    "ct_gf256_inv_t": 0.335,
+    "f264_mul_t": -0.724,
+    "f496_mul_t": -0.681,
+    "f512_mul_t": -0.537,
+    "f520_mul_t": -1.347,
+    "ct_eq_64b_t": 0.594,
+    "rs_decode_0err_vs_31err_t": 0.533,
+    "mq_solve_linear_ct_t": 1.435,
+    "ct_sort_network_558_t": 0.36,
+    "bike_rotate_oblivious_t": 0.805,
+    "code_sparse_to_words_oblivious_t": 0.046,
+    "bike_positions_to_poly_oblivious_t": -1.225,
+    "code_sample_fixed_weight_ct_t": 0.256,
+    "bike_sample_error_pair_oblivious_t": -0.156,
+    "zkp_sample_secret_vector_ct_t": -0.393,
+    "leech24_lattice_decode_ct_t": -0.305,
+    "radix9410_pack_ct_t": 0.452,
+    "f16_to_f256_ct_t": -0.034,
+    "f4_to_f256_ct_t": 0.118,
+    "code_kem_decaps_valid_vs_invalid_t": 0.383,
+    "plain_lwe_decaps_valid_vs_invalid_t": -0.5,
+    "bike_decaps_valid_vs_invalid_t": 0.754,
     "audited_primitives": 25,
-    "max_abs_t": 1.387,
+    "max_abs_t": 1.435,
     "passed_dudect_4_5": true
   }
 }

@@ -503,7 +503,15 @@ fn sample_secret_vector(seed_s: &[u8; 64]) -> [u8; ZKP_N] {
         }
         let mut extra_step = fixed_val_steps;
         while collected < ZKP_BLOCK_W {
-            let byte = raw[val_base + total_zeros + extra_step];
+            let pos = val_base + total_zeros + extra_step;
+            if pos >= raw.len() {
+                let extra = bastion_hash_512_chunks(
+                    b"BASTION-ZKPSD-REFILL-v17",
+                    &[seed_s, &(raw.len() as u64).to_le_bytes()],
+                );
+                raw.extend_from_slice(&extra);
+            }
+            let byte = raw[pos];
             extra_step += 1;
             if byte != 0 {
                 vals[collected] = byte;
