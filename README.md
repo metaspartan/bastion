@@ -3,6 +3,7 @@
 **Zero-Structured-Ring Post-Quantum Cryptographic Suite (`v18.0.0`)**
 
 [![CI](https://github.com/metaspartan/bastion/actions/workflows/ci.yml/badge.svg)](https://github.com/metaspartan/bastion/actions/workflows/ci.yml)
+[![Paper: Research Preprint PDF](https://img.shields.io/badge/Paper-Research%20Preprint%20PDF-0F766E.svg)](paper/bastionpq512.pdf)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Status: Experimental Research Prototype](https://img.shields.io/badge/Status-Experimental%20Research%20Prototype-yellow.svg)](#status--caveats)
 [![Formal Proofs: Lean 4](https://img.shields.io/badge/Lean%204.36-13%20Modules%20%7C%200%20sorry%20%7C%20Rust%20Cross--Verified-brightgreen.svg)](docs/FORMAL_PROOFS.md)
@@ -70,8 +71,8 @@ BastionPQ-512 replaces the entire classical and post-quantum cryptographic stack
 
 | Non-PQ / Classical / NIST Algorithm Replaced | BastionPQ-512 Drop-In Replacement | Highlights |
 | :--- | :--- | :--- |
-| **RSA-1024/2048/3072/4096 (OAEP / PKCS#1), DH/DHE, ECDH (P-256/P-384/P-521/secp256k1), X25519, X448** | `BastionBIKE-512` (`mdpc_kem`), `BastionCode-512` (`code_kem`), `BastionZeroLatticeKEM-512` (`dual_code_kem`), or `BastionKEM-512` (`hybrid_kem`) | `64 B` SK, `512`-bit shared secret, IND-CCA2 FO implicit rejection, `37.1 KB` wire (`BastionBIKE-512`), `>= 258.3b` quantum |
-| **ML-KEM-512/768/1024 (Kyber), HQC, BIKE, FrodoKEM, Classic McEliece** | `BastionBIKE-512` / `BastionZeroLatticeKEM-512` / `BastionKEM-512` | Zero structured cyclotomic rings, Pratt/Artin Lean-certified irreducible cyclic moduli (`148,013` & `180,259`) |
+| **RSA-1024/2048/3072/4096 (OAEP / PKCS#1), DH/DHE, ECDH (P-256/P-384/P-521/secp256k1), X25519, X448** | `BastionPrimeKEM-512` (`prime_kem`), `BastionBIKE-512` (`mdpc_kem`), `BastionCode-512` (`code_kem`), `BastionZeroLatticeKEM-512` (`dual_code_kem`), or `BastionKEM-512` (`hybrid_kem`) | `64 B` SK, `512`-bit shared secret, IND-CCA2 FO implicit rejection, `2.75 KB` CT (`DFR = 0`, `5.89 KB` wire) for `BastionPrimeKEM-512` or `37.1 KB` 100% lattice-free `BastionBIKE-512`, `>= 258.3b-292.0b` quantum |
+| **ML-KEM-512/768/1024 (Kyber), HQC, BIKE, FrodoKEM, Classic McEliece** | `BastionPrimeKEM-512` / `BastionBIKE-512` / `BastionZeroLatticeKEM-512` / `BastionTriKEM-512` | Zero structured cyclotomic rings, Rabin-certified prime field $X^{1879}-X-1 \bmod 11971$ (`DFR = 0`) and Pratt/Artin Lean-certified irreducible cyclic moduli (`148,013` & `180,259`) |
 | **RSA-PSS, DSA, ECDSA (P-256/P-384/P-521/secp256k1), Ed25519, Ed448, Schnorr (BIP-340), BLS12-381** | `BastionMQ-512-Ultra` (`368 B`), `BastionMQ-512-Tiny` (`544 B`), `BastionThresholdMQ-512` (`544 B` $N\to 1$ quorum agg), `BastionBatchMQ-512` (`304–480 B/sig` block batch), `BastionMQ-512` (`2.24 KB`), or `BastionMQ-512-Compact` (`11.96 KB` wire) | `368 B` pure UOV is `1.81x < Falcon-512` & `< RSA-4096`; `BastionThresholdMQ-512` folds 1,000 validators into ONE `544 B` sig with **zero SNARK/STARK circuits**; `>= 283.7b–379.6b` quantum |
 | **ML-DSA (Dilithium), FN-DSA (Falcon), MAYO, UOV, FAEST, SLH-DSA (SPHINCS+), LMS/XMSS** | `BastionMQ-512-*`, `BastionMQOM-512` (`38.5 KB` zero-trapdoor $\mathbb{F}_4$ MQ), `BastionZKP-SD-512` (`256b` KZ QROM), `BastionDualMQ-512`, `BastionSLH-512` (`69.6 KB`), or `BastionSig-512` | 100% lattice-free; zero-trapdoor and dual-family options survive a complete break of either MQ or SD/Hash |
 | **DES, 3DES, AES-128/192/256 (CBC/CTR/GCM/SIV), ChaCha20-Poly1305, Camellia, Serpent** | `BastionAEAD-512` (`aead::encrypt` / `decrypt`) | `64 B` key, `32 B` nonce, `64 B` authentication tag, ~72–84 MiB/s pure Rust, `256b` quantum |
@@ -134,8 +135,8 @@ python analysis/cryptanalysis_scrutiny.py && python analysis/comparison_security
 
 | Document | Contents |
 | :--- | :--- |
-| [`CHANGELOG.md`](CHANGELOG.md) | Complete versioned engineering history (`v1.0.0` to `v13.0.0`) |
-| [`paper/bastionpq512.tex`](paper/bastionpq512.tex) | arXiv `cs.CR` / IACR ePrint LaTeX manuscript + [`references.bib`](paper/references.bib) |
+| [`CHANGELOG.md`](CHANGELOG.md) | Complete versioned engineering history (`v1.0.0` to `v18.0.0`) |
+| [`paper/bastionpq512.pdf`](paper/bastionpq512.pdf) | **Compiled 7-page Research Preprint PDF** (`v18.0.0`) + arXiv `cs.CR` / IACR ePrint [`bastionpq512.tex`](paper/bastionpq512.tex) & [`references.bib`](paper/references.bib) |
 | [`challenges/CHALLENGES.md`](challenges/CHALLENGES.md) | 15-level verifiable cryptanalytic challenge ladder (`32b` toy to full `556b` MQ, `526.9b` v11 SD, `516.6b` QC-MDPC, & LWE) |
 | [`analysis/cryptanalysis_scrutiny.py`](analysis/cryptanalysis_scrutiny.py) | Self-attack scrutiny suite (XL/Gröbner, MinRank, Whipped-UOV, QC-MDPC, Albrecht Primal/DS20/BDD/Dual/Hybrid-MITM, Both-May, QROM) |
 | [`docs/USAGE.md`](docs/USAGE.md) | CLI handbook, `ZeroLattice` vs. `HybridDefenseInDepth` Cargo features, 6 Rust examples, C99 quickstart |
@@ -148,4 +149,4 @@ python analysis/cryptanalysis_scrutiny.py && python analysis/comparison_security
 
 ## License
 
-MIT License — Copyright (c) 2026 **Carsen Klock**. See [`LICENSE`](LICENSE). Independent cryptanalysis is welcomed via [`SECURITY.md`](SECURITY.md).
+MIT License, Copyright (c) 2026 **Carsen Klock**. See [`LICENSE`](LICENSE). Independent cryptanalysis is welcomed via [`SECURITY.md`](SECURITY.md).
