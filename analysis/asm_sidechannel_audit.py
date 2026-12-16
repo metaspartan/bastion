@@ -57,6 +57,7 @@ SECRET_NO_VARSHIFT_FUNCTIONS = [
     "f16_to_f256_ct",
     "fq_inv_ct",
     "fq_mod_ct_for_audit",
+    "gf16_to_gf256_ct_for_audit",
 ]
 
 ZERO_BRANCH_FUNCTIONS = [
@@ -73,6 +74,7 @@ ZERO_BRANCH_FUNCTIONS = [
     "leech24_decode_ct",
     "fq_inv_ct",
     "fq_mod_ct_for_audit",
+    "gf16_to_gf256_ct_for_audit",
 ]
 
 ZEROIZE_FUNCTIONS = [

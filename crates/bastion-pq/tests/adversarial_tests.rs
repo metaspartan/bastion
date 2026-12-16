@@ -2490,5 +2490,8 @@ fn adv_prime_kem_275kb_dfr0_cca2_canonical_and_cross_key() {
         prime_kem::decaps(&sk1, &prime_kem::PrimeKemCiphertext { bytes: bad_ct_pad }),
         ss_enc
     );
+    let mut bad_sk = sk1.clone();
+    bad_sk.pk.h[0] = 20000;
+    assert_ne!(prime_kem::decaps(&bad_sk, &ct), ss_enc);
     assert_eq!(pk2.to_bytes().len(), 3214);
 }

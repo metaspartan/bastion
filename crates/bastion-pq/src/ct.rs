@@ -106,6 +106,44 @@ pub fn ct_sort_usize(slice: &mut [usize]) {
     zeroize_usize(&mut buf);
 }
 
+pub fn ct_sort_u64(slice: &mut [u64]) {
+    let orig_len = slice.len();
+    if orig_len <= 1 {
+        return;
+    }
+    let n = orig_len.next_power_of_two();
+    let mut buf = vec![u64::MAX; n];
+    buf[..orig_len].copy_from_slice(slice);
+    let mut p = 1usize;
+    while p < n {
+        let mut k = p;
+        while k >= 1 {
+            let mut j = k % p;
+            while j + k < n {
+                let limit = k.min(n - j - k);
+                for i in 0..limit {
+                    let a_idx = i + j;
+                    let b_idx = a_idx + k;
+                    if (a_idx / (p * 2)) == (b_idx / (p * 2)) {
+                        let a = buf[a_idx];
+                        let b = buf[b_idx];
+                        let diff = (b as u128).wrapping_sub(a as u128);
+                        let a_gt_b = ((diff >> 127) & 1) as u64;
+                        let mask = ct_barrier_u64(0u64.wrapping_sub(a_gt_b));
+                        buf[a_idx] = (b & mask) | (a & !mask);
+                        buf[b_idx] = (a & mask) | (b & !mask);
+                    }
+                }
+                j += k * 2;
+            }
+            k >>= 1;
+        }
+        p <<= 1;
+    }
+    slice.copy_from_slice(&buf[..orig_len]);
+    zeroize_u64(&mut buf);
+}
+
 #[inline(always)]
 pub fn ct_eq_mask_usize(a: usize, b: usize) -> u64 {
     let diff = ct_barrier_u64((a ^ b) as u64);

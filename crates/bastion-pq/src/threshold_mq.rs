@@ -25,6 +25,11 @@ pub fn gf16_to_gf256_ct(a: u8) -> u8 {
         ^ (0u8.wrapping_sub((x >> 3) & 1) & 0x44)
 }
 
+#[inline(never)]
+pub fn gf16_to_gf256_ct_for_audit(a: u8) -> u8 {
+    gf16_to_gf256_ct(a)
+}
+
 #[inline]
 pub fn gf256_to_gf16_ct(x: u8) -> Option<u8> {
     let mut found: u8 = 0;

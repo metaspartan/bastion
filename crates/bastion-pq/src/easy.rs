@@ -546,6 +546,17 @@ pub fn run_power_on_self_test() -> Result<(), BastionError> {
     if arr != [1, 2, 3, 4, 5, 7, 8, 9] {
         return Err(BastionError::SelfTestFailed);
     }
+    let mut arr64 = [90u64, 12, 77, 1, 55, 3, 88, 4];
+    crate::ct::ct_sort_u64(&mut arr64);
+    if arr64 != [1, 3, 4, 12, 55, 77, 88, 90] {
+        return Err(BastionError::SelfTestFailed);
+    }
+    for nib in 0u8..16 {
+        let emb = crate::threshold_mq::gf16_to_gf256_ct(nib);
+        if crate::threshold_mq::gf256_to_gf16_ct(emb) != Some(nib) {
+            return Err(BastionError::SelfTestFailed);
+        }
+    }
     let mut fa = [0u8; zkp_sd_sig::F512_BYTES];
     let mut fb = [0u8; zkp_sd_sig::F512_BYTES];
     let mut fc = [0u8; zkp_sd_sig::F512_BYTES];
@@ -606,6 +617,15 @@ pub fn run_power_on_self_test() -> Result<(), BastionError> {
         let unpacked = plain_lwe_kem::unpack_radix9410_66bit(&packed)
             .map_err(|_| BastionError::SelfTestFailed)?;
         if unpacked != rvals {
+            return Err(BastionError::SelfTestFailed);
+        }
+        let inv7 = crate::prime_kem::fq_inv_ct(7);
+        if crate::prime_kem::fq_mod_ct((7u64) * (inv7 as u64)) != 1 {
+            return Err(BastionError::SelfTestFailed);
+        }
+        let (ppk, psk) = crate::prime_kem::keygen_from_seed([0x7Au8; 64]);
+        let (pct, pss1) = crate::prime_kem::encaps_from_seed(&ppk, [0x7Bu8; 64]);
+        if !ct_eq(&crate::prime_kem::decaps(&psk, &pct), &pss1) {
             return Err(BastionError::SelfTestFailed);
         }
     }

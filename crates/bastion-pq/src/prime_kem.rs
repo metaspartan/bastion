@@ -1,7 +1,7 @@
 use crate::ct::{
     ct_barrier_u16, ct_barrier_u32, ct_barrier_u64, ct_barrier_u8, ct_eq, ct_eq_mask_u8,
-    ct_eq_mask_usize, ct_select, ct_sort_usize, zeroize_bytes, zeroize_i32, zeroize_u16,
-    zeroize_usize,
+    ct_eq_mask_usize, ct_select, ct_sort_u64, zeroize_bytes, zeroize_i32, zeroize_u16,
+    zeroize_u64,
 };
 use crate::hash::{bastion_hash_512_chunks, bastion_xof_chunks};
 use crate::rng::fill_os_random;
@@ -329,21 +329,29 @@ fn recip_3f_fq_ct(f_small: &[i8; PRIME_P]) -> Option<[u16; PRIME_P]> {
 
 fn sample_short_weight_w_ct(domain: &[u8], seed: &[u8; 64], counter: u32) -> [i8; PRIME_P] {
     let ctr = counter.to_le_bytes();
-    let mut raw = vec![0u8; PRIME_P * 4];
+    let mut raw = vec![0u8; PRIME_P * 6];
     bastion_xof_chunks(domain, &[seed, &ctr], &mut raw);
-    let mut keys = vec![0usize; PRIME_P];
+    let mut keys = vec![0u64; PRIME_P];
     for i in 0..PRIME_P {
-        let r = u32::from_le_bytes([raw[4 * i], raw[4 * i + 1], raw[4 * i + 2], raw[4 * i + 3]]);
+        let off = i * 6;
+        let r48 = (raw[off] as u64)
+            | ((raw[off + 1] as u64) << 8)
+            | ((raw[off + 2] as u64) << 16)
+            | ((raw[off + 3] as u64) << 24)
+            | ((raw[off + 4] as u64) << 32)
+            | ((raw[off + 5] as u64) << 40);
+        let top46 = (r48 & !3u64) << 16;
+        let idx_part = (i as u64) << 2;
         let val = if i < PRIME_W {
-            let sign_bit = ((r & 1) << 1) | 1;
-            ((r as usize & !3usize) << 16) | (i << 2) | (sign_bit as usize)
+            let sign_bit = ((r48 & 1) << 1) | 1;
+            top46 | idx_part | sign_bit
         } else {
-            ((r as usize & !3usize) << 16) | (i << 2)
+            top46 | idx_part
         };
         keys[i] = val;
     }
     zeroize_bytes(&mut raw);
-    ct_sort_usize(&mut keys);
+    ct_sort_u64(&mut keys);
     let mut out = [0i8; PRIME_P];
     for i in 0..PRIME_P {
         let tag = (keys[i] & 3) as u8;
@@ -351,7 +359,7 @@ fn sample_short_weight_w_ct(domain: &[u8], seed: &[u8; 64], counter: u32) -> [i8
         let is_neg = ct_eq_mask_u8(tag, 3) as i8;
         out[i] = (1i8 & is_pos) | ((-1i8) & is_neg);
     }
-    zeroize_usize(&mut keys);
+    zeroize_u64(&mut keys);
     out
 }
 
@@ -586,6 +594,9 @@ pub fn keygen_from_seed(seed: [u8; 64]) -> (PrimeKemPublicKey, PrimeKemSecretKey
             break (cand, inv3);
         }
         g_ctr = g_ctr.wrapping_add(1);
+        if g_ctr >= 4096 {
+            panic!("BastionPrimeKEM-512 keygen retry limit exceeded");
+        }
     };
     let mut inv_3f = recip_3f_fq_ct(&f).expect("X^1879 - X - 1 is irreducible over F_11971");
     let h = poly_mul_fq_small(&inv_3f, &g);
@@ -654,6 +665,9 @@ pub fn decaps(sk: &PrimeKemSecretKey, ct: &PrimeKemCiphertext) -> [u8; PRIME_SS_
         &[&sk.z_rej, &ct_hash, &pk_commit],
     );
 
+    if sk.pk.validate().is_err() {
+        return ss_rej;
+    }
     let idxs = match unpack_ct_12bit(&ct.bytes) {
         Ok(v) => v,
         Err(_) => return ss_rej,

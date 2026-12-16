@@ -20,12 +20,16 @@ lattice-free-primitives:
   - BastionMQOM-512
   - BastionMQ-512
   - BastionMQ-512-Tiny
+  - BastionMQ-512-Ultra
+  - BastionThresholdMQ-512
+  - BastionBatchMQ-512
   - BastionMQ-512-Short
   - BastionMQ-512-Compact
 unstructured-lattice-hedged-primitives:
   - BastionKEM-512
   - BastionTriKEM-512
   - BastionPlainLWE-1856
+  - BastionPrimeKEM-512
 formal-verification:
   prover: Lean 4.36.0
   sorry-count: 0
@@ -92,6 +96,17 @@ kems:
     length-shared-secret: 64
     assumptions:
       - Quasi-Cyclic Syndrome Decoding (100% Lattice-Free, RS(126,64) v-truncated FO_m^perp, conservative DOOM+BJMM 517.85b C / 258.92b Q)
+  - name: BastionPrimeKEM-512
+    profile: HybridDefenseInDepth
+    lattice-free: false
+    structured-ring-free: true
+    length-public-key: 3214
+    length-secret-key: 64
+    length-ciphertext: 2819
+    length-wire-pk-plus-ct: 6033
+    length-shared-secret: 64
+    assumptions:
+      - Non-Cyclotomic Streamlined NTRU Prime over certified irreducible prime field F_11971[X]/(X^1879 - X - 1) (w=748, exact DFR=0, zero subfields, zero Galois automorphisms, BKZ beta=1407, 410.8b C / 372.9b Q / 292.0b paranoid 0.2075-beta)
   - name: BastionBIKE-512
     profile: ZeroLattice
     lattice-free: true
@@ -134,6 +149,28 @@ signatures:
     length-wire-pk-plus-sig: 63830
     assumptions:
       - VOLEitH + QuickSilver over 4-Block F256 SD (n=1008, k=463, w=420, 31 trees x depth 16 + 20b grind, zero-h1, GF(2^512), 512.0b C / 256.0b Q Kales-Zaverucha / 259.32b Q RegBJMM)
+  - name: BastionMQ-512-Ultra
+    profile: ZeroLattice
+    lattice-free: true
+    structured-ring-free: true
+    length-public-key-compact: 64
+    length-public-key-full: 3470464
+    length-secret-key: 64
+    length-signature-exact: 368
+    length-wire-pk-plus-sig: 3470832
+    assumptions:
+      - Pure Classic UOV over F16 (k=1, m=o=240, v=368, n=608, zero whipping; 516.6b C / 373.6b Q Direct TW, 539.7b C / 283.7b Q Kipnis-Shamir, >730b Beullens Intersection)
+  - name: BastionThresholdMQ-512
+    profile: ZeroLattice
+    lattice-free: true
+    structured-ring-free: true
+    length-public-key-compact: 64
+    length-public-key-full: 388864
+    length-secret-key: 64
+    length-signature-exact: 544
+    length-wire-pk-plus-sig: 389408
+    assumptions:
+      - Zero-SNARK/Zero-STARK t-of-N Shamir (F16->F256 0x11D) and arbitrary-N additive Whipped-UOV committee aggregation folding N validators into one 544 B signature (516.6b C / 373.6b Q)
   - name: BastionMQ-512-Tiny
     profile: ZeroLattice
     lattice-free: true
