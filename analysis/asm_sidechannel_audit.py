@@ -71,6 +71,8 @@ ZERO_BRANCH_FUNCTIONS = [
     "decompress_ct_9410",
     "ct_bit_u64",
     "leech24_decode_ct",
+    "fq_inv_ct",
+    "fq_mod_ct_for_audit",
 ]
 
 ZEROIZE_FUNCTIONS = [

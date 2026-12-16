@@ -66,17 +66,26 @@ fn fq_mul_ct(a: u16, b: u16) -> u16 {
 
 #[inline(never)]
 pub fn fq_inv_ct(a: u16) -> u16 {
-    let mut base = ct_barrier_u16(a);
-    let mut acc = 1u16;
-    let exp: u16 = PRIME_Q - 2;
-    for bit in 0..14 {
-        let take = ((exp >> bit) & 1) as u16;
-        let mask = ct_barrier_u16(0u16.wrapping_sub(take));
-        let prod = fq_mul_ct(acc, base);
-        acc = (prod & mask) | (acc & !mask);
-        base = fq_mul_ct(base, base);
-    }
-    acc
+    let x1 = ct_barrier_u16(a);
+    let x2 = fq_mul_ct(x1, x1);
+    let x4 = fq_mul_ct(x2, x2);
+    let x5 = fq_mul_ct(x4, x1);
+    let x10 = fq_mul_ct(x5, x5);
+    let x11 = fq_mul_ct(x10, x1);
+    let x22 = fq_mul_ct(x11, x11);
+    let x23 = fq_mul_ct(x22, x1);
+    let x46 = fq_mul_ct(x23, x23);
+    let x92 = fq_mul_ct(x46, x46);
+    let x93 = fq_mul_ct(x92, x1);
+    let x186 = fq_mul_ct(x93, x93);
+    let x187 = fq_mul_ct(x186, x1);
+    let x374 = fq_mul_ct(x187, x187);
+    let x748 = fq_mul_ct(x374, x374);
+    let x1496 = fq_mul_ct(x748, x748);
+    let x2992 = fq_mul_ct(x1496, x1496);
+    let x5984 = fq_mul_ct(x2992, x2992);
+    let x11968 = fq_mul_ct(x5984, x5984);
+    fq_mul_ct(x11968, x1)
 }
 
 #[inline(always)]
