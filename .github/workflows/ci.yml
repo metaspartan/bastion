@@ -58,8 +58,14 @@ jobs:
           ./target/release/bastion timing-audit | tee timing_audit.json
           python3 -c "import json; d = json.load(open('timing_audit.json')); assert d['passed_dudect_4_5'], d"
           python3 analysis/verify_kats.py
+      - name: Run Python cryptanalysis, scrutiny, and simulation suites
+        run: |
+          python3 analysis/security_estimator.py > /dev/null
+          python3 analysis/comparison_security_tests.py > /dev/null
+          python3 analysis/cryptanalysis_scrutiny.py > /dev/null
+          python3 analysis/attack_simulations.py > /dev/null
 
-  c99-abi-kats-and-python:
+  c99-abi-and-nist-kats:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -87,12 +93,6 @@ jobs:
           ./target/release/e2e_protocol_verify
           ./target/release/c99_ffi_adversarial_test
           ./target/release/c99_quickstart
-      - name: Run Python cryptanalysis, scrutiny, and simulation suites
-        run: |
-          python3 analysis/security_estimator.py > /dev/null
-          python3 analysis/comparison_security_tests.py > /dev/null
-          python3 analysis/cryptanalysis_scrutiny.py > /dev/null
-          python3 analysis/attack_simulations.py > /dev/null
 
   rust-unit-fuzz-exhaustive-nist:
     runs-on: ubuntu-latest
