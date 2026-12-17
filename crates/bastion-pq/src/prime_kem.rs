@@ -365,14 +365,17 @@ fn sample_short_weight_w_ct(domain: &[u8], seed: &[u8; 64], counter: u32) -> [i8
 
 fn sample_uniform_f3(domain: &[u8], seed: &[u8; 64], counter: u32) -> [i8; PRIME_P] {
     let ctr = counter.to_le_bytes();
-    let mut raw = vec![0u8; PRIME_P];
+    let mut raw = vec![0u8; PRIME_P * 4];
     bastion_xof_chunks(domain, &[seed, &ctr], &mut raw);
     let mut out = [0i8; PRIME_P];
     for i in 0..PRIME_P {
-        let u = raw[i] as u32;
+        let off = i * 4;
+        let u = u32::from_le_bytes([raw[off], raw[off + 1], raw[off + 2], raw[off + 3]]);
         let q = ((u as u64 * MU_3) >> 32) as u32;
-        let r = u.wrapping_sub(q.wrapping_mul(3));
-        let is_two = 0i32.wrapping_sub(((r ^ 2) == 0) as i32);
+        let mut r = u.wrapping_sub(q.wrapping_mul(3));
+        let ge3 = ct_barrier_u32(0u32.wrapping_sub(((r.wrapping_sub(3)) >> 31) ^ 1));
+        r = r.wrapping_sub(3 & ge3);
+        let is_two = (ct_eq_mask_u8(r as u8, 2) as i8) as i32;
         out[i] = (r as i32 - (3 & is_two)) as i8;
     }
     zeroize_bytes(&mut raw);
@@ -464,35 +467,50 @@ fn pack_ct_12bit(idxs: &[u16; PRIME_P]) -> Vec<u8> {
     out
 }
 
+fn unpack_ct_12bit_ct(bytes: &[u8]) -> ([u16; PRIME_P], u8) {
+    let mut idxs = [0u16; PRIME_P];
+    if bytes.len() != PRIME_CT_BYTES {
+        return (idxs, 0);
+    }
+    let pairs = PRIME_P / 2;
+    let mut ok_mask: u32 = 0xFFFF_FFFF;
+    if PRIME_P & 1 == 1 {
+        let trail = (bytes[PRIME_CT_BYTES - 1] & 0xF0) as u32;
+        let is_zero = ct_barrier_u32(0u32.wrapping_sub(((trail | trail.wrapping_neg()) >> 31) ^ 1));
+        ok_mask &= is_zero;
+    }
+    let max_u32 = PRIME_ROUNDED_MAX as u32;
+    for i in 0..pairs {
+        let b0 = bytes[3 * i] as u32;
+        let b1 = bytes[3 * i + 1] as u32;
+        let b2 = bytes[3 * i + 2] as u32;
+        let a = b0 | ((b1 & 0x0F) << 8);
+        let b = (b1 >> 4) | (b2 << 4);
+        let a_ok = ct_barrier_u32(0u32.wrapping_sub(((max_u32.wrapping_sub(a)) >> 31) ^ 1));
+        let b_ok = ct_barrier_u32(0u32.wrapping_sub(((max_u32.wrapping_sub(b)) >> 31) ^ 1));
+        ok_mask &= a_ok & b_ok;
+        idxs[2 * i] = (a & a_ok) as u16;
+        idxs[2 * i + 1] = (b & b_ok) as u16;
+    }
+    if PRIME_P & 1 == 1 {
+        let last = (bytes[3 * pairs] as u32) | (((bytes[3 * pairs + 1] & 0x0F) as u32) << 8);
+        let l_ok = ct_barrier_u32(0u32.wrapping_sub(((max_u32.wrapping_sub(last)) >> 31) ^ 1));
+        ok_mask &= l_ok;
+        idxs[PRIME_P - 1] = (last & l_ok) as u16;
+    }
+    (idxs, ct_barrier_u8((ok_mask & 1) as u8))
+}
+
 fn unpack_ct_12bit(bytes: &[u8]) -> Result<[u16; PRIME_P], &'static str> {
     if bytes.len() != PRIME_CT_BYTES {
         return Err("Invalid BastionPrimeKEM-512 ciphertext length");
     }
-    let pairs = PRIME_P / 2;
-    if PRIME_P & 1 == 1 && (bytes[PRIME_CT_BYTES - 1] & 0xF0) != 0 {
-        return Err("Non-canonical trailing nibble in BastionPrimeKEM-512 ciphertext");
+    let (idxs, ok) = unpack_ct_12bit_ct(bytes);
+    if ok == 1 {
+        Ok(idxs)
+    } else {
+        Err("Non-canonical or out-of-range BastionPrimeKEM-512 ciphertext")
     }
-    let mut idxs = [0u16; PRIME_P];
-    for i in 0..pairs {
-        let b0 = bytes[3 * i] as u16;
-        let b1 = bytes[3 * i + 1] as u16;
-        let b2 = bytes[3 * i + 2] as u16;
-        let a = b0 | ((b1 & 0x0F) << 8);
-        let b = (b1 >> 4) | (b2 << 4);
-        if a > PRIME_ROUNDED_MAX || b > PRIME_ROUNDED_MAX {
-            return Err("Out-of-range rounded coefficient in BastionPrimeKEM-512 ciphertext");
-        }
-        idxs[2 * i] = a;
-        idxs[2 * i + 1] = b;
-    }
-    if PRIME_P & 1 == 1 {
-        let last = (bytes[3 * pairs] as u16) | (((bytes[3 * pairs + 1] & 0x0F) as u16) << 8);
-        if last > PRIME_ROUNDED_MAX {
-            return Err("Out-of-range final coefficient in BastionPrimeKEM-512 ciphertext");
-        }
-        idxs[PRIME_P - 1] = last;
-    }
-    Ok(idxs)
 }
 
 fn encode_small_bytes(r: &[i8; PRIME_P]) -> Vec<u8> {
@@ -589,10 +607,11 @@ pub fn keygen_from_seed(seed: [u8; 64]) -> (PrimeKemPublicKey, PrimeKemSecretKey
     let f = sample_short_weight_w_ct(b"BASTION-PRIMEKEM-F-v18", &seed, 0);
     let mut g_ctr = 0u32;
     let (mut g, g_inv_f3) = loop {
-        let cand = sample_uniform_f3(b"BASTION-PRIMEKEM-G-v18", &seed, g_ctr);
+        let mut cand = sample_uniform_f3(b"BASTION-PRIMEKEM-G-v18", &seed, g_ctr);
         if let Some(inv3) = recip_f3_ct(&cand) {
             break (cand, inv3);
         }
+        zeroize_i8(&mut cand);
         g_ctr = g_ctr.wrapping_add(1);
         if g_ctr >= 4096 {
             panic!("BastionPrimeKEM-512 keygen retry limit exceeded");
@@ -623,12 +642,15 @@ pub fn keygen() -> Result<(PrimeKemPublicKey, PrimeKemSecretKey), &'static str> 
 }
 
 fn encrypt_deterministic(pk: &PrimeKemPublicKey, r: &[i8; PRIME_P]) -> Vec<u8> {
-    let hr = poly_mul_fq_small(&pk.h, r);
+    let mut hr = poly_mul_fq_small(&pk.h, r);
     let mut idxs = [0u16; PRIME_P];
     for i in 0..PRIME_P {
         idxs[i] = fq_round3_idx_ct(hr[i]);
     }
-    pack_ct_12bit(&idxs)
+    zeroize_u16(&mut hr);
+    let out = pack_ct_12bit(&idxs);
+    zeroize_u16(&mut idxs);
+    out
 }
 
 pub fn encaps_from_seed(
@@ -665,18 +687,17 @@ pub fn decaps(sk: &PrimeKemSecretKey, ct: &PrimeKemCiphertext) -> [u8; PRIME_SS_
         &[&sk.z_rej, &ct_hash, &pk_commit],
     );
 
-    if sk.pk.validate().is_err() {
+    if sk.pk.validate().is_err() || ct.bytes.len() != PRIME_CT_BYTES {
         return ss_rej;
     }
-    let idxs = match unpack_ct_12bit(&ct.bytes) {
-        Ok(v) => v,
-        Err(_) => return ss_rej,
-    };
+    let (mut idxs, decode_ok) = unpack_ct_12bit_ct(&ct.bytes);
     let mut c_poly = [0u16; PRIME_P];
     for i in 0..PRIME_P {
         c_poly[i] = fq_from_round3_idx_ct(idxs[i]);
     }
+    zeroize_u16(&mut idxs);
     let mut cf = poly_mul_fq_small(&c_poly, &sk.f);
+    zeroize_u16(&mut c_poly);
     let mut e3 = [0i8; PRIME_P];
     for i in 0..PRIME_P {
         let three_cf = fq_add_ct(fq_add_ct(cf[i], cf[i]), cf[i]);
@@ -690,9 +711,10 @@ pub fn decaps(sk: &PrimeKemSecretKey, ct: &PrimeKemCiphertext) -> [u8; PRIME_SS_
         weight += (x & 1) as usize;
     }
     let wt_ok = ct_barrier_u8((ct_eq_mask_usize(weight, PRIME_W) & 1) as u8);
-    let ct_re = encrypt_deterministic(&sk.pk, &r_rec);
+    let mut ct_re = encrypt_deterministic(&sk.pk, &r_rec);
     let ct_ok = ct_barrier_u8(ct_eq(&ct_re, &ct.bytes) as u8);
-    let valid = (wt_ok & ct_ok) == 1;
+    zeroize_bytes(&mut ct_re);
+    let valid = (decode_ok & wt_ok & ct_ok) == 1;
 
     let mut r_bytes = encode_small_bytes(&r_rec);
     zeroize_i8(&mut r_rec);

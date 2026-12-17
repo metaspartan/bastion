@@ -3,8 +3,9 @@
 This directory contains the complete, self-contained LaTeX source and BibTeX bibliography for submitting **BastionPQ-512** to **IACR ePrint** (`https://eprint.iacr.org`) and **arXiv `cs.CR`** (`https://arxiv.org`).
 
 ## Files
-- [`bastionpq512.tex`](bastionpq512.tex): Full manuscript using only standard TeX Live packages (`amsmath`, `amssymb`, `amsthm`, `booktabs`, `array`, `hyperref`, `geometry`) so arXiv and IACR ePrint compile cleanly without custom `.cls` dependencies.
-- [`references.bib`](references.bib): Complete BibTeX references covering VOLEitH (CRYPTO 2023), QuickSilver (CCS 2021), SDitH (CRYPTO 2022), SPHINCS+C (ASIACRYPT 2022), HQC, ADPS16, Albrecht Lattice Estimator, Dachman-Soled (CRYPTO 2020), Regular-ISD, BJMM, DOOM, QROM Fiat-Shamir (CRYPTO 2019), `dudect` (DATE 2017), Margolus-Levitin (1998), Landauer (1961), and NIST FIPS 203/204/205.
+- [`bastionpq512.pdf`](bastionpq512.pdf): Compiled 7-page `v18.0.0` Research Preprint PDF (reproducibly generated via [`../analysis/generate_paper_pdf.py`](../analysis/generate_paper_pdf.py)) embedding Figure 1 (`bastion_blockchain_tps.png`) and Figure 2 (`bastion_pqc_comparison.png`).
+- [`bastionpq512.tex`](bastionpq512.tex): Full `v18.0.0` manuscript using only standard TeX Live packages (`amsmath`, `amssymb`, `amsthm`, `booktabs`, `array`, `graphicx`, `hyperref`, `geometry`) so arXiv and IACR ePrint compile cleanly without custom `.cls` dependencies.
+- [`references.bib`](references.bib): Complete 30-entry BibTeX bibliography covering Streamlined NTRU Prime (SAC 2017), Bernstein-Yang `divsteps` (TCHES 2019), UOV (EUROCRYPT 1999 & 2021), MAYO (SAC 2021), Rectangular MinRank (2024), VOLEitH (CRYPTO 2023), QuickSilver (CCS 2021), SDitH (CRYPTO 2022), SPHINCS+C (ASIACRYPT 2022), HQC, BIKE BGF (PQCrypto 2020), Hash-Based Multi-Signatures for Ethereum (ePrint 2025/055), Zhang $L[1/2]$ ECDLP (Dec 2026), Albrecht Lattice Estimator, Dachman-Soled (CRYPTO 2020), Regular-ISD, BJMM, DOOM, QROM Fiat-Shamir (CRYPTO 2019), `dudect` (DATE 2017), Margolus-Levitin (1998), Landauer (1961), and NIST FIPS 203/204/205.
 
 ## Building PDF Locally or on Overleaf / arXiv
 

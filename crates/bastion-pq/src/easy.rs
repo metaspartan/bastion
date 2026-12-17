@@ -624,8 +624,18 @@ pub fn run_power_on_self_test() -> Result<(), BastionError> {
             return Err(BastionError::SelfTestFailed);
         }
         let (ppk, psk) = crate::prime_kem::keygen_from_seed([0x7Au8; 64]);
-        let (pct, pss1) = crate::prime_kem::encaps_from_seed(&ppk, [0x7Bu8; 64]);
-        if !ct_eq(&crate::prime_kem::decaps(&psk, &pct), &pss1) {
+        let (pct, mut pss1) = crate::prime_kem::encaps_from_seed(&ppk, [0x7Bu8; 64]);
+        let mut pss2 = crate::prime_kem::decaps(&psk, &pct);
+        let prime_ok = ct_eq(&pss2, &pss1);
+        let mut bad_pct = pct.clone();
+        bad_pct.bytes[0] = 0xFF;
+        bad_pct.bytes[1] |= 0x0F;
+        let mut pss_bad = crate::prime_kem::decaps(&psk, &bad_pct);
+        let prime_rej_ok = !ct_eq(&pss_bad, &pss1);
+        zeroize_bytes(&mut pss1);
+        zeroize_bytes(&mut pss2);
+        zeroize_bytes(&mut pss_bad);
+        if !prime_ok || !prime_rej_ok {
             return Err(BastionError::SelfTestFailed);
         }
     }

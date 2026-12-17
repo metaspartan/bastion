@@ -11,12 +11,12 @@
 
 BastionPQ-512 `v18.0.0` defines an experimental, zero-dependency post-quantum cryptographic suite engineered around four goals:
 
-1. **Conservative $\ge 256$-Bit Quantum Floor Across Every Primary Suite Primitive:** Every primary suite primitive (`BastionKEM-512`, `BastionTriKEM-512`, `BastionCode-512`, `BastionBIKE-512`, `BastionZeroLatticeKEM-512`, `BastionPlainLWE-1856`, `BastionSig-512`, `BastionSLH-512`, `BastionZKP-SD-512`, `BastionMQOM-512`, `BastionMQ-512` family, `BastionDualMQ-512`, `BastionAEAD-512`, `BastionAEAD-512-SIV`, `BastionHash-512`) clears **$\ge 256$ bits of quantum/QROM security** under conservative lower-bound estimators (DOOM + sub-linear BJMM, regular split-weight BJMM, Thomae-Wolf XL / MinRank, Lokshtanov-Dinur, and Albrecht Primal + Dual paranoid `0.2075·β` quantum-walk LWE), placing generic-search work above the 10,000-year Full Solar Dyson Sphere Margolus-Levitin bound ($2^{238.72}$ ops).
-2. **Zero Structured Cyclotomic Rings:** No Ring-LWE, Module-LWE, or NTRU polynomial rings.
+1. **Conservative $\ge 256$-Bit Quantum Floor Across Every Primary Suite Primitive:** Every primary suite primitive (`BastionPrimeKEM-512`, `BastionKEM-512`, `BastionTriKEM-512`, `BastionCode-512`, `BastionBIKE-512`, `BastionZeroLatticeKEM-512`, `BastionPlainLWE-1856`, `BastionSig-512`, `BastionSLH-512`, `BastionZKP-SD-512`, `BastionMQOM-512`, `BastionMQ-512` family including `Ultra`, `BastionThresholdMQ-512`, `BastionBatchMQ-512`, `BastionDualMQ-512`, `BastionAEAD-512`, `BastionAEAD-512-SIV`, `BastionHash-512`) clears **$\ge 256$ bits of quantum/QROM security** under conservative lower-bound estimators (DOOM + sub-linear BJMM, regular split-weight BJMM, Thomae-Wolf XL / MinRank, Lokshtanov-Dinur, and Albrecht Primal + Dual paranoid `0.2075·β` quantum-walk LWE/NTRU Prime), placing generic-search work above the 10,000-year Full Solar Dyson Sphere Margolus-Levitin bound ($2^{238.72}$ ops).
+2. **Zero Structured Cyclotomic Rings:** No Ring-LWE, Module-LWE, or cyclotomic $X^{2^k}+1$ NTRU rings (`BastionPrimeKEM-512` works over the Rabin-certified irreducible prime trinomial field $\mathbb{F}_{11971}[X]/(X^{1879} - X - 1)$ with zero subfields or Galois automorphisms).
 3. **Compile-Time Profile Separation:**
-   - **`ZeroLattice` (`--no-default-features`):** 100% lattice-free (`BastionCode-512`, `BastionBIKE-512`, `BastionZeroLatticeKEM-512`, `BastionSig-512`, `BastionMQOM-512`, `BastionZKP-SD-512`, `BastionSLH-512`, `BastionMQ-512` family, `BastionDualMQ-512`, `BastionAEAD-512`, `BastionAEAD-512-SIV`, `BastionHash-512`, `BastionKDF-512`, `BastionRatchet-512`, `threshold`, `armor`, `cert`, `easy::seal_box` / `easy::seal_vault`).
-   - **`HybridDefenseInDepth` (default `plain-lwe` feature):** Adds unstructured `BastionPlainLWE-1856` (a non-ring lattice problem), dual-pillar `BastionKEM-512`, 3-pillar `BastionTriKEM-512`, and zero-SPOF `easy::seal_fortress`.
-4. **Compact Keys & Multi-Paradigm Wire Options:** 64-byte secret seeds and 64-byte committed public keys, with 544 B `BastionMQ-512-Tiny` signatures, `19,712 B` Balanced `BastionMQ-512` wire, 36.2 KB `BastionBIKE-512` KEM wire, `38,452 B` zero-trapdoor $\mathbb{F}_4$ `BastionMQOM-512` (`148 B` PK, `512.0b C / 256.0b Q` Kales-Zaverucha QROM), `63,221 B` `BastionZKP-SD-512` (`609 B` PK, `512.0b C / 256.0b Q` QROM), `69,608 B` `BastionSLH-512` (`WOTS-512+C` / `FORS-17`), and 24D Leech Lattice $\Lambda_{24}$ + `5-in-66b` Barrett radix-`9410` `BastionPlainLWE-1856` (`36,256 B` PK / `30,774 B` CT).
+   - **`ZeroLattice` (`--no-default-features`):** 100% lattice-free (`BastionCode-512`, `BastionBIKE-512`, `BastionZeroLatticeKEM-512`, `BastionSig-512`, `BastionMQOM-512`, `BastionZKP-SD-512`, `BastionSLH-512`, `BastionMQ-512` family including `Ultra`, `BastionThresholdMQ-512`, `BastionBatchMQ-512`, `BastionDualMQ-512`, `BastionAEAD-512`, `BastionAEAD-512-SIV`, `BastionHash-512`, `BastionKDF-512`, `BastionRatchet-512`, `threshold`, `armor`, `cert`, `easy::seal_box` / `easy::seal_vault`).
+   - **`HybridDefenseInDepth` (default `plain-lwe` feature):** Adds compact non-cyclotomic `BastionPrimeKEM-512` (`2.75 KB` CT, exact `DFR = 0`), unstructured `BastionPlainLWE-1856` (non-ring lattice), dual-pillar `BastionKEM-512`, 3-pillar `BastionTriKEM-512`, and zero-SPOF `easy::seal_fortress`.
+4. **Compact Keys & Multi-Paradigm Wire Options:** 64-byte secret seeds and 64-byte committed public keys, with **`2,819 B` (`2.75 KB`) `BastionPrimeKEM-512` ciphertexts (`5.89 KB` wire, `DFR = 0`)**, **`368 B` `BastionMQ-512-Ultra` pure UOV signatures**, **`544 B` `BastionMQ-512-Tiny` & `BastionThresholdMQ-512` ($N \to 1$ zero-STARK quorum aggregation)**, `19,712 B` Balanced `BastionMQ-512` wire, 37.1 KB `BastionBIKE-512` KEM wire, `38,452 B` zero-trapdoor $\mathbb{F}_4$ `BastionMQOM-512` (`148 B` PK, `512.0b C / 256.0b Q` Kales-Zaverucha QROM), `63,221 B` `BastionZKP-SD-512` (`609 B` PK, `512.0b C / 256.0b Q` QROM), `69,608 B` `BastionSLH-512` (`WOTS-512+C` / `FORS-17`), and 24D Leech Lattice $\Lambda_{24}$ + `5-in-66b` Barrett radix-`9410` `BastionPlainLWE-1856` (`36,256 B` PK / `30,774 B` CT).
 
 ---
 
@@ -49,7 +49,19 @@ Combines NIST FIPS 202 `SHA3-512` / `SHAKE256` with `BLAKE3` via domain-separate
 
 ---
 
-## 5. Primitive 4: `BastionPlainLWE-1856` (Unstructured Lattice KEM — `plain-lwe` Feature)
+## 5. Primitive 4: `BastionPrimeKEM-512` (Non-Cyclotomic Prime-Field KEM, `DFR = 0`, `plain-lwe` Feature)
+
+| Parameter | Value | Justification |
+| :--- | :--- | :--- |
+| Ambient prime field | $\mathbb{F}_{11971}[X]/(X^{1879} - X - 1)$, $p=1879, q=11971$ | Rabin-certified irreducible prime trinomial (zero cyclotomic subfields or automorphisms, $q \equiv 1 \pmod 6$) |
+| Weight & security | $w = 748$ ternary, BKZ $\beta = 1407$ | **410.84b classical (`0.292β`) / 372.86b quantum (`0.265β`) / 291.95b paranoid (`0.2075β`, +53.2b Dyson)** |
+| Decryption failure | Exact $\text{DFR} = 0$ ($8w = 5984 < 5985 = (q-1)/2$) | Formally proven in `LatticeAlgebra.lean` (`prime_kem_dfr_zero_no_wraparound`) |
+| Constant-time core | Bernstein-Yang `divsteps`, straight-line 19-op `fq_inv_ct`, 64-bit `ct_sort_u64`, zero-`DIV` Barrett `11971`, branchless `unpack_ct_12bit_ct` | Audited via `dudect` (valid vs. invalid & valid vs. malformed-coeff) + `-O3` ASM zero-branch gate |
+| PK / CT / Total Wire / SS | **3,214 B (`3.14 KB`)** / **2,819 B (`2.75 KB`)** / **6,033 B (`5.89 KB`)** / 64 B | Compact secret seed: 64 B (34.2× smaller CT than `BastionTriKEM-512`) |
+
+---
+
+## 6. Primitive 5: `BastionPlainLWE-1856` (Unstructured Lattice KEM, `plain-lwe` Feature)
 
 | Parameter | Value | Justification |
 | :--- | :--- | :--- |
@@ -93,11 +105,14 @@ All multi-pillar KEM combiners mix the raw XOR of component shared secrets with 
 
 ---
 
-## 9. Primitive 7: `BastionMQ-512` Family (100% Lattice-Free Whipped-UOV over $\mathbb{F}_{16}$)
+## 9. Primitive 7: `BastionMQ-512` Family, `BastionThresholdMQ-512` & `BastionBatchMQ-512` (100% Lattice-Free over $\mathbb{F}_{16}$)
 
 | Profile | $(m, v, o, k, n)$ | Full PK / Commit | Exact Sig | Total Wire | Conservative C / Q |
 | :--- | :---: | :---: | :---: | :---: | :---: |
+| `BastionMQ-512-Ultra` *(Pure UOV)* | $(240, 368, 240, 1, 608)$ | 3.31 MB / 64 B | **`368 B`** *(1.81× < Falcon-512)* | 3.31 MB *(64 B commit)* | 516.6b / 283.7b |
 | `BastionMQ-512-Tiny` | $(240, 240, 80, 3, 320)$ | 388,864 B / 64 B | **544 B** | 389,408 B | 516.6b / 373.6b |
+| `BastionThresholdMQ-512` *($N\to 1$ Agg)* | $t$-of-$N$ Shamir ($\mathbb{F}_{16} \hookrightarrow \mathbb{F}_{256}$) / Additive $N$ | 388,864 B / 64 B | **`544 B`** *(1,000 → 1, 0 STARK)* | **`544 B` on-chain** | 516.6b / 373.6b |
+| `BastionBatchMQ-Ultra` *(No-DKG Batch)* | Independent `Ultra` signers, shared `block_salt` | 64 B commit / signer | **`304 B`/signer + 64 B** | **`304.06 KB` / 1,000 sigs** | 516.6b / 283.7b |
 | `BastionMQ-512-Short` | $(244, 244, 31, 8, 275)$ | 60,576 B / 64 B | **1,164 B** | 61,740 B | 512.9b / 372.7b |
 | `BastionMQ-512` Balanced | $(256, 256, 16, 16, 272)$ | **17,472 B** / 64 B | **2,240 B** | **19,712 B** | 523.2b / 379.6b |
 | `BastionMQ-512-Compact` | $(260, 260, 11, 24, 271)$ | 8,644 B / 64 B | **3,316 B** | **11,960 B** | 512.9b / 372.7b |

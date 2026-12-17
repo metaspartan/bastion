@@ -2495,3 +2495,121 @@ fn adv_prime_kem_275kb_dfr0_cca2_canonical_and_cross_key() {
     assert_ne!(prime_kem::decaps(&bad_sk, &ct), ss_enc);
     assert_eq!(pk2.to_bytes().len(), 3214);
 }
+
+#[test]
+fn adv_sweep31_threshold_mq_vinegar_secret_and_malformed_ticket_dos() {
+    use bastion_pq::hash::bastion_xof_chunks;
+    use bastion_pq::threshold_mq;
+
+    let (pk, sk, vals) =
+        threshold_mq::deal_committee_from_seed(3, 5, [0x31u8; 64], [0x32u8; 64]).unwrap();
+    let (pub_tkt, mut shares) =
+        threshold_mq::preprocess_slot_from_seed(&sk, 3, 5, 42, [0x33u8; 64]).unwrap();
+    let quorum = [1u8, 3, 5];
+    let msg = b"sweep31-vinegar-secrecy-and-dos-hardening";
+
+    let r1_0 = threshold_mq::round1_partial_sign(&vals[0], &mut shares[0], &pub_tkt, &quorum, msg)
+        .unwrap();
+    let r1_2 = threshold_mq::round1_partial_sign(&vals[2], &mut shares[2], &pub_tkt, &quorum, msg)
+        .unwrap();
+    let r1_4 = threshold_mq::round1_partial_sign(&vals[4], &mut shares[4], &pub_tkt, &quorum, msg)
+        .unwrap();
+
+    let mut bad_len_tkt = pub_tkt.clone();
+    bad_len_tkt.w_inv_gf16.truncate(10);
+    assert!(threshold_mq::aggregate_round1(&bad_len_tkt, &[r1_0.clone(), r1_2.clone(), r1_4.clone()]).is_err());
+
+    let mut bad_nib_tkt = pub_tkt.clone();
+    bad_nib_tkt.w_inv_gf16[0] = 0x1F;
+    assert!(threshold_mq::aggregate_round1(&bad_nib_tkt, &[r1_0.clone(), r1_2.clone(), r1_4.clone()]).is_err());
+
+    let y_sol = threshold_mq::aggregate_round1(&pub_tkt, &[r1_0, r1_2, r1_4]).unwrap();
+
+    let (_pk_b, _sk_b, vals_b) =
+        threshold_mq::deal_committee_from_seed(3, 5, [0x41u8; 64], [0x42u8; 64]).unwrap();
+    assert!(
+        threshold_mq::round2_partial_sign(&vals_b[0], &mut shares[0], &quorum, msg, &y_sol)
+            .is_err()
+    );
+
+    let r2_0 =
+        threshold_mq::round2_partial_sign(&vals[0], &mut shares[0], &quorum, msg, &y_sol).unwrap();
+    let r2_2 =
+        threshold_mq::round2_partial_sign(&vals[2], &mut shares[2], &quorum, msg, &y_sol).unwrap();
+    let r2_4 =
+        threshold_mq::round2_partial_sign(&vals[4], &mut shares[4], &quorum, msg, &y_sol).unwrap();
+
+    let mut bad_y = y_sol.clone();
+    bad_y[0] = 0x20;
+    assert!(threshold_mq::aggregate_round2_to_signature(
+        &pk,
+        &pub_tkt,
+        msg,
+        &bad_y,
+        &[r2_0.clone(), r2_2.clone(), r2_4.clone()]
+    )
+    .is_err());
+
+    let sig = threshold_mq::aggregate_round2_to_signature(&pk, &pub_tkt, msg, &y_sol, &[r2_0, r2_2, r2_4])
+        .unwrap();
+    assert_eq!(sig.len(), mq_sig::MQ_TINY_SIG_BYTES);
+    assert!(mq_sig::verify(&pk, msg, &sig));
+
+    let v_len = mq_sig::MQ_TINY_K * mq_sig::MQ_TINY_V;
+    let mut leaked_raw = vec![0u8; (v_len + 1) / 2];
+    let slot_bytes = 42u64.to_le_bytes();
+    let att_bytes = 0u32.to_le_bytes();
+    bastion_xof_chunks(
+        b"BASTION-THRMQ-VINEGAR-v17",
+        &[&pub_tkt.salt, &slot_bytes, &att_bytes],
+        &mut leaked_raw,
+    );
+    let (pub_tkt2, _shares2) =
+        threshold_mq::preprocess_slot_from_seed(&sk, 3, 5, 42, [0x34u8; 64]).unwrap();
+    assert_ne!(pub_tkt.w_inv_gf16, pub_tkt2.w_inv_gf16);
+    assert_ne!(pub_tkt.salt, pub_tkt2.salt);
+
+    let (add_pk, add_sk, add_vals) =
+        threshold_mq::deal_additive_committee_from_seed(4, [0x35u8; 64], [0x36u8; 64]).unwrap();
+    let (add_pub_tkt, mut add_shares) =
+        threshold_mq::preprocess_additive_slot_from_seed(&add_sk, 4, 7, [0x37u8; 64]).unwrap();
+    let mut bad_add_tkt = add_pub_tkt.clone();
+    bad_add_tkt.w_inv_gf16[5] = 0x10;
+    assert!(threshold_mq::additive_sign_committee(&add_vals, &mut add_shares, &bad_add_tkt, msg).is_err());
+    let add_sig =
+        threshold_mq::additive_sign_committee(&add_vals, &mut add_shares, &add_pub_tkt, msg)
+            .unwrap();
+    assert!(mq_sig::verify(&add_pk, msg, &add_sig));
+}
+
+#[cfg(feature = "plain-lwe")]
+#[test]
+fn adv_sweep31_prime_kem_ct_malformed_coeff_and_implicit_reject() {
+    use bastion_pq::prime_kem;
+
+    let (pk, sk) = prime_kem::keygen_from_seed([0x91u8; 64]);
+    let (ct, ss_ok) = prime_kem::encaps_from_seed(&pk, [0x92u8; 64]);
+    assert_eq!(prime_kem::decaps(&sk, &ct), ss_ok);
+
+    let mut ct_oor = ct.clone();
+    ct_oor.bytes[0] = 0xFF;
+    ct_oor.bytes[1] |= 0x0F;
+    let ss_oor1 = prime_kem::decaps(&sk, &ct_oor);
+    let ss_oor2 = prime_kem::decaps(&sk, &ct_oor);
+    assert_ne!(ss_oor1, ss_ok);
+    assert_eq!(ss_oor1, ss_oor2);
+
+    let mut ct_mid_oor = ct.clone();
+    ct_mid_oor.bytes[301] |= 0xF0;
+    ct_mid_oor.bytes[302] = 0xFF;
+    let ss_mid = prime_kem::decaps(&sk, &ct_mid_oor);
+    assert_ne!(ss_mid, ss_ok);
+    assert_ne!(ss_mid, ss_oor1);
+
+    let mut ct_last_oor = ct.clone();
+    ct_last_oor.bytes[prime_kem::PRIME_CT_BYTES - 2] = 0xFF;
+    ct_last_oor.bytes[prime_kem::PRIME_CT_BYTES - 1] = 0x0F;
+    let ss_last = prime_kem::decaps(&sk, &ct_last_oor);
+    assert_ne!(ss_last, ss_ok);
+    assert_ne!(ss_last, ss_oor1);
+}

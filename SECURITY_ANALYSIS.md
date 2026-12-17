@@ -1,7 +1,7 @@
 # BastionPQ-512 Security Analysis & Cryptanalysis Report (`v18.0.0`)
 
-**Status:** Experimental Research Prototype — Not Independently Audited  
-**Copyright (c) 2026 Carsen Klock — MIT License**
+**Status:** Experimental Research Prototype (Not Independently Audited)  
+**Copyright (c) 2026 Carsen Klock (MIT License)**
 
 ---
 
@@ -9,11 +9,11 @@
 
 BastionPQ-512 `v18.0.0` is an experimental research prototype engineered so that **every primary primitive clears $\ge 256$ bits of quantum security even under conservative lower-bound cryptanalytic estimators**, while avoiding structured cyclotomic polynomial rings and combining independent hard-problem families via Lean-4-checked reductions.
 
-- **Primary real-world risk:** Structural algebraic or algorithmic cryptanalysis (as historically seen with SIKE, Rainbow, and HAWK) and implementation side channels — **not** generic brute force.
-- **Unreviewed novel components:** `BastionMQOM-512` (zero-trapdoor random dense $\mathbb{F}_4$ MQ + QuickSilver VOLE-in-the-Head over $\mathbb{F}_{2^{512}}$), `BastionZKP-SD-512` (VOLE-in-the-Head + QuickSilver over 4-block $\mathbb{F}_{2^8}$ SD), and the `BastionMQ-512` Whipped-UOV parameter sets have not undergone independent third-party cryptanalysis. Inside `BastionSig-512`, `BastionZKP-SD-512` is AND-combined with the conservative dual-hash hypertree `BastionSLH-512` so that a break of the ZKP leg alone cannot forge `BastionSig-512` (`Combiners.lean`). For zero-SPOF defense against unknown structural breaks, use `easy::seal_fortress` (`BastionTriKEM-512` + `BastionSig-512` + `BastionAEAD-512-SIV`).
+- **Primary real-world risk:** Structural algebraic or algorithmic cryptanalysis (as historically seen with SIKE, Rainbow, and HAWK) and implementation side channels, **not** generic brute force.
+- **Unreviewed novel components:** `BastionPrimeKEM-512` (non-cyclotomic prime trinomial $X^{1879} - X - 1 \bmod 11971$), `BastionThresholdMQ-512` (zero-STARK $N \to 1$ Whipped-UOV quorum aggregation), `BastionMQOM-512` (zero-trapdoor random dense $\mathbb{F}_4$ MQ + QuickSilver VOLE-in-the-Head over $\mathbb{F}_{2^{512}}$), `BastionZKP-SD-512` (VOLE-in-the-Head + QuickSilver over 4-block $\mathbb{F}_{2^8}$ SD), and the `BastionMQ-512` UOV/Whipped-UOV parameter sets have not undergone independent third-party cryptanalysis. Inside `BastionSig-512`, `BastionZKP-SD-512` is AND-combined with the conservative dual-hash hypertree `BastionSLH-512` so that a break of the ZKP leg alone cannot forge `BastionSig-512` (`Combiners.lean`). For zero-SPOF defense against unknown structural breaks, use `easy::seal_fortress` (`BastionTriKEM-512` + `BastionSig-512` + `BastionAEAD-512-SIV`).
 - **Exact lattice classification:**
-  - `BastionCode-512`, `BastionBIKE-512`, `BastionZeroLatticeKEM-512`, `BastionSLH-512`, `BastionMQOM-512`, `BastionZKP-SD-512`, `BastionMQ-512` (Tiny/Short/Balanced/Compact), `BastionDualMQ-512`, `BastionSig-512`, and `BastionAEAD-512` (standard & SIV) are **100% lattice-free** (compilable standalone via `--no-default-features`).
-  - `BastionPlainLWE-1856` **is an unstructured lattice scheme** (zero cyclotomic rings, but still a lattice problem). `BastionKEM-512` (QC-SD + Plain-LWE) and `BastionTriKEM-512` (Plain-LWE + QC-SD + QC-MDPC) are **lattice-hedged multi-pillar hybrids** where breaking all lattice assumptions still leaves $\ge 258$-bit quantum code-based security intact.
+  - `BastionCode-512`, `BastionBIKE-512`, `BastionZeroLatticeKEM-512`, `BastionSLH-512`, `BastionMQOM-512`, `BastionZKP-SD-512`, `BastionMQ-512` (Ultra/Tiny/Short/Balanced/Compact), `BastionThresholdMQ-512`, `BastionBatchMQ-512`, `BastionDualMQ-512`, `BastionSig-512`, and `BastionAEAD-512` (standard & SIV) are **100% lattice-free** (compilable standalone via `--no-default-features`).
+  - `BastionPrimeKEM-512` is a **non-cyclotomic prime-field NTRU Prime lattice KEM** (zero cyclotomic rings, subfields, or automorphisms), and `BastionPlainLWE-1856` **is an unstructured lattice scheme** (zero rings, but still a lattice problem). `BastionKEM-512` (QC-SD + Plain-LWE) and `BastionTriKEM-512` (Plain-LWE + QC-SD + QC-MDPC) are **lattice-hedged multi-pillar hybrids** where breaking all lattice assumptions still leaves $\ge 258$-bit quantum code-based security intact.
 
 ---
 
@@ -49,7 +49,11 @@ All values below are reproducibly computed and asserted by [`analysis/security_e
 - $r = 148{,}013$ (Lean-verified Pratt prime with primitive root $2$, irreducible $\Phi_r(X)$), $d = 279$ ($w = 558$), $t = 558$, constant-time Itoh-Tsujii inversion and 7-round bit-sliced BGF decoding.
 - Conservative DOOM+BJMM security: **`516.6b` classical / `258.3b` quantum** (`PK = 18,502 B`, `CT = 18,566 B`, `wire = 37,068 B`).
 
-### 3.3 `BastionPlainLWE-1856` (Unstructured Lattice Leg — `plain-lwe` Feature)
+### 3.3 `BastionPrimeKEM-512` (Non-Cyclotomic Prime-Field KEM, `2.75 KB` CT, Exact `DFR = 0`)
+- $p = 1879, q = 11971, w = 748$ over the Rabin-certified irreducible prime trinomial field $\mathbb{F}_{11971}[X]/(X^{1879} - X - 1)$ (zero cyclotomic rings, subfields, or automorphisms; $q \ll p^{1.5}$ blocking overstretched-NTRU sublattice attacks).
+- Albrecht primal uSVP: BKZ $\beta = 1407$ (**`410.84b` classical `0.292β` / `372.86b` quantum `0.265β` / `291.95b` paranoid `0.2075β`**, +53.2b above 10,000-yr Solar Dyson ML), combinatorial weight entropy `2,564.6b`, exact Lean-proven `DFR = 0` ($8w = 5984 < 5985 = (q-1)/2$), `PK = 3,214 B (3.14 KB)`, `CT = 2,819 B (2.75 KB)`, `Wire = 6,033 B (5.89 KB)`.
+
+### 3.4 `BastionPlainLWE-1856` (Unstructured Lattice Leg, `plain-lwe` Feature)
 - $n = 1856, q = 65{,}536, \eta = 2$ ($\sigma = 1.0$), $\bar{m}=10, \bar{n}=12$ with 5 $\times$ 24D Leech Lattice $\Lambda_{24}$ sphere-packing quantizer blocks (+6.02 dB coding gain, Conway-Sloane Hexacode 4-state DP), 13-bit PK (`36,256 B`), `5-in-66b` Barrett radix-`9410` (`13.2`-bit, 99.9927% density) CT + 10-bit `c_mat` (`30,774 B`, total wire `67,030 B`).
 - Albrecht-style lattice scrutiny (calibrated against ML-KEM-1024):
   - Primal uSVP (ADPS16): $\beta = 1277$ (`372.88b` classical / `264.98b` paranoid `0.2075β`).
@@ -65,9 +69,9 @@ All values below are reproducibly computed and asserted by [`analysis/security_e
 - Dual `SHA3-512` + `BLAKE3-512` ($n = 64$ B), WOTS-512+C ($\ell = 57$: 56 × 9b + 1 × 8b, target sum `14,436`), $(h=72, d=8, h'=9)$, FORS+C ($31$ trees of $a = 17$ + 17-bit PoW, $k_{\text{eff}} = 32$), L1-cache-resident treehash, **`69,608 B`** signature.
 - Grover preimage: **`256.0` bits**; FORS multi-target forgery at $2^{64}$ sigs: **$\le 2^{-515.40}$** (`257.7b` quantum).
 
-### 3.6 `BastionMQ-512` Family (100% Lattice-Free Whipped-UOV over $\mathbb{F}_{16}$)
-- All 4 emulsifier polynomials proven irreducible over $\mathbb{F}_{16}$; all profiles enforce $v = m$ against Rectangular MinRank and $n/o \ge 4.00 > 3$ against intersection attacks:
-  - `Tiny` (`544 B` sig, `388,864 B` PK): `516.6b` C / `373.6b` Q | `Short` (`1,164 B` sig, `60,576 B` PK): `512.9b` C / `372.7b` Q | `Balanced` (`2,240 B` sig, `17,472 B` PK, `19,712 B` wire): `523.2b` C / `379.6b` Q | `Compact` (`11,960 B` wire): `512.9b` C / `372.7b` Q.
+### 3.6 `BastionMQ-512` Family, `BastionThresholdMQ-512`, & `BastionBatchMQ-512` (100% Lattice-Free over $\mathbb{F}_{16}$)
+- Pure classic UOV `BastionMQ-512-Ultra` (`368 B` sig, $k=1, m=o=240, v=368, n=608$, `516.6b` C / `283.7b` Q KS, `373.6b` Q Direct TW, `>730b` Beullens Intersection), zero-STARK `BastionThresholdMQ-512` (`544 B` $N \to 1$ Shamir/additive quorum aggregation with secret CSPRNG-derived one-time vinegar vectors, committee-committed quorum binding, and subfield escape rejection), and four Whipped-UOV profiles with irreducible emulsifier polynomials over $\mathbb{F}_{16}$ enforcing $v = m$ against Rectangular MinRank and $n/o \ge 4.00 > 3$:
+  - `Ultra` (`368 B` sig, `3.31 MB` full / `64 B` commit): `516.6b` C / `283.7b` Q | `Tiny` (`544 B` sig, `388,864 B` PK): `516.6b` C / `373.6b` Q | `Short` (`1,164 B` sig, `60,576 B` PK): `512.9b` C / `372.7b` Q | `Balanced` (`2,240 B` sig, `17,472 B` PK, `19,712 B` wire): `523.2b` C / `379.6b` Q | `Compact` (`11,960 B` wire): `512.9b` C / `372.7b` Q.
 
 ---
 
@@ -75,7 +79,7 @@ All values below are reproducibly computed and asserted by [`analysis/security_e
 
 Full JSON archive: [`analysis/simulation_results.json`](analysis/simulation_results.json) (`python analysis/attack_simulations.py`):
 - **Side-Channel Verification:**
-  - **25-Primitive `dudect` Welch's $t$-test (`bastion timing-audit`):** Randomized interleaved `AB`/`BA` 5%–95% trimmed timing checks across GF(16)/GF(256)/F264/F496/F512/F520 arithmetic, `f4_to_f256_ct`, `f16_to_f256_ct`, `radix9410_pack_ct`, `ct_eq`, constant-time RS decoding, branchless MQ Gauss-Jordan solver, Batcher sort network, oblivious barrel rotations, sparse-to-dense expansion, constant-time fixed-weight samplers, 24D Leech Lattice $\Lambda_{24}$ decoding (`leech24_decode_ct`), and valid vs. invalid decapsulation across `Code-512`, `PlainLWE-1856`, and `BIKE-512` (`max |t| < 4.5`).
-  - **Compiled `-O3` x86_64 Assembly Gate (`analysis/asm_sidechannel_audit.py`):** Audits 465 secret-handling symbols (including `prime_kem` and `threshold_mq`) for 0 hardware `DIV`, 0 secret variable shifts (including `f512_mul`, `fq_inv_ct`, `fq_mod_ct_for_audit`, `gf16_to_gf256_ct_for_audit`, `leech24_encode_ct`, `leech24_decode_ct`, `decode_half_leech_ct`), **14/14 mandatory zero-branch targets with 0 missing symbols** (`ct_bit_u64`, `leech24_decode_ct`, `fq_inv_ct`, `fq_mod_ct_for_audit`, `gf16_to_gf256_ct_for_audit`, `gf256_inv_ct`, `gf16_inv_ct`, `gf256_mul_ct_for_audit`, `gf16_mul_ct_for_audit`, `f4_mul_ct_for_audit`, `f4_to_f256_ct`, `f16_to_f256_ct`, `compress_ct_9410`, `decompress_ct_9410`), and verified volatile stores + memory barriers on `zeroize_u64` / `zeroize_bytes`.
+  - **27-Primitive `dudect` Welch's $t$-test (`bastion timing-audit`):** Randomized interleaved `AB`/`BA` 5%–95% trimmed timing checks across GF(16)/GF(256)/F264/F496/F512/F520 arithmetic, `f4_to_f256_ct`, `f16_to_f256_ct`, `radix9410_pack_ct`, `ct_eq`, constant-time RS decoding, branchless MQ Gauss-Jordan solver, Batcher sort network, oblivious barrel rotations, sparse-to-dense expansion, constant-time fixed-weight samplers, 24D Leech Lattice $\Lambda_{24}$ decoding (`leech24_decode_ct`), valid vs. invalid decapsulation across `Code-512`, `PlainLWE-1856`, `BIKE-512`, and `PrimeKEM-512`, plus `prime_kem_decaps_valid_vs_malformed_coeff` (`max |t| < 4.5`).
+  - **Compiled `-O3` x86_64 Assembly Gate (`analysis/asm_sidechannel_audit.py`):** Audits 465+ secret-handling symbols (including `prime_kem` and `threshold_mq`) for 0 hardware `DIV`, 0 secret variable shifts (including `f512_mul`, `fq_inv_ct`, `fq_mod_ct_for_audit`, `gf16_to_gf256_ct_for_audit`, `leech24_encode_ct`, `leech24_decode_ct`, `decode_half_leech_ct`), **14/14 mandatory zero-branch targets with 0 missing symbols** (`ct_bit_u64`, `leech24_decode_ct`, `fq_inv_ct`, `fq_mod_ct_for_audit`, `gf16_to_gf256_ct_for_audit`, `gf256_inv_ct`, `gf16_inv_ct`, `gf256_mul_ct_for_audit`, `gf16_mul_ct_for_audit`, `f4_mul_ct_for_audit`, `f4_to_f256_ct`, `f16_to_f256_ct`, `compress_ct_9410`, `decompress_ct_9410`), and verified volatile stores + memory barriers on `zeroize_u64` / `zeroize_bytes`.
   - **First-Order DPA Masking:** OS-entropy-seeded (`ct::fresh_mask_seed`) Boolean/arithmetic masking in `code_kem`, `plain_lwe_kem`, `mdpc_kem`, and `mq_sig`, formally proved in [`SideChannelMasking.lean`](proofs/BastionProofs/SideChannelMasking.lean).
-- **C99 FFI & Memory Safety:** 53-check adversarial C99 FFI torture harness (`submissions/nist/c99_ffi_adversarial_test.c`) + 200+ Rust tests (including 256-iteration untrusted deserialization fuzz torture and `-C overflow-checks=on` verification) + 13 Lean 4 modules (35 Lake jobs, 0 `sorry`, 0 custom axioms). Physical EM/power oscilloscope lab evaluation on unshielded silicon remains outside automated software verification.
+- **C99 FFI & Memory Safety:** 82-check adversarial C99 FFI torture harness (`submissions/nist/c99_ffi_adversarial_test.c`) + 225+ Rust tests (including Sweep 31 adversarial tests, 256-iteration untrusted deserialization fuzz torture, and `-C overflow-checks=on` verification) + 13 Lean 4 modules (35 Lake jobs, 0 `sorry`, 0 custom axioms). Physical EM/power oscilloscope lab evaluation on unshielded silicon remains outside automated software verification.

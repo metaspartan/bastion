@@ -4,7 +4,7 @@
 
 All figures below are generated and asserted by [`analysis/security_estimator.py`](../analysis/security_estimator.py) and [`analysis/comparison_security_tests.py`](../analysis/comparison_security_tests.py) -> [`analysis/threat_survival_matrix.json`](../analysis/threat_survival_matrix.json).
 
-> **Trade-Off & Maturity Note:** Standardized NIST schemes (`ML-KEM-1024`, `ML-DSA-87`, `SLH-DSA-256f`, `HQC-256`) are production-ready and extensively peer-reviewed. BastionPQ-512 `v17.0.0` is an **experimental research prototype** in which **100% of Bastion primitives** clear the 10,000-year Solar Dyson Sphere Margolus-Levitin generic-search bound ($2^{238.72}$ quantum operations) and score **6/6** on our assumption-resilience matrix, including `BastionMQ-512-Ultra` (`368 B` pure UOV, 1.81× smaller than Falcon-512), `BastionThresholdMQ-512` (`544 B` zero-SNARK/zero-STARK $N \to 1$ validator aggregation), `BastionBatchMQ-512` (`304–480 B/sig` independent block batch), and zero-trapdoor $\mathbb{F}_4$ `BastionMQOM-512` (`38.5 KB` sig / `148 B` PK, `512.0b` classical / `256.0b` Kales-Zaverucha QROM across both rounds).
+> **Trade-Off & Maturity Note:** Standardized NIST schemes (`ML-KEM-1024`, `ML-DSA-87`, `SLH-DSA-256f`, `HQC-256`) are production-ready and extensively peer-reviewed. BastionPQ-512 `v18.0.0` is an **experimental research prototype** in which **100% of Bastion primitives** clear the 10,000-year Solar Dyson Sphere Margolus-Levitin generic-search bound ($2^{238.72}$ quantum operations), including `BastionPrimeKEM-512` (`2.75 KB` CT / `3.14 KB` PK, non-cyclotomic prime field $X^{1879} - X - 1 \bmod 11971$, exact `DFR = 0`, `292.0b` paranoid quantum), `BastionMQ-512-Ultra` (`368 B` pure UOV, 1.81× smaller than Falcon-512), `BastionThresholdMQ-512` (`544 B` zero-SNARK/zero-STARK $N \to 1$ validator aggregation), `BastionBatchMQ-512` (`304–480 B/sig` independent block batch), and zero-trapdoor $\mathbb{F}_4$ `BastionMQOM-512` (`38.5 KB` sig / `148 B` PK, `512.0b` classical / `256.0b` Kales-Zaverucha QROM across both rounds).
 
 ---
 
@@ -27,10 +27,13 @@ All figures below are generated and asserted by [`analysis/security_estimator.py
 | **FAEST-256s** *(NIST R3)* | NIST R3 | 100% Lattice-Free (VOLEitH) | ✅ | ✅ | ✅ | ❌ | ❌ (`128.0b`) | ❌ | 3/6 |
 | **FrodoKEM-1344** *(ISO/BSI)* | Conservative | Unstructured Lattice | ✅ | ✅ | ❌ | ❌ | ❌ (`194.0b`) | ❌ | 2/6 |
 | **`BastionAEAD-512`** | Experimental | **100% Lattice-Free** *(Dual Hash)* | ✅ | ✅ | ✅ | ✅ | **✅ (`256.0b`)** | ✅ | **6/6** |
+| **`BastionPrimeKEM-512`** *(Compact KEM)* | Experimental | Zero-Cyclotomic Prime Field *(Non-Ring Lattice)* | ✅ | ✅ | ❌ | ✅ | **✅ (`292.0b` paranoid)** | ✅ | **5/6** |
 | **`BastionBIKE-512`** | Experimental | **100% Lattice-Free** *(QC-MDPC)* | ✅ | ✅ | ✅ | ✅ | **✅ (`258.3b`)** | ✅ | **6/6** |
 | **`BastionCode-512`** | Experimental | **100% Lattice-Free** *(QC-SD)* | ✅ | ✅ | ✅ | ✅ | **✅ (`258.9b`)** | ✅ | **6/6** |
 | **`BastionZeroLatticeKEM-512`** | Experimental | **100% Lattice-Free Dual** *(BIKE+HQC)* | ✅ | ✅ | ✅ | ✅ | **✅ (`258.3b`)** | ✅ | **6/6** |
 | **`BastionKEM-512`** | Experimental | Zero-Ring Hybrid *(Code+PlainLWE)* | ✅ | ✅ | ✅ | ✅ | **✅ (`258.9b`/`272.9b`)** | ✅ | **6/6** |
+| **`BastionMQ-512-Ultra`** *(Pure UOV)* | Experimental | **100% Lattice-Free** *(Pure UOV $k=1, v=368, o=240$)* | ✅ | ✅ | ✅ | ✅ | **✅ (`283.7b`)** | ✅ | **6/6** |
+| **`BastionThresholdMQ-512`** *($N\to 1$ Agg)* | Experimental | **Zero-STARK Quorum** *($t$-of-$N$ / $1000\to 1$)* | ✅ | ✅ | ✅ | ✅ | **✅ (`373.6b`)** | ✅ | **6/6** |
 | **`BastionMQ-512-Tiny`** | Experimental | **100% Lattice-Free** *(UOV $v=m=240$)* | ✅ | ✅ | ✅ | ✅ | **✅ (`373.6b`)** | ✅ | **6/6** |
 | **`BastionMQ-512-Short`** | Experimental | **100% Lattice-Free** *(UOV $v=m=244$)* | ✅ | ✅ | ✅ | ✅ | **✅ (`372.7b`)** | ✅ | **6/6** |
 | **`BastionMQ-512`** *(Balanced)* | Experimental | **100% Lattice-Free** *(UOV $v=m=256$)* | ✅ | ✅ | ✅ | ✅ | **✅ (`379.6b`)** | ✅ | **6/6** |
@@ -55,6 +58,7 @@ All figures below are generated and asserted by [`analysis/security_estimator.py
 | **HQC-256** *(NIST R4)* | 100% Lattice-Free (QC-SD) | 262.4b / 131.2b | 254.5b / 127.3b *(DOOM)* | 7,245 B | 7,333 B | 14,421 B | **21,666 B** | 32 B |
 | **FrodoKEM-1344** | Unstructured Lattice (LWE) | 272.4b / 247.2b *(128b SS)* | 272.4b / ~194b (`0.2075β`) | 21,520 B | 43,088 B | 21,632 B | **43,152 B** | 32 B |
 | **Classic McEliece 6960119** | 100% Lattice-Free (Goppa) | ~260b / ~130–246b | ~250b / ~125b | 1,047,319 B | 13,948 B | 194 B | **1,047,513 B** | 32 B |
+| **`BastionPrimeKEM-512`** | **Zero-Cyclotomic Prime Field** *($X^{1879}-X-1 \bmod 11971$, `DFR=0`)* | 410.8b / 372.9b | **410.8b / 292.0b** *(Paranoid `0.2075β`)* | **`3.14 KB`** *(3,214 B)* | 64 B | **`2.75 KB`** *(2,819 B)* | **`5.89 KB`** *(34.2× < TriKEM!)* | 64 B |
 | **`BastionBIKE-512`** | **100% Lattice-Free (QC-MDPC BGF)** | 540.0b / 270.0b | **516.6b / 258.3b** *(DOOM+BJMM)* | **18,502 B** | 64 B | **`18,566 B`** | **`37,068 B`** *(smaller than FrodoKEM-1344!)* | 64 B |
 | **`BastionCode-512`** | **100% Lattice-Free (QC-SD `RS(126,64)` `FO_m^⊥`)** | 538.6b / 269.3b | **517.9b / 258.9b** *(DOOM+BJMM)* | 22,597 B | 64 B | **44,709 B** | **67,306 B** | 64 B |
 | **`BastionZeroLatticeKEM-512`** | **100% Lattice-Free Dual (BIKE+HQC)** | 538.6b+ / 269.3b+ | **516.6b / 258.3b** *(Both legs!)* | 41,099 B | 64 B | **63,275 B** | **104,374 B** | 64 B |
@@ -75,6 +79,8 @@ All figures below are generated and asserted by [`analysis/security_estimator.py
 | **ML-DSA-87** *(FIPS 204)* | Structured-Ring Lattice | 252.3b / 229.0b | 252.3b / 179.3b (`0.2075β`) | 2,592 B | 4,896 B | 4,627 B | **7,219 B** |
 | **FAEST-256s** *(NIST R3)* | 100% Lattice-Free (VOLEitH) | 256b / 128b | 256b / 128b | 64 B | 32 B | ~11,200 B | **~11,264 B** |
 | **SLH-DSA-256s / 256f** *(FIPS 205)* | 100% Lattice-Free (Hash) | 256b / 128b | 256b / 128b | 64 B | 128 B | 29,792 / 49,856 B | **29,856 / 49,920 B** |
+| **`BastionMQ-512-Ultra`** *(Pure UOV)* | **100% Lattice-Free** *($k=1, m=o=240, v=368$)* | 539.7b / 373.6b | **516.6b / 283.7b** *(KS)*; 373.6b TW | 64 B commit *(3.31 MB full)* | 64 B | **`368 B`** *(1.81× < Falcon-512 & < RSA-4096!)* | 3.31 MB *(64 B commit)* |
+| **`BastionThresholdMQ-512`** *($N\to 1$ Agg)* | **Zero-STARK Quorum** *($t$-of-$N$ / $1000\to 1$)* | 638.0b / 422.0b | **516.6b / 373.6b** *(Direct TW)*; 640b KS | 64 B commit *(388,864 B full)* | 64 B | **`544 B` ($N\to 1$)** *(150× < STARK!)* | **`544 B` on-chain** |
 | **`BastionMQ-512-Tiny`** | **100% Lattice-Free** *(v=m=240, o=80, k=3)* | 638.0b / 422.0b | **516.6b / 373.6b** *(Direct TW)*; 640b KS | 64 B commit *(388,864 B full)* | 64 B | **`544 B`** *(2.35× < Falcon & 8.51× < ML-DSA-87!)* | **389,408 B** |
 | **`BastionMQ-512-Short`** | **100% Lattice-Free** *(v=m=244, o=31)* | 632.2b / 422.0b | **512.9b / 372.7b** *(Direct TW)*; 852b KS | 64 B commit *(60,576 B full)* | 64 B | **`1,164 B`** *(< Falcon-1024 & 3.98× < ML-DSA-87)* | **61,740 B** |
 | **`BastionMQ-512`** *(Balanced)* | **100% Lattice-Free** *(v=m=256, o=16)* | 556.0b / 401.1b | **523.2b / 379.6b** *(Direct TW)*; 960b KS | 64 B commit *(17,472 B full)* | 64 B | **`2,240 B`** *(2.07× smaller than ML-DSA-87)* | **19,712 B** |
@@ -91,8 +97,8 @@ All figures below are generated and asserted by [`analysis/security_estimator.py
 
 | Traditional / NIST Primitive | BastionPQ-512 `v18.0.0` Drop-In Component | Profile Availability |
 | :--- | :--- | :--- |
-| RSA-OAEP / DH / ECDH / X25519 / X448 / ML-KEM / BIKE / HQC / FrodoKEM / McEliece | `BastionBIKE-512` (`37.1 KB` wire), `BastionCode-512`, `BastionZeroLatticeKEM-512` (Dual Code), `BastionKEM-512` (Hybrid), or `BastionTriKEM-512` (3-Pillar Zero-SPOF) | `ZeroLattice` / `HybridDefenseInDepth` |
-| RSA-PSS / DSA / ECDSA / Ed25519 / Ed448 / Schnorr / BLS12-381 / ML-DSA / Falcon / MAYO / FAEST / SLH-DSA / LMS / XMSS | `BastionMQ-512-Tiny` (`544 B`), `Short` (`1,164 B`), `Balanced` (`2,240 B`), `Compact` (`11.96 KB` wire), `BastionMQOM-512` (`38.5 KB` zero-trapdoor $\mathbb{F}_4$ MQ), `BastionZKP-SD-512` (`63.2 KB`), `BastionDualMQ-512`, `BastionSLH-512` (`69.6 KB`), or `BastionSig-512` | `ZeroLattice` (100% Lattice-Free) |
+| RSA-OAEP / DH / ECDH / X25519 / X448 / ML-KEM / BIKE / HQC / FrodoKEM / McEliece | `BastionPrimeKEM-512` (`2.75 KB` CT, `5.89 KB` wire, `DFR = 0`), `BastionBIKE-512` (`37.1 KB` wire), `BastionCode-512`, `BastionZeroLatticeKEM-512` (Dual Code), `BastionKEM-512` (Hybrid), or `BastionTriKEM-512` (3-Pillar Zero-SPOF) | `ZeroLattice` / `HybridDefenseInDepth` |
+| RSA-PSS / DSA / ECDSA / Ed25519 / Ed448 / Schnorr / BLS12-381 / ML-DSA / Falcon / MAYO / FAEST / SLH-DSA / LMS / XMSS | `BastionMQ-512-Ultra` (`368 B`), `BastionThresholdMQ-512` (`544 B` $N\to 1$ zero-STARK agg), `BastionBatchMQ-Ultra` (`304 B`/sig block batch), `BastionMQ-512-Tiny` (`544 B`), `Short` (`1,164 B`), `Balanced` (`2,240 B`), `Compact` (`11.96 KB` wire), `BastionMQOM-512` (`38.5 KB` zero-trapdoor $\mathbb{F}_4$ MQ), `BastionZKP-SD-512` (`63.2 KB`), `BastionDualMQ-512`, `BastionSLH-512` (`69.6 KB`), or `BastionSig-512` | `ZeroLattice` (100% Lattice-Free) |
 | DES / 3DES / AES-128/192/256 (CBC/CTR/GCM/SIV) / ChaCha20-Poly1305 / Camellia / Serpent | `BastionAEAD-512` & `BastionAEAD-512-SIV` (64 B key, 32 B nonce, 64 B tag, 256b quantum) | `ZeroLattice` |
 | MD5 / SHA-1 / SHA-256/384/512 / SHA-3 / BLAKE2 / BLAKE3 / RIPEMD-160 | `BastionHash-512` / `BastionHash-1024` (SHA3-512 + BLAKE3 dual combiner) | `ZeroLattice` |
 | HMAC / Poly1305 / CMAC / HKDF / PBKDF2 / scrypt / bcrypt / Argon2id | `BastionMac-512` / `BastionKDF-512` / `BastionPwkdf-512` | `ZeroLattice` |

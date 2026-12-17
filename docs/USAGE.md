@@ -1,4 +1,4 @@
-# Usage Guide — Profiles, CLI, Rust Library & C99 ABI
+# Usage Guide: Profiles, CLI, Rust Library & C99 ABI (`v18.0.0`)
 
 ## 1. Choosing a Compile-Time Profile (Zero-Lattice vs. Hybrid)
 
@@ -9,8 +9,8 @@ cargo build --release -p bastion-pq --no-default-features
 cargo test -p bastion-pq --no-default-features --tests --lib
 ```
 
-- **`--no-default-features` (`ZeroLattice` Profile):** **100% lattice-free**. Exposes `code_kem` (`BastionCode-512`), `mdpc_kem` (`BastionBIKE-512`), `dual_code_kem`, `mq_sig`, `mqom_sig` (`BastionMQOM-512`), `slh_sig`, `zkp_sd_sig`, `hybrid_sig` (`BastionSig-512`), `dual_mq_sig`, `aead`, `hash`, `kdf`, `ratchet`, `threshold`, `armor`, and `cert`. Neither `plain_lwe_kem` nor `hybrid_kem` is compiled.
-- **Default (`HybridDefenseInDepth` Profile):** Zero structured rings; adds unstructured `plain_lwe_kem` (`BastionPlainLWE-1856`) and dual-pillar `hybrid_kem` (`BastionKEM-512`) plus `tri_kem` (`BastionTriKEM-512`).
+- **`--no-default-features` (`ZeroLattice` Profile):** **100% lattice-free**. Exposes `code_kem` (`BastionCode-512`), `mdpc_kem` (`BastionBIKE-512`), `dual_code_kem`, `mq_sig` (including `368 B` `BastionMQ-512-Ultra` & `MqVerifierKey::verify_precomputed`), `threshold_mq` (`BastionThresholdMQ-512` $N \to 1$ zero-STARK aggregation & `BastionBatchMQ-512`), `mqom_sig` (`BastionMQOM-512`), `slh_sig`, `zkp_sd_sig`, `hybrid_sig` (`BastionSig-512`), `dual_mq_sig`, `aead`, `hash`, `kdf`, `ratchet`, `threshold`, `armor`, and `cert`. Neither `prime_kem`, `plain_lwe_kem`, nor `hybrid_kem` is compiled.
+- **Default (`HybridDefenseInDepth` Profile):** Zero structured cyclotomic rings; adds compact non-cyclotomic `prime_kem` (`BastionPrimeKEM-512`, `2.75 KB` CT, `DFR = 0`), unstructured `plain_lwe_kem` (`BastionPlainLWE-1856`), dual-pillar `hybrid_kem` (`BastionKEM-512`), and 3-pillar `tri_kem` (`BastionTriKEM-512`).
 
 ---
 

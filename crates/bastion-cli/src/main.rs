@@ -1363,12 +1363,26 @@ fn run_timing_audit() -> Result<(), String> {
     let (prime_ct_ok, _) = bastion_pq::prime_kem::encaps_from_seed(&prime_pk, [0x6Eu8; 64]);
     let mut prime_ct_bad = prime_ct_ok.clone();
     prime_ct_bad.bytes[100] ^= 0x01;
+    let mut prime_ct_malformed = prime_ct_ok.clone();
+    prime_ct_malformed.bytes[0] = 0xFF;
+    prime_ct_malformed.bytes[1] |= 0x0F;
+    let last_idx = prime_ct_malformed.bytes.len() - 1;
+    prime_ct_malformed.bytes[last_idx] |= 0xF0;
     let t_prime_decaps = measure_dudect(
         400,
         1,
         |cls, _| if cls { true } else { false },
         |&is_bad| {
             let ct = if is_bad { &prime_ct_bad } else { &prime_ct_ok };
+            black_box(bastion_pq::prime_kem::decaps(&prime_sk, black_box(ct)));
+        },
+    );
+    let t_prime_malformed = measure_dudect(
+        400,
+        1,
+        |cls, _| if cls { true } else { false },
+        |&is_mal| {
+            let ct = if is_mal { &prime_ct_malformed } else { &prime_ct_ok };
             black_box(bastion_pq::prime_kem::decaps(&prime_sk, black_box(ct)));
         },
     );
@@ -1402,6 +1416,7 @@ fn run_timing_audit() -> Result<(), String> {
     println!("  \"plain_lwe_decaps_valid_vs_invalid_t\": {:.3},", t_lwe_decaps);
     println!("  \"bike_decaps_valid_vs_invalid_t\": {:.3},", t_bike_decaps);
     println!("  \"prime_kem_decaps_valid_vs_invalid_t\": {:.3},", t_prime_decaps);
+    println!("  \"prime_kem_decaps_valid_vs_malformed_coeff_t\": {:.3},", t_prime_malformed);
     let max_abs = [
         t_gf16_mul.abs(),
         t_gf16_inv.abs(),
@@ -1429,10 +1444,11 @@ fn run_timing_audit() -> Result<(), String> {
         t_lwe_decaps.abs(),
         t_bike_decaps.abs(),
         t_prime_decaps.abs(),
+        t_prime_malformed.abs(),
     ]
     .into_iter()
     .fold(0.0f64, f64::max);
-    println!("  \"audited_primitives\": 26,");
+    println!("  \"audited_primitives\": 27,");
     println!("  \"max_abs_t\": {:.3},", max_abs);
     println!("  \"passed_dudect_4_5\": {}", max_abs < 4.5);
     println!("}}");

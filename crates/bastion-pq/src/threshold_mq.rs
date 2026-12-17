@@ -2,7 +2,7 @@ use crate::ct::{
     ct_barrier_u8, ct_eq, ct_eq_mask_u16, ct_eq_mask_u8, ct_nonzero_mask_u8, gf256_inv_ct,
     gf256_mul_ct, zeroize_bytes, zeroize_u16,
 };
-use crate::hash::{bastion_hash_512_chunks, bastion_xof_chunks};
+use crate::hash::bastion_hash_512_chunks;
 use crate::mq_sig::{
     self, compute_vinegar_system_tiny, gf16_inv_ct, gf16_mul_ct, hash_target_tiny, o_mat_ref,
     sign_with_salt_tiny, sign_with_salt_ultra, MqPublicKey, MqSecretKey, MqVariant, MQ_TINY_K,
@@ -218,14 +218,19 @@ fn shamir_split_gf16_as_gf256(
     out
 }
 
-fn quorum_binding_hash(slot_id: u64, quorum: &[u8], msg: &[u8]) -> [u8; 64] {
+fn quorum_binding_hash(
+    pk_commit: &[u8; 64],
+    slot_id: u64,
+    quorum: &[u8],
+    msg: &[u8],
+) -> [u8; 64] {
     let mut sorted = quorum.to_vec();
     sorted.sort_unstable();
     let slot_bytes = slot_id.to_le_bytes();
     let qlen = (sorted.len() as u64).to_le_bytes();
     bastion_hash_512_chunks(
-        b"BASTION-THRMQ-QUORUM-BIND-v17",
-        &[&slot_bytes, &qlen, &sorted, msg],
+        b"BASTION-THRMQ-QUORUM-BIND-v18",
+        &[pk_commit, &slot_bytes, &qlen, &sorted, msg],
     )
 }
 
@@ -364,14 +369,9 @@ pub fn preprocess_slot_from_seed(
 
     let mut attempt = 0u32;
     loop {
-        let att_bytes = attempt.to_le_bytes();
         let mut raw_v = vec![0u8; (v_len + 1) / 2];
         let mut raw_r = vec![0u8; (m * m + 1) / 2];
-        bastion_xof_chunks(
-            b"BASTION-THRMQ-VINEGAR-v17",
-            &[&salt, &slot_bytes, &att_bytes],
-            &mut raw_v,
-        );
+        drbg.fill_bytes(&mut raw_v);
         drbg.fill_bytes(&mut raw_r);
 
         let mut v_vecs = vec![0u8; v_len];
@@ -448,7 +448,12 @@ pub fn round1_partial_sign(
     quorum: &[u8],
     msg: &[u8],
 ) -> Result<ThresholdMqRound1Share, &'static str> {
-    if validator.index != ticket.index || ticket.slot_id != pub_ticket.slot_id {
+    if validator.index != ticket.index
+        || ticket.slot_id != pub_ticket.slot_id
+        || validator.threshold != pub_ticket.threshold
+        || validator.total_validators != pub_ticket.total_validators
+        || pub_ticket.w_inv_gf16.len() != MQ_TINY_M * MQ_TINY_M
+    {
         return Err("Validator or slot ticket mismatch");
     }
     if ticket.r1_consumed {
@@ -476,9 +481,11 @@ pub fn round1_partial_sign(
         }
         z_share[r] = gf256_mul_ct(acc, lambda);
     }
+    zeroize_bytes(&mut target_256);
 
+    let pk_commit = validator.committee_pk.compact_commitment();
     ticket.r1_consumed = true;
-    ticket.bound_quorum_hash = quorum_binding_hash(ticket.slot_id, quorum, msg);
+    ticket.bound_quorum_hash = quorum_binding_hash(&pk_commit, ticket.slot_id, quorum, msg);
     zeroize_bytes(&mut ticket.r_share_gf256);
     zeroize_bytes(&mut ticket.b0_share_gf256);
     ticket.r_share_gf256.clear();
@@ -495,8 +502,16 @@ pub fn aggregate_round1(
     pub_ticket: &ThresholdMqPublicTicket,
     shares: &[ThresholdMqRound1Share],
 ) -> Result<Vec<u8>, &'static str> {
-    if shares.len() != pub_ticket.threshold as usize {
-        return Err("Insufficient Round 1 shares");
+    if shares.len() != pub_ticket.threshold as usize
+        || pub_ticket.threshold < 2
+        || pub_ticket.w_inv_gf16.len() != MQ_TINY_M * MQ_TINY_M
+    {
+        return Err("Insufficient Round 1 shares or malformed public ticket");
+    }
+    for &nib in &pub_ticket.w_inv_gf16 {
+        if nib >= 16 {
+            return Err("Non-canonical public ticket matrix nibble");
+        }
     }
     let mut z_sum = vec![0u8; MQ_TINY_M];
     for (i, sh) in shares.iter().enumerate() {
@@ -505,10 +520,12 @@ pub fn aggregate_round1(
             || sh.index > pub_ticket.total_validators
             || sh.z_share_gf256.len() != MQ_TINY_M
         {
+            zeroize_bytes(&mut z_sum);
             return Err("Invalid Round 1 share");
         }
         for other in &shares[i + 1..] {
             if sh.index == other.index {
+                zeroize_bytes(&mut z_sum);
                 return Err("Duplicate Round 1 validator index");
             }
         }
@@ -519,9 +536,19 @@ pub fn aggregate_round1(
 
     let mut z_gf16 = vec![0u8; MQ_TINY_M];
     for r in 0..MQ_TINY_M {
-        z_gf16[r] = gf256_to_gf16_ct(z_sum[r]).ok_or("Byzantine Round 1 share outside GF(16) subfield")?;
+        match gf256_to_gf16_ct(z_sum[r]) {
+            Some(v) => z_gf16[r] = v,
+            None => {
+                zeroize_bytes(&mut z_sum);
+                zeroize_bytes(&mut z_gf16);
+                return Err("Byzantine Round 1 share outside GF(16) subfield");
+            }
+        }
     }
-    Ok(mat_vec_gf16(MQ_TINY_M, &pub_ticket.w_inv_gf16, &z_gf16))
+    let res = mat_vec_gf16(MQ_TINY_M, &pub_ticket.w_inv_gf16, &z_gf16);
+    zeroize_bytes(&mut z_sum);
+    zeroize_bytes(&mut z_gf16);
+    Ok(res)
 }
 
 pub fn round2_partial_sign(
@@ -548,7 +575,8 @@ pub fn round2_partial_sign(
             return Err("Non-canonical oil vector nibble");
         }
     }
-    let qhash = quorum_binding_hash(ticket.slot_id, quorum, msg);
+    let pk_commit = validator.committee_pk.compact_commitment();
+    let qhash = quorum_binding_hash(&pk_commit, ticket.slot_id, quorum, msg);
     if !ct_eq(&qhash, &ticket.bound_quorum_hash) {
         return Err("Quorum or message mismatch between Round 1 and Round 2");
     }
@@ -572,6 +600,7 @@ pub fn round2_partial_sign(
             u_share[base_u + r] = gf256_mul_ct(acc, lambda);
         }
     }
+    zeroize_bytes(&mut y_256);
 
     ticket.r2_consumed = true;
     zeroize_bytes(&mut ticket.v_share_gf256);
@@ -595,8 +624,16 @@ pub fn aggregate_round2_to_signature(
     if committee_pk.variant != MqVariant::Tiny240 {
         return Err("Committee public key must be BastionMQ-512-Tiny");
     }
-    if shares.len() != pub_ticket.threshold as usize || y_sol_gf16.len() != MQ_TINY_K * MQ_TINY_O {
+    if shares.len() != pub_ticket.threshold as usize
+        || pub_ticket.threshold < 2
+        || y_sol_gf16.len() != MQ_TINY_K * MQ_TINY_O
+    {
         return Err("Invalid Round 2 aggregation inputs");
+    }
+    for &nib in y_sol_gf16 {
+        if nib >= 16 {
+            return Err("Non-canonical oil vector nibble");
+        }
     }
     let u_len = MQ_TINY_K * MQ_TINY_V;
     let mut u_sum = vec![0u8; u_len];
@@ -606,10 +643,12 @@ pub fn aggregate_round2_to_signature(
             || sh.index > pub_ticket.total_validators
             || sh.u_share_gf256.len() != u_len
         {
+            zeroize_bytes(&mut u_sum);
             return Err("Invalid Round 2 share");
         }
         for other in &shares[i + 1..] {
             if sh.index == other.index {
+                zeroize_bytes(&mut u_sum);
                 return Err("Duplicate Round 2 validator index");
             }
         }
@@ -620,7 +659,14 @@ pub fn aggregate_round2_to_signature(
 
     let mut u_gf16 = vec![0u8; u_len];
     for idx in 0..u_len {
-        u_gf16[idx] = gf256_to_gf16_ct(u_sum[idx]).ok_or("Byzantine Round 2 share outside GF(16) subfield")?;
+        match gf256_to_gf16_ct(u_sum[idx]) {
+            Some(v) => u_gf16[idx] = v,
+            None => {
+                zeroize_bytes(&mut u_sum);
+                zeroize_bytes(&mut u_gf16);
+                return Err("Byzantine Round 2 share outside GF(16) subfield");
+            }
+        }
     }
 
     let mut s_nibs = vec![0u8; MQ_TINY_K * MQ_TINY_N];
@@ -771,14 +817,9 @@ pub fn preprocess_additive_slot_from_seed(
 
     let mut attempt = 0u32;
     loop {
-        let att_bytes = attempt.to_le_bytes();
         let mut raw_v = vec![0u8; (v_len + 1) / 2];
         let mut raw_r = vec![0u8; (m * m + 1) / 2];
-        bastion_xof_chunks(
-            b"BASTION-ADDMQ-VINEGAR-v17",
-            &[&salt, &slot_bytes, &att_bytes],
-            &mut raw_v,
-        );
+        drbg.fill_bytes(&mut raw_v);
         drbg.fill_bytes(&mut raw_r);
 
         let mut v_vecs = vec![0u8; v_len];
@@ -862,6 +903,14 @@ pub fn additive_sign_committee(
         return Err("Validator and slot ticket count mismatch");
     }
     let pk = &validators[0].committee_pk;
+    if pk.variant != MqVariant::Tiny240 {
+        return Err("Additive committee public key must be BastionMQ-512-Tiny");
+    }
+    for &nib in &pub_ticket.w_inv_gf16 {
+        if nib >= 16 {
+            return Err("Non-canonical public ticket matrix nibble");
+        }
+    }
     let pk_commit = pk.compact_commitment();
     let mut seen = vec![false; validators.len()];
     for (val, tkt) in validators.iter().zip(tickets.iter()) {
