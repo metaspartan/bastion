@@ -1,7 +1,7 @@
 use crate::ct::{
     ct_barrier_u16, ct_barrier_u32, ct_barrier_u64, ct_barrier_u8, ct_eq, ct_eq_mask_u8,
-    ct_eq_mask_usize, ct_select, ct_sort_u64, zeroize_bytes, zeroize_i32, zeroize_u16,
-    zeroize_u64,
+    ct_eq_mask_usize, ct_select, ct_sort_u64, fresh_mask_seed, zeroize_bytes, zeroize_i32,
+    zeroize_u16, zeroize_u64,
 };
 use crate::hash::{bastion_hash_512_chunks, bastion_xof_chunks};
 use crate::rng::fill_os_random;
@@ -110,6 +110,11 @@ fn f3_from_centered_i32_ct(v: i32) -> i8 {
     (r as i32 - (3 & is_two)) as i8
 }
 
+#[inline(never)]
+pub fn f3_from_centered_i32_ct_for_audit(v: i32) -> i8 {
+    f3_from_centered_i32_ct(v)
+}
+
 #[inline(always)]
 fn f3_add_ct(a: i8, b: i8) -> i8 {
     let s = (a as i32) + (b as i32);
@@ -128,6 +133,11 @@ fn fq_round3_idx_ct(a: u16) -> u16 {
     let c = fq_to_centered_ct(a);
     let s = (c + 5986) as u32;
     ((s as u64 * MU_3) >> 32) as u16
+}
+
+#[inline(never)]
+pub fn fq_round3_idx_ct_for_audit(a: u16) -> u16 {
+    fq_round3_idx_ct(a)
 }
 
 #[inline(always)]
@@ -676,7 +686,9 @@ pub fn encaps(
     pk.validate()?;
     let mut seed = [0u8; 64];
     fill_os_random(&mut seed)?;
-    Ok(encaps_from_seed(pk, seed))
+    let out = encaps_from_seed(pk, seed);
+    zeroize_bytes(&mut seed);
+    Ok(out)
 }
 
 pub fn decaps(sk: &PrimeKemSecretKey, ct: &PrimeKemCiphertext) -> [u8; PRIME_SS_BYTES] {
@@ -696,16 +708,58 @@ pub fn decaps(sk: &PrimeKemSecretKey, ct: &PrimeKemCiphertext) -> [u8; PRIME_SS_
         c_poly[i] = fq_from_round3_idx_ct(idxs[i]);
     }
     zeroize_u16(&mut idxs);
-    let mut cf = poly_mul_fq_small(&c_poly, &sk.f);
+
+    let mut mask_seed = fresh_mask_seed(b"BASTION-PRIMEKEM-DPA-v18", &sk.z_rej, &ct_hash);
+    let mut raw_qmask = vec![0u8; PRIME_P * 4];
+    bastion_xof_chunks(b"BASTION-PRIMEKEM-QMASK-v18", &[&mask_seed], &mut raw_qmask);
+    let mut c0 = [0u16; PRIME_P];
+    let mut c1 = [0u16; PRIME_P];
+    for i in 0..PRIME_P {
+        let off = i * 4;
+        let u = u32::from_le_bytes([
+            raw_qmask[off],
+            raw_qmask[off + 1],
+            raw_qmask[off + 2],
+            raw_qmask[off + 3],
+        ]);
+        let mq = fq_mod_ct(u as u64);
+        c0[i] = fq_sub_ct(c_poly[i], mq);
+        c1[i] = mq;
+    }
+    zeroize_bytes(&mut raw_qmask);
     zeroize_u16(&mut c_poly);
+
+    let mut cf0 = poly_mul_fq_small(&c0, &sk.f);
+    let mut cf1 = poly_mul_fq_small(&c1, &sk.f);
+    zeroize_u16(&mut c0);
+    zeroize_u16(&mut c1);
     let mut e3 = [0i8; PRIME_P];
     for i in 0..PRIME_P {
-        let three_cf = fq_add_ct(fq_add_ct(cf[i], cf[i]), cf[i]);
+        let cf_i = fq_add_ct(cf0[i], cf1[i]);
+        let three_cf = fq_add_ct(fq_add_ct(cf_i, cf_i), cf_i);
         e3[i] = f3_from_centered_i32_ct(fq_to_centered_ct(three_cf));
     }
-    zeroize_u16(&mut cf);
-    let mut r_rec = poly_mul_f3(&e3, &sk.g_inv_f3);
+    zeroize_u16(&mut cf0);
+    zeroize_u16(&mut cf1);
+
+    let mut e1 = sample_uniform_f3(b"BASTION-PRIMEKEM-F3MASK-v18", &mask_seed, 0);
+    zeroize_bytes(&mut mask_seed);
+    let mut e0 = [0i8; PRIME_P];
+    for i in 0..PRIME_P {
+        e0[i] = f3_sub_ct(e3[i], e1[i]);
+    }
     zeroize_i8(&mut e3);
+
+    let mut r0 = poly_mul_f3(&e0, &sk.g_inv_f3);
+    let mut r1 = poly_mul_f3(&e1, &sk.g_inv_f3);
+    zeroize_i8(&mut e0);
+    zeroize_i8(&mut e1);
+    let mut r_rec = [0i8; PRIME_P];
+    for i in 0..PRIME_P {
+        r_rec[i] = f3_add_ct(r0[i], r1[i]);
+    }
+    zeroize_i8(&mut r0);
+    zeroize_i8(&mut r1);
     let mut weight = 0usize;
     for &x in &r_rec {
         weight += (x & 1) as usize;

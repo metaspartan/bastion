@@ -686,6 +686,8 @@ pub fn encaps_from_seed(pk: &CodePublicKey, mut m: [u8; 64]) -> (CodeCiphertext,
 }
 
 pub fn decaps(sk: &CodeSecretKey, ct: &CodeCiphertext) -> [u8; 64] {
+    assert_eq!(sk.y_pos.len(), PARAM_OMEGA);
+    assert!(sk.y_pos.iter().all(|&p| p < PARAM_P));
     let pk_bytes = sk.pk.to_bytes();
     let pk_hash = bastion_hash_512_chunks(b"BASTION-CODE-PKH-v12", &[&pk_bytes]);
     let mut m_prime = pke_decrypt(sk, &ct.u_bytes, &ct.v_bytes);
@@ -695,7 +697,8 @@ pub fn decaps(sk: &CodeSecretKey, ct: &CodeCiphertext) -> [u8; 64] {
     let ok_u = ct_eq(&u_prime, &ct.u_bytes) as u8;
     let ok_v = ct_eq(&v_prime, &ct.v_bytes) as u8;
     let ok_pad = (tail_padding_valid(&ct.u_bytes) as u8) & ((ct.v_bytes.len() == CODE_V_BYTES) as u8);
-    let valid = ct_barrier_u8(ok_u & ok_v & ok_pad) == 1;
+    let ok_pk = sk.pk.validate().is_ok() as u8;
+    let valid = ct_barrier_u8(ok_u & ok_v & ok_pad & ok_pk) == 1;
 
     let ct_bytes = ct.to_bytes();
     let mut ss_real = bastion_hash_512_chunks(b"BASTION-CODE-SS-v12", &[&m_prime, &ct_bytes, &pk_hash]);

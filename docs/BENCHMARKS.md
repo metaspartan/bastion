@@ -45,40 +45,40 @@ Measured on x86_64 hardware using `cargo build --release --workspace` and `./tar
 | `BastionPlainLWE` Total Wire *(PK + CT)* | 131,648 B | 98,496 B | 68,856 B | 67,146 B | **67,030 B** *(24D $\Lambda_{24}$ + r9410)* | **-49.1% (-64.6 KB)** |
 | `BastionKEM-512` Combined Wire (`PK + CT`) | 180,866 B | 166,283 B | 136,226 B | 134,452 B | **134,336 B** | **-25.7% (-46.5 KB)** |
 
-## 3. Constant-Time `dudect` Welch's $t$-Test & `-O3` ASM Gate (`bastion timing-audit`, v18.0.0 Sweep 32)
+## 3. Constant-Time `dudect` Welch's $t$-Test & `-O3` ASM Gate (`bastion timing-audit`, v18.0.0 Sweep 33)
 
-All **28 constant-time primitives** (including `armor_b64_secret_zero_vs_random`, `prime_kem_decaps_valid_vs_invalid`, `prime_kem_decaps_valid_vs_malformed_coeff`, `f512_mul`, `radix9410_pack_ct`, `f4_to_f256_ct`, `f496_mul`, `f16_to_f256_ct`, and the 24D Leech Lattice $\Lambda_{24}$ decoder `leech24_decode_ct`) pass `dudect` Welch's t-test (**`max |t| = 1.736 < 4.5`** via randomized interleaved pairs), and `python3 analysis/asm_sidechannel_audit.py` verifies **0 secret `DIV`/`IDIV` across all `477` audited secret-handling functions (with 0 cryptographic `DIV` whitelists), 0 secret variable shifts (`shl/shr %cl,`) across 33 matched targets, 20/20 mandatory zero-branch targets with 0 missing symbols (`ct_bit_u64`, `ct_b64_encode_6bit_for_audit`, `ct_b64_decode_char_for_audit`, `ct_mod_u32_for_audit`, `ct_eq_mask_u16_for_audit`, `ct_lt_mask_u64_for_audit`, `ct_abs_i32_for_audit`, `leech24_decode_ct`, `fq_inv_ct`, `fq_mod_ct_for_audit`, `gf16_to_gf256_ct_for_audit`, `gf256_inv_ct`, `gf16_inv_ct`, `gf256_mul_ct_for_audit`, `gf16_mul_ct_for_audit`, `f4_mul_ct_for_audit`, `f4_to_f256_ct`, `f16_to_f256_ct`, `compress_ct_9410`, `decompress_ct_9410`), and 0 dead-store-eliminated zeroize calls** in emitted `-O3` x86_64 machine code.
+All **28 constant-time primitives** (including `armor_b64_secret_zero_vs_random`, DPA-masked `prime_kem_decaps_valid_vs_invalid`, `prime_kem_decaps_valid_vs_malformed_coeff`, `f512_mul`, `radix9410_pack_ct`, `f4_to_f256_ct`, `f496_mul`, `f16_to_f256_ct`, and the 24D Leech Lattice $\Lambda_{24}$ decoder `leech24_decode_ct`) pass `dudect` Welch's t-test (**`max |t| = 1.503 < 4.5`** via randomized interleaved pairs), and `python3 analysis/asm_sidechannel_audit.py` verifies **0 secret `DIV`/`IDIV` across all `485` audited secret-handling functions (with 0 cryptographic `DIV` whitelists), 0 secret variable shifts (`shl/shr %cl,`) across 38 matched targets, 24/24 mandatory zero-branch targets with 0 missing symbols (`bgf_threshold_for_audit`, `ct_ge_u16_for_audit`, `fq_round3_idx_ct_for_audit`, `f3_from_centered_i32_ct_for_audit`, `ct_bit_u64`, `ct_b64_encode_6bit_for_audit`, `ct_b64_decode_char_for_audit`, `ct_mod_u32_for_audit`, `ct_eq_mask_u16_for_audit`, `ct_lt_mask_u64_for_audit`, `ct_abs_i32_for_audit`, `leech24_decode_ct`, `fq_inv_ct`, `fq_mod_ct_for_audit`, `gf16_to_gf256_ct_for_audit`, `gf256_inv_ct`, `gf16_inv_ct`, `gf256_mul_ct_for_audit`, `gf16_mul_ct_for_audit`, `f4_mul_ct_for_audit`, `f4_to_f256_ct`, `f16_to_f256_ct`, `compress_ct_9410`, `decompress_ct_9410`), and 0 dead-store-eliminated zeroize calls** in emitted `-O3` x86_64 machine code.
 
 | Primitive Tested | Class 0 vs. Class 1 | Welch's $t$-Statistic | Pass (`|t| < 4.5`) |
 | :--- | :--- | :---: | :---: |
-| `ct_gf16_mul` | `0x00 * 0x01` vs `0x0F * random_hi` | `-0.084` | ✅ |
-| `ct_gf16_inv` | `0x01` vs `random_odd_hi` | `-0.210` | ✅ |
-| `ct_gf256_mul` | `0x00 * 0x01` vs `0xFF * random_hi` | `-0.781` | ✅ |
-| `ct_gf256_inv` | `0x01` vs `random_odd_hi` | `0.250` | ✅ |
-| `f264_mul` ($\mathbb{F}_{2^{264}}$) | all-zero vs all-`0xFF` | `0.050` | ✅ |
-| `f496_mul` ($\mathbb{F}_{2^{496}}$) | all-zero vs all-`0xFF` | `-0.304` | ✅ |
-| `f512_mul` ($\mathbb{F}_{2^{512}}$) | all-zero vs all-`0xFF` | `-0.580` | ✅ |
-| `f520_mul` ($\mathbb{F}_{2^{520}}$) | all-zero vs all-`0xFF` | `-1.718` | ✅ |
-| `ct_eq` (64 B) | equal vs diff at byte 0 | `-0.539` | ✅ |
-| `rs_decode_block_ct` (`RS(126,64)`) | 0 errors vs 31 errors | `0.947` | ✅ |
-| `mq_solve_linear_ct` | early pivots vs late pivots | `-0.017` | ✅ |
-| `ct_sort_usize` (558) | ascending vs descending | `-0.155` | ✅ |
-| `bike_rotate_oblivious` | shift `0` vs shift `131,071` | `-0.097` | ✅ |
-| `code_sparse_to_words` | low indices vs high indices | `0.770` | ✅ |
-| `bike_positions_to_poly` | low indices vs high indices | `0.222` | ✅ |
-| `code_sample_fixed_weight` | seed A vs seed B | `-0.037` | ✅ |
-| `bike_sample_error_pair` | seed A vs seed B | `1.464` | ✅ |
-| `zkp_sample_secret_vector` | seed A vs seed B | `0.898` | ✅ |
-| `leech24_lattice_decode_ct` (24D $\Lambda_{24}$) | zero codeword vs multi-spike noisy 108-bit codeword | `0.022` | ✅ |
-| `radix9410_pack_ct` (66-bit Barrett) | all-zero vs all-`0xFFFF` | `0.994` | ✅ |
-| `f16_to_f256_ct` ($\mathbb{F}_{16} \hookrightarrow \mathbb{F}_{2^8}$) | `0x00` vs random high nibbles | `-0.436` | ✅ |
-| `f4_to_f256_ct` ($\mathbb{F}_4 \hookrightarrow \mathbb{F}_{2^8}$) | `0x00` vs random high pairs | `0.310` | ✅ |
-| `BastionCode-512` `decaps` | valid CT vs corrupted CT (FO reject) | `-1.238` | ✅ |
-| `BastionPlainLWE-1856` `decaps` | valid CT vs corrupted CT (FO reject) | `-1.736` | ✅ |
-| `BastionBIKE-512` `decaps` | valid CT vs corrupted CT (BGF + FO reject) | `-0.332` | ✅ |
-| `BastionPrimeKEM-512` `decaps` (valid vs bitflip) | valid CT vs bit-flipped CT (FO reject) | `0.094` | ✅ |
-| `BastionPrimeKEM-512` `decaps` (valid vs malformed) | valid CT vs out-of-range `0xFFF` coeff + trailing nibble | `0.827` | ✅ |
-| `armor::base64` (PEM secret key) | all-zero vs high-entropy 64 B secret key | `0.796` | ✅ |
+| `ct_gf16_mul` | `0x00 * 0x01` vs `0x0F * random_hi` | `-1.140` | ✅ |
+| `ct_gf16_inv` | `0x01` vs `random_odd_hi` | `-0.485` | ✅ |
+| `ct_gf256_mul` | `0x00 * 0x01` vs `0xFF * random_hi` | `-1.503` | ✅ |
+| `ct_gf256_inv` | `0x01` vs `random_odd_hi` | `0.927` | ✅ |
+| `f264_mul` ($\mathbb{F}_{2^{264}}$) | all-zero vs all-`0xFF` | `0.239` | ✅ |
+| `f496_mul` ($\mathbb{F}_{2^{496}}$) | all-zero vs all-`0xFF` | `-1.331` | ✅ |
+| `f512_mul` ($\mathbb{F}_{2^{512}}$) | all-zero vs all-`0xFF` | `0.857` | ✅ |
+| `f520_mul` ($\mathbb{F}_{2^{520}}$) | all-zero vs all-`0xFF` | `1.038` | ✅ |
+| `ct_eq` (64 B) | equal vs diff at byte 0 | `0.655` | ✅ |
+| `rs_decode_block_ct` (`RS(126,64)`) | 0 errors vs 31 errors | `-0.416` | ✅ |
+| `mq_solve_linear_ct` | early pivots vs late pivots | `-0.966` | ✅ |
+| `ct_sort_usize` (558) | ascending vs descending | `-1.464` | ✅ |
+| `bike_rotate_oblivious` | shift `0` vs shift `131,071` | `-0.383` | ✅ |
+| `code_sparse_to_words` | low indices vs high indices | `-0.624` | ✅ |
+| `bike_positions_to_poly` | low indices vs high indices | `0.228` | ✅ |
+| `code_sample_fixed_weight` | seed A vs seed B | `-0.264` | ✅ |
+| `bike_sample_error_pair` | seed A vs seed B | `-1.364` | ✅ |
+| `zkp_sample_secret_vector` | seed A vs seed B | `1.040` | ✅ |
+| `leech24_lattice_decode_ct` (24D $\Lambda_{24}$) | zero codeword vs multi-spike noisy 108-bit codeword | `-1.453` | ✅ |
+| `radix9410_pack_ct` (66-bit Barrett) | all-zero vs all-`0xFFFF` | `-1.007` | ✅ |
+| `f16_to_f256_ct` ($\mathbb{F}_{16} \hookrightarrow \mathbb{F}_{2^8}$) | `0x00` vs random high nibbles | `-0.906` | ✅ |
+| `f4_to_f256_ct` ($\mathbb{F}_4 \hookrightarrow \mathbb{F}_{2^8}$) | `0x00` vs random high pairs | `-0.126` | ✅ |
+| `BastionCode-512` `decaps` | valid CT vs corrupted CT (FO reject) | `-0.870` | ✅ |
+| `BastionPlainLWE-1856` `decaps` | valid CT vs corrupted CT (FO reject) | `0.919` | ✅ |
+| `BastionBIKE-512` `decaps` | valid CT vs corrupted CT (BGF + FO reject) | `-0.425` | ✅ |
+| `BastionPrimeKEM-512` `decaps` (DPA-masked, valid vs bitflip) | valid CT vs bit-flipped CT (FO reject) | `-0.466` | ✅ |
+| `BastionPrimeKEM-512` `decaps` (DPA-masked, valid vs malformed) | valid CT vs out-of-range `0xFFF` coeff + trailing nibble | `-0.634` | ✅ |
+| `armor::base64` (PEM secret key) | all-zero vs high-entropy 64 B secret key | `0.641` | ✅ |
 
 ## 4. Reproducing Benchmarks & Timing Audit
 

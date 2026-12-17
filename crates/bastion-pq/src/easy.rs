@@ -99,12 +99,33 @@ pub fn generate_signing_keypair() -> Result<(MqPublicKey, MqSecretKey), BastionE
     Ok(mq_sig::keygen_tiny_from_seed(*seed.as_bytes()))
 }
 
-pub fn sign_tiny_framed(sk: &MqSecretKey, msg: &[u8]) -> Result<Vec<u8>, BastionError> {
-    if sk.variant != MqVariant::Tiny240 {
+fn validate_mq_tiny_sk(sk: &MqSecretKey) -> Result<(), BastionError> {
+    if sk.variant != MqVariant::Tiny240
+        || sk.pk.variant != MqVariant::Tiny240
+        || sk.o_mat.len() != mq_sig::MQ_TINY_V * mq_sig::MQ_TINY_O
+        || sk.l_mat.len() != mq_sig::MQ_TINY_V * mq_sig::MQ_TINY_O
+    {
         return Err(BastionError::KeyParseError);
     }
     MqPublicKey::from_bytes_variant(MqVariant::Tiny240, &sk.pk.to_bytes())
         .map_err(|_| BastionError::KeyParseError)?;
+    Ok(())
+}
+
+fn validate_bike_sk(sk: &BikeSecretKey) -> Result<(), BastionError> {
+    sk.pk.validate().map_err(|_| BastionError::KeyParseError)?;
+    if sk.h0_pos.len() != mdpc_kem::BIKE_D
+        || sk.h1_pos.len() != mdpc_kem::BIKE_D
+        || sk.h0_pos.iter().any(|&p| p >= mdpc_kem::BIKE_R)
+        || sk.h1_pos.iter().any(|&p| p >= mdpc_kem::BIKE_R)
+    {
+        return Err(BastionError::KeyParseError);
+    }
+    Ok(())
+}
+
+pub fn sign_tiny_framed(sk: &MqSecretKey, msg: &[u8]) -> Result<Vec<u8>, BastionError> {
+    validate_mq_tiny_sk(sk)?;
     let rand = SecretBytes::<64>::random()?;
     let mut transcript = Vec::with_capacity(4 + msg.len());
     transcript.extend_from_slice(&SIGNED_MSG_MAGIC);
@@ -161,12 +182,8 @@ pub fn seal_box(
     aad: &[u8],
     plaintext: &[u8],
 ) -> Result<Vec<u8>, BastionError> {
-    if sender_sk.variant != MqVariant::Tiny240 {
-        return Err(BastionError::KeyParseError);
-    }
+    validate_mq_tiny_sk(sender_sk)?;
     recipient_pk.validate().map_err(|_| BastionError::KeyParseError)?;
-    MqPublicKey::from_bytes_variant(MqVariant::Tiny240, &sender_sk.pk.to_bytes())
-        .map_err(|_| BastionError::KeyParseError)?;
     let m_seed = SecretBytes::<64>::random()?;
     let nonce_sec = SecretBytes::<32>::random()?;
     let sig_rand = SecretBytes::<64>::random()?;
@@ -205,7 +222,7 @@ pub fn open_box(
     if sender_pk.variant != MqVariant::Tiny240 {
         return Err(BastionError::KeyParseError);
     }
-    recipient_sk.pk.validate().map_err(|_| BastionError::KeyParseError)?;
+    validate_bike_sk(recipient_sk)?;
     MqPublicKey::from_bytes_variant(MqVariant::Tiny240, &sender_pk.to_bytes())
         .map_err(|_| BastionError::KeyParseError)?;
     let hdr_len = 4 + mdpc_kem::BIKE_CT_BYTES + 32;
@@ -460,7 +477,7 @@ pub fn open_fortress(
 
 pub fn verify_bike_keypair_pct(pk: &BikePublicKey, sk: &BikeSecretKey) -> Result<(), BastionError> {
     pk.validate().map_err(|_| BastionError::KeyParseError)?;
-    sk.pk.validate().map_err(|_| BastionError::KeyParseError)?;
+    validate_bike_sk(sk)?;
     let seed = SecretBytes::<64>::random()?;
     let (ct, mut ss_enc) = mdpc_kem::encaps_from_seed(pk, *seed.as_bytes());
     let mut ss_dec = mdpc_kem::decaps(sk, &ct);
@@ -477,9 +494,10 @@ pub fn verify_mq_tiny_keypair_pct(
     pk: &MqPublicKey,
     sk: &MqSecretKey,
 ) -> Result<(), BastionError> {
-    if pk.variant != MqVariant::Tiny240 || sk.variant != MqVariant::Tiny240 {
+    if pk.variant != MqVariant::Tiny240 {
         return Err(BastionError::KeyParseError);
     }
+    validate_mq_tiny_sk(sk)?;
     MqPublicKey::from_bytes_variant(MqVariant::Tiny240, &pk.to_bytes())
         .map_err(|_| BastionError::KeyParseError)?;
     let rand = SecretBytes::<64>::random()?;
@@ -598,6 +616,21 @@ pub fn run_power_on_self_test() -> Result<(), BastionError> {
                 return Err(BastionError::SelfTestFailed);
             }
         }
+    }
+    let armor_vec = [0x00u8, 0x10, 0x83, 0x55, 0xAA, 0xFF, 0x7E];
+    let mut armor_pem = crate::armor::try_encode_pem("BASTION POST KEY", &armor_vec)
+        .map_err(|_| BastionError::SelfTestFailed)?;
+    let mut armor_dec = crate::armor::decode_pem("BASTION POST KEY", &armor_pem)
+        .map_err(|_| BastionError::SelfTestFailed)?;
+    let armor_ok = ct_eq(&armor_dec, &armor_vec)
+        && crate::armor::decode_pem("WRONG LABEL", &armor_pem).is_err()
+        && crate::armor::base64_decode("AB==").is_err();
+    unsafe {
+        zeroize_bytes(armor_pem.as_bytes_mut());
+    }
+    zeroize_bytes(&mut armor_dec);
+    if !armor_ok {
+        return Err(BastionError::SelfTestFailed);
     }
     #[cfg(feature = "plain-lwe")]
     {

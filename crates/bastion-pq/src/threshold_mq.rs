@@ -361,10 +361,12 @@ pub fn preprocess_slot_from_seed(
     let v_len = MQ_TINY_K * MQ_TINY_V;
     let slot_bytes = slot_id.to_le_bytes();
     let salt = bastion_hash_512_chunks(b"BASTION-THRMQ-SLOT-SALT-v17", &[&seed, &slot_bytes]);
-    let mut drbg = BastionDrbg::from_seed(bastion_hash_512_chunks(
+    let mut drbg_seed = bastion_hash_512_chunks(
         b"BASTION-THRMQ-SLOT-DRBG-v17",
         &[&seed, &slot_bytes],
-    ));
+    );
+    let mut drbg = BastionDrbg::from_seed(drbg_seed);
+    zeroize_bytes(&mut drbg_seed);
     zeroize_bytes(&mut seed);
 
     let mut attempt = 0u32;
@@ -453,8 +455,16 @@ pub fn round1_partial_sign(
         || validator.threshold != pub_ticket.threshold
         || validator.total_validators != pub_ticket.total_validators
         || pub_ticket.w_inv_gf16.len() != MQ_TINY_M * MQ_TINY_M
+        || validator.committee_pk.variant != MqVariant::Tiny240
+        || MqPublicKey::from_bytes_variant(MqVariant::Tiny240, &validator.committee_pk.to_bytes())
+            .is_err()
     {
         return Err("Validator or slot ticket mismatch");
+    }
+    for &nib in &pub_ticket.w_inv_gf16 {
+        if nib >= 16 {
+            return Err("Non-canonical public ticket matrix nibble");
+        }
     }
     if ticket.r1_consumed {
         return Err("Slot ticket Round 1 already consumed");
@@ -809,10 +819,12 @@ pub fn preprocess_additive_slot_from_seed(
     let v_len = MQ_TINY_K * MQ_TINY_V;
     let slot_bytes = slot_id.to_le_bytes();
     let salt = bastion_hash_512_chunks(b"BASTION-ADDMQ-SLOT-SALT-v17", &[&seed, &slot_bytes]);
-    let mut drbg = BastionDrbg::from_seed(bastion_hash_512_chunks(
+    let mut drbg_seed = bastion_hash_512_chunks(
         b"BASTION-ADDMQ-SLOT-DRBG-v17",
         &[&seed, &slot_bytes],
-    ));
+    );
+    let mut drbg = BastionDrbg::from_seed(drbg_seed);
+    zeroize_bytes(&mut drbg_seed);
     zeroize_bytes(&mut seed);
 
     let mut attempt = 0u32;
@@ -903,8 +915,10 @@ pub fn additive_sign_committee(
         return Err("Validator and slot ticket count mismatch");
     }
     let pk = &validators[0].committee_pk;
-    if pk.variant != MqVariant::Tiny240 {
-        return Err("Additive committee public key must be BastionMQ-512-Tiny");
+    if pk.variant != MqVariant::Tiny240
+        || MqPublicKey::from_bytes_variant(MqVariant::Tiny240, &pk.to_bytes()).is_err()
+    {
+        return Err("Additive committee public key must be valid BastionMQ-512-Tiny");
     }
     for &nib in &pub_ticket.w_inv_gf16 {
         if nib >= 16 {
@@ -1048,8 +1062,13 @@ pub fn sign_block_batch_entry(
     block_salt: &[u8; 64],
     msg: &[u8],
 ) -> Result<[u8; BATCH_MQ_ENTRY_BYTES], &'static str> {
-    if sk.variant != MqVariant::Tiny240 {
-        return Err("Block batch compression requires BastionMQ-512-Tiny");
+    if sk.variant != MqVariant::Tiny240
+        || sk.pk.variant != MqVariant::Tiny240
+        || sk.o_mat.len() != MQ_TINY_V * MQ_TINY_O
+        || sk.l_mat.len() != MQ_TINY_V * MQ_TINY_O
+        || MqPublicKey::from_bytes_variant(MqVariant::Tiny240, &sk.pk.to_bytes()).is_err()
+    {
+        return Err("Block batch compression requires valid BastionMQ-512-Tiny secret key");
     }
     let signer_salt = derive_block_signer_salt(block_salt, &sk.pk, msg);
     let full_sig = sign_with_salt_tiny(sk, msg, signer_salt);
@@ -1124,8 +1143,13 @@ pub fn sign_block_batch_ultra_entry(
     block_salt: &[u8; 64],
     msg: &[u8],
 ) -> Result<[u8; BATCH_MQ_ULTRA_ENTRY_BYTES], &'static str> {
-    if sk.variant != MqVariant::Ultra368 {
-        return Err("Ultra block batch compression requires BastionMQ-512-Ultra");
+    if sk.variant != MqVariant::Ultra368
+        || sk.pk.variant != MqVariant::Ultra368
+        || sk.o_mat.len() != mq_sig::MQ_ULTRA_V * mq_sig::MQ_ULTRA_O
+        || sk.l_mat.len() != mq_sig::MQ_ULTRA_V * mq_sig::MQ_ULTRA_O
+        || MqPublicKey::from_bytes_variant(MqVariant::Ultra368, &sk.pk.to_bytes()).is_err()
+    {
+        return Err("Ultra block batch compression requires valid BastionMQ-512-Ultra secret key");
     }
     let signer_salt = derive_block_signer_salt(block_salt, &sk.pk, msg);
     let full_sig = sign_with_salt_ultra(sk, msg, signer_salt);

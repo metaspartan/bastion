@@ -564,11 +564,21 @@ fn bgf_threshold(s_weight: usize) -> u16 {
     BGF_T_MIN.wrapping_add((q + add_one) as u16)
 }
 
+#[inline(never)]
+pub fn bgf_threshold_for_audit(s_weight: usize) -> u16 {
+    bgf_threshold(s_weight)
+}
+
 #[inline]
 fn ct_ge_u16(a: u16, b: u16) -> u64 {
     let diff = (ct_barrier_u64(a as u64)).wrapping_sub(ct_barrier_u64(b as u64));
     let borrow = (diff >> 63) & 1;
     ct_barrier_u64(1u64 ^ borrow)
+}
+
+#[inline(never)]
+pub fn ct_ge_u16_for_audit(a: u16, b: u16) -> u64 {
+    ct_ge_u16(a, b)
 }
 
 fn update_syndrome(s_orig: &[u64], e0: &[u64], e1: &[u64], h0_pos: &[usize], h1_pos: &[usize]) -> Vec<u64> {
@@ -840,6 +850,8 @@ pub fn encaps_from_seed(pk: &BikePublicKey, mut m_seed: [u8; 64]) -> (BikeCipher
 pub fn decaps(sk: &BikeSecretKey, ct: &BikeCiphertext) -> [u8; BIKE_SS_BYTES] {
     assert_eq!(sk.h0_pos.len(), BIKE_D);
     assert_eq!(sk.h1_pos.len(), BIKE_D);
+    assert!(sk.h0_pos.iter().all(|&p| p < BIKE_R));
+    assert!(sk.h1_pos.iter().all(|&p| p < BIKE_R));
     let mut mask_seed = fresh_mask_seed(b"BASTION-BIKE-DPA-MASK-v9", &sk.sigma, &ct.c0_bytes);
     let mut raw_mask = vec![0u8; BIKE_R_BYTES];
     bastion_xof_chunks(b"BASTION-BIKE-DPA-POLY-v9", &[&mask_seed], &mut raw_mask);
