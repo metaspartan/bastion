@@ -59,9 +59,9 @@ impl<const N: usize> SecretBytes<N> {
     }
 
     pub fn random() -> Result<Self, BastionError> {
-        let mut buf = [0u8; N];
-        rng::fill_os_random(&mut buf).map_err(|_| BastionError::RngFailure)?;
-        Ok(Self { inner: buf })
+        let mut s = Self { inner: [0u8; N] };
+        rng::fill_os_random(&mut s.inner).map_err(|_| BastionError::RngFailure)?;
+        Ok(s)
     }
 
     pub fn as_bytes(&self) -> &[u8; N] {
@@ -139,6 +139,11 @@ fn validate_dual_code_sk(sk: &ZeroLatticeKemSecretKey) -> Result<(), BastionErro
     sk.pk.validate().map_err(|_| BastionError::KeyParseError)?;
     validate_code_sk(&sk.code_sk)?;
     validate_bike_sk(&sk.bike_sk)?;
+    if !ct_eq(&sk.pk.bike_pk.h_bytes, &sk.bike_sk.pk.h_bytes)
+        || !ct_eq(&sk.pk.code_pk.to_bytes(), &sk.code_sk.pk.to_bytes())
+    {
+        return Err(BastionError::KeyParseError);
+    }
     Ok(())
 }
 
@@ -149,6 +154,9 @@ fn validate_tri_kem_sk(sk: &TriKemSecretKey) -> Result<(), BastionError> {
     validate_bike_sk(&sk.bike_sk)?;
     if sk.plwe_sk.s_mat.len() != plain_lwe_kem::PLWE_N * plain_lwe_kem::PLWE_NBAR
         || sk.plwe_sk.pk.validate().is_err()
+        || !ct_eq(&sk.pk.bike_pk.h_bytes, &sk.bike_sk.pk.h_bytes)
+        || !ct_eq(&sk.pk.code_pk.to_bytes(), &sk.code_sk.pk.to_bytes())
+        || !ct_eq(&sk.pk.plwe_pk.to_bytes(), &sk.plwe_sk.pk.to_bytes())
     {
         return Err(BastionError::KeyParseError);
     }

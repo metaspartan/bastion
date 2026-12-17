@@ -682,7 +682,9 @@ fn solve_linear_gf16_ct(m: usize, cols: usize, mat_a: &[u8], rhs: &[u8]) -> Opti
     let stride = cols + 1;
     let mut aug = vec![0u8; m * stride];
     for r in 0..m {
-        aug[r * stride..r * stride + cols].copy_from_slice(&mat_a[r * cols..(r + 1) * cols]);
+        for c in 0..cols {
+            aug[r * stride + c] = mat_a[r * cols + c] & 0x0F;
+        }
         aug[r * stride + cols] = rhs[r] & 0x0F;
     }
 

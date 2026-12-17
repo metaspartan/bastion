@@ -3191,3 +3191,58 @@ fn adv_sweep37_zkpsd_syndrome_fault_kem_canon_and_pem_guards() {
         }
     }
 }
+
+#[test]
+fn adv_sweep38_prime_ct_guard_mq_nibble_and_easy_consistency() {
+    use bastion_pq::{blake3, dual_code_kem, easy, hybrid_sig, mq_sig};
+
+    let mat_clean = [0x00u8, 0x01, 0x01, 0x00];
+    let mat_dirty = [0x10u8, 0xF1, 0xA1, 0xE0];
+    let rhs = [0x05u8, 0x09];
+    let sol_clean = mq_sig::solve_linear_gf16_ct_for_audit(2, 2, &mat_clean, &rhs).unwrap();
+    let sol_dirty = mq_sig::solve_linear_gf16_ct_for_audit(2, 2, &mat_dirty, &rhs).unwrap();
+    assert_eq!(sol_clean, vec![0x09, 0x05]);
+    assert_eq!(sol_dirty, sol_clean);
+
+    let (_vpk, mut vsk) = dual_code_kem::keygen_from_seed([0xA1u8; 64]);
+    let (spk, _ssk) = hybrid_sig::keygen_from_seed([0xA2u8; 64]);
+    vsk.pk.bike_pk.h_bytes[0] ^= 0x01;
+    assert_eq!(
+        easy::open_vault(&vsk, &spk, b"aad", &[0u8; 16]),
+        Err(easy::BastionError::KeyParseError)
+    );
+
+    #[cfg(feature = "plain-lwe")]
+    {
+        use bastion_pq::{prime_kem, tri_kem};
+        let (_tpk, mut tsk) = tri_kem::keygen_from_seed([0xA3u8; 64]);
+        tsk.pk.plwe_pk.seed_a[0] ^= 0x01;
+        assert_eq!(
+            easy::open_fortress(&tsk, &spk, b"aad", &[0u8; 16]),
+            Err(easy::BastionError::KeyParseError)
+        );
+
+        for x in i8::MIN..=i8::MAX {
+            let expected = if x == -1 || x == 0 || x == 1 { 1u8 } else { 0u8 };
+            assert_eq!(prime_kem::check_f3_elem_ct_for_audit(x), expected);
+        }
+        let (ppk, mut psk) = prime_kem::keygen_from_seed([0xA4u8; 64]);
+        let (pct, ss_ok) = prime_kem::encaps_from_seed(&ppk, [0xA5u8; 64]);
+        assert_eq!(prime_kem::decaps(&psk, &pct), ss_ok);
+        psk.f[10] = 2;
+        assert_ne!(prime_kem::decaps(&psk, &pct), ss_ok);
+    }
+
+    let r1 = easy::SecretBytes::<64>::random().unwrap();
+    let r2 = easy::SecretBytes::<64>::random().unwrap();
+    assert_ne!(r1, r2);
+
+    let big_input: Vec<u8> = (0..10_000usize).map(|i| ((i * 73 + 19) & 0xFF) as u8).collect();
+    let mut h = blake3::Blake3Hasher::new();
+    h.update(&big_input[..3000]);
+    h.update(&big_input[3000..]);
+    let mut out_stream = [0u8; 64];
+    h.finalize_xof(&mut out_stream);
+    let out_oneshot = blake3::blake3_512_chunks(&[&big_input]);
+    assert_eq!(out_stream, out_oneshot);
+}

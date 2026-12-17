@@ -313,24 +313,30 @@ impl Blake3Hasher {
 
     fn pop_stack(&mut self) -> [u32; 8] {
         self.cv_stack_len -= 1;
-        self.cv_stack[self.cv_stack_len as usize]
+        let idx = self.cv_stack_len as usize;
+        let cv = self.cv_stack[idx];
+        zeroize_u32(&mut self.cv_stack[idx]);
+        cv
     }
 
     fn add_chunk_cv(&mut self, mut new_cv: [u32; 8], mut total_chunks: u64) {
         while total_chunks & 1 == 0 {
-            let left = self.pop_stack();
+            let mut left = self.pop_stack();
             new_cv = parent_cv(left, new_cv, self.key_words, self.flags);
+            zeroize_u32(&mut left);
             total_chunks >>= 1;
         }
         self.push_stack(new_cv);
+        zeroize_u32(&mut new_cv);
     }
 
     pub fn update(&mut self, mut input: &[u8]) {
         while !input.is_empty() {
             if self.chunk_state.len() == CHUNK_LEN {
-                let chunk_cv = self.chunk_state.output().chaining_value();
+                let mut chunk_cv = self.chunk_state.output().chaining_value();
                 let total_chunks = self.chunk_state.chunk_counter + 1;
                 self.add_chunk_cv(chunk_cv, total_chunks);
+                zeroize_u32(&mut chunk_cv);
                 self.chunk_state = ChunkState::new(self.key_words, total_chunks, self.flags);
             }
             let want = CHUNK_LEN - self.chunk_state.len();

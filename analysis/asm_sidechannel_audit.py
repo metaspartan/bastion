@@ -77,6 +77,7 @@ SECRET_NO_VARSHIFT_FUNCTIONS = [
     "f3_from_centered_i32_ct_for_audit",
     "bdoz_mac_verify_for_audit",
     "gf256_to_gf16_mask_for_audit",
+    "check_f3_elem_ct_for_audit",
 ]
 
 ZERO_BRANCH_FUNCTIONS = [
@@ -106,6 +107,7 @@ ZERO_BRANCH_FUNCTIONS = [
     "f3_from_centered_i32_ct_for_audit",
     "bdoz_mac_verify_for_audit",
     "gf256_to_gf16_mask_for_audit",
+    "check_f3_elem_ct_for_audit",
 ]
 
 ZERO_LUT_FUNCTIONS = [
@@ -134,6 +136,7 @@ ZERO_LUT_FUNCTIONS = [
     "f3_from_centered_i32_ct_for_audit",
     "bdoz_mac_verify_for_audit",
     "gf256_to_gf16_mask_for_audit",
+    "check_f3_elem_ct_for_audit",
 ]
 
 ZEROIZE_FUNCTIONS = [

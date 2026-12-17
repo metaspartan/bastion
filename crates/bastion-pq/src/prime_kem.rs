@@ -116,6 +116,27 @@ pub fn f3_from_centered_i32_ct_for_audit(v: i32) -> i8 {
 }
 
 #[inline(always)]
+fn check_f3_elem_ct(x: i8) -> u8 {
+    let v = ct_barrier_u8((x as u8).wrapping_add(1));
+    let out_of_range = (v & !3u8) | (ct_eq_mask_u8(v, 3) & 1);
+    ct_eq_mask_u8(out_of_range, 0) & 1
+}
+
+#[inline(never)]
+pub fn check_f3_elem_ct_for_audit(x: i8) -> u8 {
+    check_f3_elem_ct(x)
+}
+
+fn check_f3_poly_ct(poly: &[i8; PRIME_P]) -> u8 {
+    let mut bad = 0u8;
+    for &x in poly {
+        let v = ct_barrier_u8((x as u8).wrapping_add(1));
+        bad |= (v & !3u8) | (ct_eq_mask_u8(v, 3) & 1);
+    }
+    ct_eq_mask_u8(bad, 0) & 1
+}
+
+#[inline(always)]
 fn f3_add_ct(a: i8, b: i8) -> i8 {
     let s = (a as i32) + (b as i32);
     let gt1 = ct_barrier_u32(0u32.wrapping_sub((((1 - s) as u32) >> 31) & 1)) as i32;
@@ -696,10 +717,11 @@ pub fn decaps(sk: &PrimeKemSecretKey, ct: &PrimeKemCiphertext) -> [u8; PRIME_SS_
         &[&sk.z_rej, &ct_hash, &pk_commit],
     );
 
+    let f_ok = check_f3_poly_ct(&sk.f);
+    let g_ok = check_f3_poly_ct(&sk.g_inv_f3);
     if sk.pk.validate().is_err()
         || ct.bytes.len() != PRIME_CT_BYTES
-        || sk.f.iter().any(|&x| x < -1 || x > 1)
-        || sk.g_inv_f3.iter().any(|&x| x < -1 || x > 1)
+        || ct_barrier_u8(f_ok & g_ok) != 1
     {
         return ss_rej;
     }
