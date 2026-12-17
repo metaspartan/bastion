@@ -83,16 +83,15 @@ jobs:
           python3 analysis/cryptanalysis_scrutiny.py > /dev/null
           python3 analysis/attack_simulations.py > /dev/null
 
-  rust-unit-fuzz-kat-integration:
+  rust-unit-fuzz-exhaustive-nist:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - name: Run unit, KAT, integration, and NIST compliance suites (release)
+      - name: Run unit, exhaustive, and NIST compliance suites (release)
         run: |
           cargo test --release --workspace --lib --bins -- --test-threads=1
-          cargo test --release -p bastion-pq --test kat_tests -- --test-threads=1
-          cargo test --release -p bastion-pq --test integration_tests -- --test-threads=1
+          cargo test --release -p bastion-pq --test exhaustive_tests -- --test-threads=1
           cargo test --release -p bastion-pq --test nist_compliance_tests -- --test-threads=1
       - name: Run overflow-checks property fuzz suite (release)
         run: RUSTFLAGS="-C overflow-checks=on" cargo test --release -p bastion-pq --test property_fuzz_tests -- --test-threads=1
@@ -134,7 +133,6 @@ jobs:
         run: |
           cargo test --release -p bastion-pq --no-default-features --tests --lib --no-run
           cargo test --release -p bastion-pq --no-default-features --lib -- --test-threads=1
-          cargo test --release -p bastion-pq --no-default-features --test kat_tests -- --test-threads=1
           cargo test --release -p bastion-pq --no-default-features --test property_fuzz_tests -- --test-threads=1
-          cargo test --release -p bastion-pq --no-default-features --test integration_tests -- --test-threads=1
+          cargo test --release -p bastion-pq --no-default-features --test exhaustive_tests -- --test-threads=1
           cargo test --release -p bastion-pq --no-default-features --test adversarial_tests -- --test-threads=1 --skip adv_cert_ --skip adv_pki_ --skip adv_voleith_ --skip adv_multithreaded_ --skip adv_cross_key_ --skip adv_fortress_ --skip adv_signcryption_ --skip adv_dual_mq_ --skip adv_mqom_

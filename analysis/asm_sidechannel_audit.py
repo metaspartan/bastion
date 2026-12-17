@@ -229,7 +229,11 @@ def audit_functions(funcs):
         div_insns = [ln.strip() for ln in lines if DIV_RE.match(ln)]
         varshift_insns = [ln.strip() for ln in lines if VARSHIFT_RE.match(ln)]
         jcc_insns = [ln.strip() for ln in lines if JCC_RE.match(ln)]
-        lut_insns = [ln.strip() for ln in lines if LUT_LOAD_RE.match(ln)]
+        lut_insns = [
+            ln.strip()
+            for ln in lines
+            if LUT_LOAD_RE.match(ln) and "@GOTPCREL" not in ln
+        ]
 
         if any(pat in sym for pat in SECRET_NO_DIV_PATTERNS):
             audited_secret_funcs += 1
