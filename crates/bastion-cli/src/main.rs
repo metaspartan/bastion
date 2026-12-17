@@ -999,8 +999,9 @@ fn measure_dudect_once<T, Prep: FnMut(bool, u64) -> T, Run: FnMut(&T)>(
     prep: &mut Prep,
     run: &mut Run,
 ) -> f64 {
-    let mut c0 = Vec::with_capacity(samples_per_class);
-    let mut c1 = Vec::with_capacity(samples_per_class);
+    let total = samples_per_class * 2;
+    let mut classes = Vec::with_capacity(total);
+    let mut inputs = Vec::with_capacity(total);
     let warmup = samples_per_class.min(64);
     for _ in 0..warmup {
         let v0 = prep(false, state);
@@ -1015,17 +1016,29 @@ fn measure_dudect_once<T, Prep: FnMut(bool, u64) -> T, Run: FnMut(&T)>(
         let first_is_one = ((state >> 63) & 1) == 1;
         for step in 0..2 {
             let cls = if step == 0 { first_is_one } else { !first_is_one };
-            let input = black_box(prep(cls, state));
-            let t0 = Instant::now();
-            for _ in 0..inner_reps {
-                run(&input);
-            }
-            let dt = t0.elapsed().as_nanos() as u64;
-            if cls {
-                c1.push(dt);
-            } else {
-                c0.push(dt);
-            }
+            classes.push(cls);
+            inputs.push(prep(cls, state));
+        }
+    }
+    let mut times = vec![0u64; total];
+    for i in 0..total {
+        let inp = black_box(&inputs[i]);
+        core::sync::atomic::compiler_fence(core::sync::atomic::Ordering::SeqCst);
+        let t0 = Instant::now();
+        for _ in 0..inner_reps {
+            run(inp);
+        }
+        let dt = t0.elapsed().as_nanos() as u64;
+        core::sync::atomic::compiler_fence(core::sync::atomic::Ordering::SeqCst);
+        times[i] = dt;
+    }
+    let mut c0 = Vec::with_capacity(samples_per_class);
+    let mut c1 = Vec::with_capacity(samples_per_class);
+    for i in 0..total {
+        if classes[i] {
+            c1.push(times[i]);
+        } else {
+            c0.push(times[i]);
         }
     }
     welch_t_statistic(&c0, &c1)
@@ -1047,6 +1060,7 @@ fn measure_dudect<T, Prep: FnMut(bool, u64) -> T, Run: FnMut(&T)>(
     if t1.abs() < 4.5 {
         return t1;
     }
+    std::thread::sleep(std::time::Duration::from_millis(120));
     measure_dudect_once(
         samples_per_class * 2,
         inner_reps,
@@ -1152,9 +1166,8 @@ fn run_timing_audit() -> Result<(), String> {
     let t_code_decaps = measure_dudect(
         40,
         1,
-        |cls, _| cls,
-        |&cls| {
-            let c = if cls { &code_ct_valid } else { &code_ct_invalid };
+        |cls, _| if cls { &code_ct_valid } else { &code_ct_invalid },
+        |&c| {
             black_box(code_kem::decaps(black_box(&code_sk), black_box(c)));
         },
     );
@@ -1165,9 +1178,8 @@ fn run_timing_audit() -> Result<(), String> {
     let t_lwe_decaps = measure_dudect(
         30,
         1,
-        |cls, _| cls,
-        |&cls| {
-            let c = if cls { &lwe_ct_valid } else { &lwe_ct_invalid };
+        |cls, _| if cls { &lwe_ct_valid } else { &lwe_ct_invalid },
+        |&c| {
             black_box(plain_lwe_kem::decaps(black_box(&lwe_sk), black_box(c)));
         },
     );
@@ -1179,9 +1191,8 @@ fn run_timing_audit() -> Result<(), String> {
     let t_bike_decaps = measure_dudect(
         20,
         1,
-        |cls, _| cls,
-        |&cls| {
-            let c = if cls { &bike_ct_valid } else { &bike_ct_invalid };
+        |cls, _| if cls { &bike_ct_valid } else { &bike_ct_invalid },
+        |&c| {
             black_box(mdpc_kem::decaps(black_box(&bike_sk), black_box(c)));
         },
     );
@@ -1195,9 +1206,8 @@ fn run_timing_audit() -> Result<(), String> {
     let t_rs_decode = measure_dudect(
         200,
         2,
-        |cls, _| cls,
-        |&cls| {
-            let cw = if cls { &rs_cw_clean } else { &rs_cw_32err };
+        |cls, _| if cls { &rs_cw_clean } else { &rs_cw_32err },
+        |&cw| {
             black_box(code_kem::rs_decode_block_ct(black_box(cw)));
         },
     );
@@ -1216,9 +1226,8 @@ fn run_timing_audit() -> Result<(), String> {
     let t_mq_solve = measure_dudect(
         200,
         4,
-        |cls, _| cls,
-        |&cls| {
-            let mat = if cls { &mq_mat_early } else { &mq_mat_late };
+        |cls, _| if cls { mq_mat_early.as_slice() } else { mq_mat_late.as_slice() },
+        |&mat| {
             black_box(mq_sig::solve_linear_gf16_ct_for_audit(
                 32,
                 40,
@@ -1261,9 +1270,8 @@ fn run_timing_audit() -> Result<(), String> {
     let t_code_sparse = measure_dudect(
         200,
         1,
-        |cls, _| cls,
-        |&cls| {
-            let p = if cls { &code_pos_lo } else { &code_pos_hi };
+        |cls, _| if cls { code_pos_lo.as_slice() } else { code_pos_hi.as_slice() },
+        |&p| {
             black_box(code_kem::sparse_to_words_for_audit(black_box(p)));
         },
     );
@@ -1273,9 +1281,8 @@ fn run_timing_audit() -> Result<(), String> {
     let t_bike_sparse = measure_dudect(
         200,
         1,
-        |cls, _| cls,
-        |&cls| {
-            let p = if cls { &bike_pos_lo } else { &bike_pos_hi };
+        |cls, _| if cls { bike_pos_lo.as_slice() } else { bike_pos_hi.as_slice() },
+        |&p| {
             black_box(mdpc_kem::positions_to_poly_for_audit(black_box(p)));
         },
     );
@@ -1396,18 +1403,16 @@ fn run_timing_audit() -> Result<(), String> {
     let t_prime_decaps = measure_dudect(
         400,
         1,
-        |cls, _| if cls { true } else { false },
-        |&is_bad| {
-            let ct = if is_bad { &prime_ct_bad } else { &prime_ct_ok };
+        |cls, _| if cls { &prime_ct_bad } else { &prime_ct_ok },
+        |&ct| {
             black_box(bastion_pq::prime_kem::decaps(&prime_sk, black_box(ct)));
         },
     );
     let t_prime_malformed = measure_dudect(
         400,
         1,
-        |cls, _| if cls { true } else { false },
-        |&is_mal| {
-            let ct = if is_mal { &prime_ct_malformed } else { &prime_ct_ok };
+        |cls, _| if cls { &prime_ct_malformed } else { &prime_ct_ok },
+        |&ct| {
             black_box(bastion_pq::prime_kem::decaps(&prime_sk, black_box(ct)));
         },
     );
@@ -1436,9 +1441,8 @@ fn run_timing_audit() -> Result<(), String> {
     let t_th_r2_dpa = measure_dudect(
         200,
         1,
-        |cls, _| cls,
-        |&is_hi| {
-            let y = if is_hi { &th_y_high } else { &th_y_zero };
+        |cls, _| if cls { th_y_high.as_slice() } else { th_y_zero.as_slice() },
+        |&y| {
             black_box(bastion_pq::threshold_mq::round2_dpa_mul_for_audit(
                 black_box(&th_o_audit),
                 black_box(&th_v_audit),
@@ -1456,9 +1460,8 @@ fn run_timing_audit() -> Result<(), String> {
     let t_th_bdoz = measure_dudect(
         200,
         2,
-        |cls, _| cls,
-        |&is_hi| {
-            let z = if is_hi { &bdoz_z_high } else { &bdoz_z_zero };
+        |cls, _| if cls { bdoz_z_high.as_slice() } else { bdoz_z_zero.as_slice() },
+        |&z| {
             black_box(bastion_pq::threshold_mq::bdoz_mac_verify_for_audit(
                 black_box(&bdoz_delta_seed),
                 black_box(&bdoz_pad_seed),
