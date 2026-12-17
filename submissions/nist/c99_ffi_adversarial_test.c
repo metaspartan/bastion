@@ -206,7 +206,7 @@ int main(void) {
     CHECK(bastion_mq512_tiny_sign(mqt_sig, &siglen, msg, sizeof(msg), mqt_sk) == 0 && siglen == BASTION_MQ512_TINY_SIGBYTES, "mqt rand sign");
     CHECK(bastion_mq512_tiny_verify(mqt_sig, siglen, msg, sizeof(msg), mqt_pk) == 0, "mqt rand verify");
 
-    uint64_t alias_sentinel = 0x1122334455667788ULL;
+    unsigned long long alias_sentinel = 0x1122334455667788ULL;
     unsigned char alias_out[32];
     CHECK(bastion_aead_decrypt(alias_out, &alias_sentinel, key, nonce, msg, sizeof(msg), (const unsigned char *)&alias_sentinel, UINT64_MAX) == -1 && alias_sentinel == 0x1122334455667788ULL, "aead oversized ctlen preserves aliased ptlen");
     CHECK(bastion_aead_siv_decrypt(alias_out, &alias_sentinel, key, nonce, msg, sizeof(msg), (const unsigned char *)&alias_sentinel, UINT64_MAX) == -1 && alias_sentinel == 0x1122334455667788ULL, "siv oversized ctlen preserves aliased ptlen");
