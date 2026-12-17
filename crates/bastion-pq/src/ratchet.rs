@@ -186,8 +186,11 @@ impl BastionRatchetSession {
         if self.epoch == u64::MAX {
             return Err("Ratchet epoch counter exhausted");
         }
-        if CodePublicKey::from_bytes(&my_code_sk.pk.to_bytes()).is_err() {
-            return Err("Malformed responder CodePublicKey in ratchet rekey");
+        if CodePublicKey::from_bytes(&my_code_sk.pk.to_bytes()).is_err()
+            || my_code_sk.y_pos.len() != code_kem::PARAM_OMEGA
+            || my_code_sk.y_pos.iter().any(|&p| p >= code_kem::PARAM_P)
+        {
+            return Err("Malformed responder CodeSecretKey in ratchet rekey");
         }
         if CodeCiphertext::from_bytes(&ct.to_bytes()).is_err() {
             return Err("Malformed or non-canonical CodeCiphertext in ratchet rekey");
@@ -260,8 +263,11 @@ impl BastionRatchetSession {
             return Err("Malformed or non-canonical CodeCiphertext in authenticated ratchet rekey");
         }
         let my_pk_bytes = my_code_sk.pk.to_bytes();
-        if CodePublicKey::from_bytes(&my_pk_bytes).is_err() {
-            return Err("Malformed responder CodePublicKey in authenticated ratchet rekey");
+        if CodePublicKey::from_bytes(&my_pk_bytes).is_err()
+            || my_code_sk.y_pos.len() != code_kem::PARAM_OMEGA
+            || my_code_sk.y_pos.iter().any(|&p| p >= code_kem::PARAM_P)
+        {
+            return Err("Malformed responder CodeSecretKey in authenticated ratchet rekey");
         }
         let mut expected_tag = bastion_hash_512_chunks(
             b"BASTION-RATCHET-REKEY-MAC-v98",

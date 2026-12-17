@@ -1398,6 +1398,30 @@ fn run_timing_audit() -> Result<(), String> {
             black_box(dec);
         },
     );
+    let th_o_audit: Vec<u8> = (0..(mq_sig::MQ_TINY_V * mq_sig::MQ_TINY_O))
+        .map(|i| ((i.wrapping_mul(197) + 41) & 0xFF) as u8)
+        .collect();
+    let th_v_audit: Vec<u8> = (0..(mq_sig::MQ_TINY_K * mq_sig::MQ_TINY_V))
+        .map(|i| ((i.wrapping_mul(131) + 7) & 0xFF) as u8)
+        .collect();
+    let th_y_zero = vec![0u8; mq_sig::MQ_TINY_K * mq_sig::MQ_TINY_O];
+    let th_y_high: Vec<u8> = (0..(mq_sig::MQ_TINY_K * mq_sig::MQ_TINY_O))
+        .map(|i| ((i % 15) + 1) as u8)
+        .collect();
+    let t_th_r2_dpa = measure_dudect(
+        200,
+        1,
+        |cls, _| cls,
+        |&is_hi| {
+            let y = if is_hi { &th_y_high } else { &th_y_zero };
+            black_box(bastion_pq::threshold_mq::round2_dpa_mul_for_audit(
+                black_box(&th_o_audit),
+                black_box(&th_v_audit),
+                black_box(y),
+                0x5Au8,
+            ));
+        },
+    );
 
     println!("{{");
     println!("  \"suite_version\": \"{}\",", SUITE_VERSION);
@@ -1430,6 +1454,7 @@ fn run_timing_audit() -> Result<(), String> {
     println!("  \"prime_kem_decaps_valid_vs_invalid_t\": {:.3},", t_prime_decaps);
     println!("  \"prime_kem_decaps_valid_vs_malformed_coeff_t\": {:.3},", t_prime_malformed);
     println!("  \"armor_b64_secret_zero_vs_random_t\": {:.3},", t_armor_b64);
+    println!("  \"threshold_mq_round2_dpa_zero_vs_high_t\": {:.3},", t_th_r2_dpa);
     let max_abs = [
         t_gf16_mul.abs(),
         t_gf16_inv.abs(),
@@ -1459,10 +1484,11 @@ fn run_timing_audit() -> Result<(), String> {
         t_prime_decaps.abs(),
         t_prime_malformed.abs(),
         t_armor_b64.abs(),
+        t_th_r2_dpa.abs(),
     ]
     .into_iter()
     .fold(0.0f64, f64::max);
-    println!("  \"audited_primitives\": 28,");
+    println!("  \"audited_primitives\": 29,");
     println!("  \"max_abs_t\": {:.3},", max_abs);
     println!("  \"passed_dudect_4_5\": {}", max_abs < 4.5);
     println!("}}");

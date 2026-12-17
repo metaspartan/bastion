@@ -163,7 +163,10 @@ pub fn keygen_from_seed(mut seed: [u8; 64]) -> (TriKemPublicKey, TriKemSecretKey
 
 pub fn keygen() -> Result<(TriKemPublicKey, TriKemSecretKey), &'static str> {
     let mut drbg = BastionDrbg::from_os()?;
-    Ok(keygen_from_seed(drbg.next_64()))
+    let mut seed = drbg.next_64();
+    let res = keygen_from_seed(seed);
+    zeroize_bytes(&mut seed);
+    Ok(res)
 }
 
 pub fn encaps_from_seed(
@@ -197,7 +200,10 @@ pub fn encaps_from_seed(
 pub fn encaps(pk: &TriKemPublicKey) -> Result<(TriKemCiphertext, [u8; TRI_KEM_SS_BYTES]), &'static str> {
     pk.validate()?;
     let mut drbg = BastionDrbg::from_os()?;
-    Ok(encaps_from_seed(pk, drbg.next_64()))
+    let mut seed = drbg.next_64();
+    let res = encaps_from_seed(pk, seed);
+    zeroize_bytes(&mut seed);
+    Ok(res)
 }
 
 pub fn decaps(sk: &TriKemSecretKey, ct: &TriKemCiphertext) -> [u8; TRI_KEM_SS_BYTES] {

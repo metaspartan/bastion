@@ -141,7 +141,10 @@ pub fn split_secret_64(
     total_shares: u8,
 ) -> Result<Vec<KeyShare>, &'static str> {
     let mut drbg = BastionDrbg::from_os()?;
-    split_secret_64_with_seed(secret, threshold, total_shares, drbg.next_64())
+    let mut seed = drbg.next_64();
+    let res = split_secret_64_with_seed(secret, threshold, total_shares, seed);
+    zeroize_bytes(&mut seed);
+    res
 }
 
 pub fn combine_secret_64(shares: &[KeyShare]) -> Result<[u8; 64], &'static str> {
@@ -219,10 +222,12 @@ pub fn split_secret_64_verifiable_with_seed(
 ) -> Result<Vec<VerifiableKeyShare>, &'static str> {
     let mut drbg = BastionDrbg::from_seed(seed);
     zeroize_bytes(&mut seed);
-    let split_seed = drbg.next_64();
+    let mut split_seed = drbg.next_64();
     let mut salt = [0u8; 32];
     drbg.fill_bytes(&mut salt);
-    let shares = match split_secret_64_with_seed(secret, threshold, total_shares, split_seed) {
+    let split_res = split_secret_64_with_seed(secret, threshold, total_shares, split_seed);
+    zeroize_bytes(&mut split_seed);
+    let shares = match split_res {
         Ok(s) => s,
         Err(e) => {
             zeroize_bytes(&mut salt);
@@ -250,7 +255,10 @@ pub fn split_secret_64_verifiable(
     total_shares: u8,
 ) -> Result<Vec<VerifiableKeyShare>, &'static str> {
     let mut drbg = BastionDrbg::from_os()?;
-    split_secret_64_verifiable_with_seed(secret, threshold, total_shares, drbg.next_64())
+    let mut seed = drbg.next_64();
+    let res = split_secret_64_verifiable_with_seed(secret, threshold, total_shares, seed);
+    zeroize_bytes(&mut seed);
+    res
 }
 
 pub fn combine_secret_64_verifiable(

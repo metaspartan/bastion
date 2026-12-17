@@ -196,7 +196,10 @@ pub fn keygen_from_seed(mut seed: [u8; 64]) -> (BastionSigPublicKey, BastionSigS
 
 pub fn keygen() -> Result<(BastionSigPublicKey, BastionSigSecretKey), &'static str> {
     let mut drbg = BastionDrbg::from_os()?;
-    Ok(keygen_from_seed(drbg.next_64()))
+    let mut seed = drbg.next_64();
+    let res = keygen_from_seed(seed);
+    crate::ct::zeroize_bytes(&mut seed);
+    Ok(res)
 }
 
 pub fn sign_hedged(

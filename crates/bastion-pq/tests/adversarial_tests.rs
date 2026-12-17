@@ -2787,3 +2787,74 @@ fn adv_sweep33_prime_dpa_masking_and_threshold_easy_code_dos_hardening() {
     c_sk.pk.s_bytes[last_s] |= 0x80;
     assert_ne!(code_kem::decaps(&c_sk, &c_ct), c_ss_ok);
 }
+
+#[test]
+fn adv_sweep34_threshold_mq_dpa_masked_round2_and_ratchet_sk_guards() {
+    use bastion_pq::{code_kem, mq_sig, ratchet, threshold_mq};
+
+    let (th_pk, th_sk, th_vals) =
+        threshold_mq::deal_committee_from_seed(3, 5, [0xC1u8; 64], [0xC2u8; 64]).unwrap();
+    for slot in 0u64..2 {
+        let (pub_tkt, mut shares) = threshold_mq::preprocess_slot_from_seed(
+            &th_sk,
+            3,
+            5,
+            slot + 100,
+            [0xC3u8.wrapping_add(slot as u8); 64],
+        )
+        .unwrap();
+        let quorum = if slot == 0 { [1u8, 3, 5] } else { [2u8, 4, 5] };
+        let msg = if slot == 0 { b"dpa-r2-slot0".as_slice() } else { b"dpa-r2-slot1".as_slice() };
+        let r1s: Vec<_> = quorum
+            .iter()
+            .map(|&idx| {
+                threshold_mq::round1_partial_sign(
+                    &th_vals[(idx - 1) as usize],
+                    &mut shares[(idx - 1) as usize],
+                    &pub_tkt,
+                    &quorum,
+                    msg,
+                )
+                .unwrap()
+            })
+            .collect();
+        let y_sol = threshold_mq::aggregate_round1(&pub_tkt, &r1s).unwrap();
+        let r2s: Vec<_> = quorum
+            .iter()
+            .map(|&idx| {
+                threshold_mq::round2_partial_sign(
+                    &th_vals[(idx - 1) as usize],
+                    &mut shares[(idx - 1) as usize],
+                    &quorum,
+                    msg,
+                    &y_sol,
+                )
+                .unwrap()
+            })
+            .collect();
+        let sig = threshold_mq::aggregate_round2_to_signature(&th_pk, &pub_tkt, msg, &y_sol, &r2s).unwrap();
+        assert!(mq_sig::verify(&th_pk, msg, &sig));
+    }
+
+    let (add_pk, add_sk, add_vals) =
+        threshold_mq::deal_additive_committee_from_seed(4, [0xC4u8; 64], [0xC5u8; 64]).unwrap();
+    let (add_tkt, mut add_shares) =
+        threshold_mq::preprocess_additive_slot_from_seed(&add_sk, 4, 200, [0xC6u8; 64]).unwrap();
+    let add_sig =
+        threshold_mq::additive_sign_committee(&add_vals, &mut add_shares, &add_tkt, b"dpa-add").unwrap();
+    assert!(mq_sig::verify(&add_pk, b"dpa-add", &add_sig));
+
+    let (mut alice, mut bob) = ratchet::BastionRatchetSession::init_pair(&[0xC7u8; 64]);
+    let (peer_pk, mut bad_sk) = code_kem::keygen_from_seed([0xC8u8; 64]);
+    let rekey_ct = alice.try_rekey_initiate(&peer_pk, [0xC9u8; 64]).unwrap();
+    bad_sk.y_pos.pop();
+    assert!(bob.try_rekey_respond(&bad_sk, &rekey_ct).is_err());
+    assert_eq!(bob.epoch(), 0);
+
+    let (mut alice2, mut bob2) = ratchet::BastionRatchetSession::init_pair(&[0xCAu8; 64]);
+    let (peer_pk2, mut bad_sk2) = code_kem::keygen_from_seed([0xCBu8; 64]);
+    let auth_pkt = alice2.try_rekey_initiate_authenticated(&peer_pk2, [0xCCu8; 64]).unwrap();
+    bad_sk2.y_pos[0] = code_kem::PARAM_P;
+    assert!(bob2.rekey_respond_authenticated(&bad_sk2, &auth_pkt).is_err());
+    assert_eq!(bob2.epoch(), 0);
+}

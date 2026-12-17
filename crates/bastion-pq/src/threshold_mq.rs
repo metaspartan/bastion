@@ -1,8 +1,8 @@
 use crate::ct::{
-    ct_barrier_u8, ct_eq, ct_eq_mask_u16, ct_eq_mask_u8, ct_nonzero_mask_u8, gf256_inv_ct,
-    gf256_mul_ct, zeroize_bytes, zeroize_u16,
+    ct_barrier_u8, ct_eq, ct_eq_mask_u16, ct_eq_mask_u8, ct_nonzero_mask_u8, fresh_mask_seed,
+    gf256_inv_ct, gf256_mul_ct, zeroize_bytes, zeroize_u16,
 };
-use crate::hash::bastion_hash_512_chunks;
+use crate::hash::{bastion_hash_512_chunks, bastion_xof_chunks};
 use crate::mq_sig::{
     self, compute_vinegar_system_tiny, gf16_inv_ct, gf16_mul_ct, hash_target_tiny, o_mat_ref,
     sign_with_salt_tiny, sign_with_salt_ultra, MqPublicKey, MqSecretKey, MqVariant, MQ_TINY_K,
@@ -597,19 +597,38 @@ pub fn round2_partial_sign(
         y_256[i] = gf16_to_gf256_ct(y_sol_gf16[i]);
     }
 
+    let mut mask_seed = fresh_mask_seed(
+        b"BASTION-THRMQ-DPA-R2-v18",
+        &validator.o_share_gf256,
+        &qhash,
+    );
+    let mut o_share1 = vec![0u8; MQ_TINY_V * MQ_TINY_O];
+    bastion_xof_chunks(b"BASTION-THRMQ-DPA-OMASK-v18", &[&mask_seed], &mut o_share1);
+    zeroize_bytes(&mut mask_seed);
+    let mut o_share0 = vec![0u8; MQ_TINY_V * MQ_TINY_O];
+    for idx in 0..(MQ_TINY_V * MQ_TINY_O) {
+        o_share0[idx] = validator.o_share_gf256[idx] ^ o_share1[idx];
+    }
+
     let mut u_share = vec![0u8; MQ_TINY_K * MQ_TINY_V];
     for i in 0..MQ_TINY_K {
         let base_u = i * MQ_TINY_V;
         let base_y = i * MQ_TINY_O;
         for r in 0..MQ_TINY_V {
-            let mut acc = ticket.v_share_gf256[base_u + r];
-            let o_row = &validator.o_share_gf256[r * MQ_TINY_O..(r + 1) * MQ_TINY_O];
+            let mut acc0 = ticket.v_share_gf256[base_u + r];
+            let mut acc1 = 0u8;
+            let o0_row = &o_share0[r * MQ_TINY_O..(r + 1) * MQ_TINY_O];
+            let o1_row = &o_share1[r * MQ_TINY_O..(r + 1) * MQ_TINY_O];
             for b in 0..MQ_TINY_O {
-                acc ^= gf256_mul_ct(o_row[b], y_256[base_y + b]);
+                let yb = y_256[base_y + b];
+                acc0 ^= gf256_mul_ct(o0_row[b], yb);
+                acc1 ^= gf256_mul_ct(o1_row[b], yb);
             }
-            u_share[base_u + r] = gf256_mul_ct(acc, lambda);
+            u_share[base_u + r] = gf256_mul_ct(acc0 ^ acc1, lambda);
         }
     }
+    zeroize_bytes(&mut o_share0);
+    zeroize_bytes(&mut o_share1);
     zeroize_bytes(&mut y_256);
 
     ticket.r2_consumed = true;
@@ -622,6 +641,48 @@ pub fn round2_partial_sign(
         slot_id: ticket.slot_id,
         u_share_gf256: u_share,
     })
+}
+
+#[inline(never)]
+pub fn round2_dpa_mul_for_audit(
+    o_share_gf256: &[u8],
+    v_share_gf256: &[u8],
+    y_sol_gf16: &[u8],
+    lambda: u8,
+) -> Vec<u8> {
+    let mut y_256 = vec![0u8; MQ_TINY_K * MQ_TINY_O];
+    for i in 0..y_256.len() {
+        y_256[i] = gf16_to_gf256_ct(y_sol_gf16[i]);
+    }
+    let mut mask_seed = fresh_mask_seed(b"BASTION-THRMQ-DPA-AUDIT-v18", o_share_gf256, y_sol_gf16);
+    let mut o_share1 = vec![0u8; MQ_TINY_V * MQ_TINY_O];
+    bastion_xof_chunks(b"BASTION-THRMQ-DPA-OMASK-v18", &[&mask_seed], &mut o_share1);
+    zeroize_bytes(&mut mask_seed);
+    let mut o_share0 = vec![0u8; MQ_TINY_V * MQ_TINY_O];
+    for idx in 0..(MQ_TINY_V * MQ_TINY_O) {
+        o_share0[idx] = o_share_gf256[idx] ^ o_share1[idx];
+    }
+    let mut u_share = vec![0u8; MQ_TINY_K * MQ_TINY_V];
+    for i in 0..MQ_TINY_K {
+        let base_u = i * MQ_TINY_V;
+        let base_y = i * MQ_TINY_O;
+        for r in 0..MQ_TINY_V {
+            let mut acc0 = v_share_gf256[base_u + r];
+            let mut acc1 = 0u8;
+            let o0_row = &o_share0[r * MQ_TINY_O..(r + 1) * MQ_TINY_O];
+            let o1_row = &o_share1[r * MQ_TINY_O..(r + 1) * MQ_TINY_O];
+            for b in 0..MQ_TINY_O {
+                let yb = y_256[base_y + b];
+                acc0 ^= gf256_mul_ct(o0_row[b], yb);
+                acc1 ^= gf256_mul_ct(o1_row[b], yb);
+            }
+            u_share[base_u + r] = gf256_mul_ct(acc0 ^ acc1, lambda);
+        }
+    }
+    zeroize_bytes(&mut o_share0);
+    zeroize_bytes(&mut o_share1);
+    zeroize_bytes(&mut y_256);
+    u_share
 }
 
 pub fn aggregate_round2_to_signature(
@@ -969,18 +1030,41 @@ pub fn additive_sign_committee(
     let mut u_sum = vec![0u8; MQ_TINY_K * MQ_TINY_V];
 
     for (val, tkt) in validators.iter().zip(tickets.iter_mut()) {
+        let mut mask_seed = fresh_mask_seed(
+            b"BASTION-ADDMQ-DPA-R2-v18",
+            &val.o_share_gf16,
+            &pub_ticket.salt,
+        );
+        let mut raw_omask = vec![0u8; (MQ_TINY_V * MQ_TINY_O + 1) / 2];
+        bastion_xof_chunks(b"BASTION-ADDMQ-DPA-OMASK-v18", &[&mask_seed], &mut raw_omask);
+        zeroize_bytes(&mut mask_seed);
+        let mut o_share0 = vec![0u8; MQ_TINY_V * MQ_TINY_O];
+        let mut o_share1 = vec![0u8; MQ_TINY_V * MQ_TINY_O];
+        for idx in 0..(MQ_TINY_V * MQ_TINY_O) {
+            let b = raw_omask[idx >> 1];
+            let m_nib = if idx & 1 == 0 { b & 0x0F } else { (b >> 4) & 0x0F };
+            o_share0[idx] = val.o_share_gf16[idx] ^ m_nib;
+            o_share1[idx] = m_nib;
+        }
+        zeroize_bytes(&mut raw_omask);
         for i in 0..MQ_TINY_K {
             let base_u = i * MQ_TINY_V;
             let base_y = i * MQ_TINY_O;
             for r in 0..MQ_TINY_V {
-                let mut acc = tkt.v_share_gf16[base_u + r];
-                let o_row = &val.o_share_gf16[r * MQ_TINY_O..(r + 1) * MQ_TINY_O];
+                let mut acc0 = tkt.v_share_gf16[base_u + r];
+                let mut acc1 = 0u8;
+                let o0_row = &o_share0[r * MQ_TINY_O..(r + 1) * MQ_TINY_O];
+                let o1_row = &o_share1[r * MQ_TINY_O..(r + 1) * MQ_TINY_O];
                 for b in 0..MQ_TINY_O {
-                    acc ^= gf16_mul_ct(o_row[b], y_sol[base_y + b]);
+                    let yb = y_sol[base_y + b];
+                    acc0 ^= gf16_mul_ct(o0_row[b], yb);
+                    acc1 ^= gf16_mul_ct(o1_row[b], yb);
                 }
-                u_sum[base_u + r] ^= acc;
+                u_sum[base_u + r] ^= acc0 ^ acc1;
             }
         }
+        zeroize_bytes(&mut o_share0);
+        zeroize_bytes(&mut o_share1);
         tkt.r2_consumed = true;
         zeroize_bytes(&mut tkt.v_share_gf16);
         tkt.v_share_gf16.clear();

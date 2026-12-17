@@ -153,7 +153,10 @@ pub fn keygen_from_seed(mut seed: [u8; 64]) -> (BastionKemPublicKey, BastionKemS
 
 pub fn keygen() -> Result<(BastionKemPublicKey, BastionKemSecretKey), &'static str> {
     let mut drbg = BastionDrbg::from_os()?;
-    Ok(keygen_from_seed(drbg.next_64()))
+    let mut seed = drbg.next_64();
+    let res = keygen_from_seed(seed);
+    crate::ct::zeroize_bytes(&mut seed);
+    Ok(res)
 }
 
 pub fn encaps_from_seed(
@@ -181,7 +184,10 @@ pub fn encaps(
 ) -> Result<(BastionKemCiphertext, [u8; 64]), &'static str> {
     pk.validate()?;
     let mut drbg = BastionDrbg::from_os()?;
-    Ok(encaps_from_seed(pk, drbg.next_64()))
+    let mut seed = drbg.next_64();
+    let res = encaps_from_seed(pk, seed);
+    crate::ct::zeroize_bytes(&mut seed);
+    Ok(res)
 }
 
 pub fn decaps(sk: &BastionKemSecretKey, ct: &BastionKemCiphertext) -> [u8; 64] {
