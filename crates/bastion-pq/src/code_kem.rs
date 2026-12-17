@@ -673,6 +673,7 @@ fn pke_decrypt(sk: &CodeSecretKey, u_bytes: &[u8], v_bytes: &[u8]) -> [u8; 64] {
 }
 
 pub fn encaps_from_seed(pk: &CodePublicKey, mut m: [u8; 64]) -> (CodeCiphertext, [u8; 64]) {
+    assert!(pk.validate().is_ok(), "Invalid or non-canonical BastionCode-512 public key");
     let pk_bytes = pk.to_bytes();
     let pk_hash = bastion_hash_512_chunks(b"BASTION-CODE-PKH-v12", &[&pk_bytes]);
     let mut theta = bastion_hash_512_chunks(b"BASTION-CODE-THETA-v12", &[&m, &pk_hash]);

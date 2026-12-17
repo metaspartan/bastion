@@ -1029,9 +1029,12 @@ fn sign_generic<F: ExtField>(
         let mut m_si = F::zero();
         if i < ZKP_M {
             let h_row = &h_tilde[i * ZKP_K..(i + 1) * ZKP_K];
+            let mut syn_check = sk.pk.syndrome[i];
             for c in 0..ZKP_K {
                 m_si.xor_mul_f8(&m_tags[c], h_row[c]);
+                syn_check ^= gf256_mul_ct(h_row[c], sk.secret_s[ZKP_M + c]);
             }
+            fault_acc |= s_i ^ syn_check;
         } else {
             m_si = m_tags[i - ZKP_M];
         }

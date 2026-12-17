@@ -173,6 +173,7 @@ pub fn encaps_from_seed(
     pk: &TriKemPublicKey,
     mut seed: [u8; 64],
 ) -> (TriKemCiphertext, [u8; TRI_KEM_SS_BYTES]) {
+    assert!(pk.validate().is_ok(), "Invalid or non-canonical BastionTriKEM-512 public key");
     let mut m_plwe = bastion_hash_512_chunks(b"BASTION-TRIKEM-PLWE-ENC-v9", &[&seed]);
     let mut m_code = bastion_hash_512_chunks(b"BASTION-TRIKEM-CODE-ENC-v9", &[&seed]);
     let mut m_bike = bastion_hash_512_chunks(b"BASTION-TRIKEM-BIKE-ENC-v9", &[&seed]);
@@ -207,11 +208,20 @@ pub fn encaps(pk: &TriKemPublicKey) -> Result<(TriKemCiphertext, [u8; TRI_KEM_SS
 }
 
 pub fn decaps(sk: &TriKemSecretKey, ct: &TriKemCiphertext) -> [u8; TRI_KEM_SS_BYTES] {
+    let authoritative_pk = TriKemPublicKey {
+        plwe_pk: sk.plwe_sk.pk.clone(),
+        code_pk: sk.code_sk.pk.clone(),
+        bike_pk: sk.bike_sk.pk.clone(),
+    };
+    assert!(
+        crate::ct::ct_eq(&sk.pk.to_bytes(), &authoritative_pk.to_bytes()),
+        "Inconsistent BastionTriKEM-512 secret key public copy"
+    );
     let mut ss_plwe = plain_lwe_kem::decaps(&sk.plwe_sk, &ct.plwe_ct);
     let mut ss_code = code_kem::decaps(&sk.code_sk, &ct.code_ct);
     let mut ss_bike = mdpc_kem::decaps(&sk.bike_sk, &ct.bike_ct);
     let ct_bytes = ct.to_bytes();
-    let pk_commit = sk.pk.compact_commitment();
+    let pk_commit = authoritative_pk.compact_commitment();
     let ss = combine_tri_ss(&ss_plwe, &ss_code, &ss_bike, &ct_bytes, &pk_commit);
     zeroize_bytes(&mut ss_plwe);
     zeroize_bytes(&mut ss_code);

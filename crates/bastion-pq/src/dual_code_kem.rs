@@ -151,6 +151,7 @@ pub fn encaps_from_seed(
     pk: &ZeroLatticeKemPublicKey,
     mut seed: [u8; 64],
 ) -> (ZeroLatticeKemCiphertext, [u8; ZL_KEM_SS_BYTES]) {
+    assert!(pk.validate().is_ok(), "Invalid or non-canonical BastionZeroLatticeKEM-512 public key");
     let mut bike_m = bastion_hash_512_chunks(b"BASTION-ZLKEM-BIKE-ENC-v9", &[&seed]);
     let mut code_m = bastion_hash_512_chunks(b"BASTION-ZLKEM-CODE-ENC-v9", &[&seed]);
     let (bike_ct, mut ss_bike) = mdpc_kem::encaps_from_seed(&pk.bike_pk, bike_m);
@@ -168,10 +169,18 @@ pub fn encaps_from_seed(
 }
 
 pub fn decaps(sk: &ZeroLatticeKemSecretKey, ct: &ZeroLatticeKemCiphertext) -> [u8; ZL_KEM_SS_BYTES] {
+    let authoritative_pk = ZeroLatticeKemPublicKey {
+        bike_pk: sk.bike_sk.pk.clone(),
+        code_pk: sk.code_sk.pk.clone(),
+    };
+    assert!(
+        crate::ct::ct_eq(&sk.pk.to_bytes(), &authoritative_pk.to_bytes()),
+        "Inconsistent BastionZeroLatticeKEM-512 secret key public copy"
+    );
     let mut ss_bike = mdpc_kem::decaps(&sk.bike_sk, &ct.bike_ct);
     let mut ss_code = code_kem::decaps(&sk.code_sk, &ct.code_ct);
     let ct_bytes = ct.to_bytes();
-    let pk_commit = sk.pk.compact_commitment();
+    let pk_commit = authoritative_pk.compact_commitment();
     let ss = combine_dual_code_ss(&ss_bike, &ss_code, &ct_bytes, &pk_commit);
     zeroize_bytes(&mut ss_bike);
     zeroize_bytes(&mut ss_code);

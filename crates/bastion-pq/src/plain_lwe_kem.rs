@@ -921,6 +921,7 @@ pub fn encaps_from_seed(
     pk: &PlainLwePublicKey,
     mut m: [u8; 64],
 ) -> (PlainLweCiphertext, [u8; 64]) {
+    assert!(pk.validate().is_ok(), "Invalid or non-canonical BastionPlainLWE-1856 public key");
     let pk_bytes = pk.to_bytes();
     let pk_hash = bastion_hash_512_chunks(b"BASTION-PLWE-PKH-v13", &[&pk_bytes]);
     let mut coins = bastion_hash_512_chunks(b"BASTION-PLWE-COINS-v13", &[&m, &pk_hash]);

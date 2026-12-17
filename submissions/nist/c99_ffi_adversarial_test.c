@@ -124,6 +124,10 @@ int main(void) {
     mlen = 999;
     CHECK(crypto_sign_open(opened, &mlen, sm, smlen, sig_pk) == -1 && mlen == 0, "sig open tamper zeroes mlen");
     CHECK(crypto_sign_derand(sm, &smlen, msg, sizeof(msg), sig_sk, rand64) == 0, "sig non-empty msg");
+    sm[smlen - 1] ^= 1;
+    unsigned long long sig_overlap_len = 0x5566778899AABBCCULL;
+    CHECK(crypto_sign_open((unsigned char *)&sig_overlap_len, &sig_overlap_len, sm, smlen, sig_pk) == -1 && sig_overlap_len == 0x5566778899AABBCCULL, "sign_open bad sig with m==mlen preserves sentinel");
+    sm[smlen - 1] ^= 1;
     CHECK(crypto_sign_open(sm, &mlen, sm, smlen, sig_pk) == 0 && mlen == sizeof(msg) && memcmp(sm, msg, sizeof(msg)) == 0, "sig open in-place m==sm");
 
     unsigned char mqom_pk[BASTION_MQOM512_PUBLICKEYBYTES];
@@ -212,11 +216,18 @@ int main(void) {
     CHECK(bastion_aead_siv_decrypt(alias_out, &alias_sentinel, key, nonce, msg, sizeof(msg), (const unsigned char *)&alias_sentinel, UINT64_MAX) == -1 && alias_sentinel == 0x1122334455667788ULL, "siv oversized ctlen preserves aliased ptlen");
     CHECK(crypto_sign_open(alias_out, &alias_sentinel, (const unsigned char *)&alias_sentinel, UINT64_MAX, sig_pk) == -1 && alias_sentinel == 0x1122334455667788ULL, "sign_open oversized smlen preserves aliased mlen");
 
+    unsigned char bad_ct[80];
+    memset(bad_ct, 0x5A, sizeof(bad_ct));
+    unsigned long long pt_overlap_len = 0x5566778899AABBCCULL;
+    CHECK(bastion_aead_decrypt((unsigned char *)&pt_overlap_len, &pt_overlap_len, key, nonce, msg, sizeof(msg), bad_ct, sizeof(bad_ct)) == -1 && pt_overlap_len == 0x5566778899AABBCCULL, "aead bad tag with pt==ptlen preserves sentinel");
+    CHECK(bastion_aead_siv_decrypt((unsigned char *)&pt_overlap_len, &pt_overlap_len, key, nonce, msg, sizeof(msg), bad_ct, sizeof(bad_ct)) == -1 && pt_overlap_len == 0x5566778899AABBCCULL, "siv bad tag with pt==ptlen preserves sentinel");
+    CHECK(crypto_sign_open((unsigned char *)&pt_overlap_len, &pt_overlap_len, sm, smlen, sig_pk) == -1 && pt_overlap_len == 0x5566778899AABBCCULL, "sign_open bad hdr with m==mlen preserves sentinel");
+
     free(kem_pk);
     free(kem_ct);
     free(mqt_pk);
     free(sm);
     free(opened);
-    printf("C99 ADVERSARIAL FFI TORTURE SUITE PASSED (85/85 checks)\n");
+    printf("C99 ADVERSARIAL FFI TORTURE SUITE PASSED (89/89 checks)\n");
     return 0;
 }

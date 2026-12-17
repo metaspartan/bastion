@@ -32,14 +32,26 @@ pub fn gf16_to_gf256_ct_for_audit(a: u8) -> u8 {
 }
 
 #[inline]
+fn gf256_to_gf16_mask_ct(x: u8) -> (u8, u8) {
+    let xv = ct_barrier_u32(x as u32);
+    let b2 = (xv >> 7) & 1;
+    let b1 = (xv >> 1) & 1;
+    let b3 = ((xv >> 6) ^ b1) & 1;
+    let b0 = (xv ^ b2) & 1;
+    let nib = (b0 | (b1 << 1) | (b2 << 2) | (b3 << 3)) as u8;
+    let re = gf16_to_gf256_ct(nib);
+    let found = ct_eq_mask_u8(x, re);
+    (nib & found, found)
+}
+
+#[inline(never)]
+pub fn gf256_to_gf16_mask_for_audit(x: u8) -> (u8, u8) {
+    gf256_to_gf16_mask_ct(x)
+}
+
+#[inline]
 pub fn gf256_to_gf16_ct(x: u8) -> Option<u8> {
-    let mut found: u8 = 0;
-    let mut out: u8 = 0;
-    for nib in 0u8..16 {
-        let eq = ct_eq_mask_u8(x, gf16_to_gf256_ct(nib));
-        found |= eq;
-        out |= nib & eq;
-    }
+    let (out, found) = gf256_to_gf16_mask_ct(x);
     if ct_barrier_u8(found) == 0xFF {
         Some(out)
     } else {

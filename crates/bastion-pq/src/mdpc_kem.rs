@@ -813,6 +813,7 @@ pub fn keygen_from_seed(seed: [u8; 64]) -> (BikePublicKey, BikeSecretKey) {
 }
 
 pub fn encaps_from_seed(pk: &BikePublicKey, mut m_seed: [u8; 64]) -> (BikeCiphertext, [u8; BIKE_SS_BYTES]) {
+    assert!(pk.validate().is_ok(), "Invalid or non-canonical BastionBIKE-512 public key");
     let (mut e1_slots, mut e1_masks, mut e0, mut e1) = sample_error_pair(&m_seed, &pk.h_bytes);
     let h = bytes_to_poly(&pk.h_bytes);
     let mut c0 = poly_mul_sparse_masked_mod(&h, &e1_slots, &e1_masks);

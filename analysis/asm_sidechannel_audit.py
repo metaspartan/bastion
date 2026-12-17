@@ -24,10 +24,16 @@ SECRET_NO_DIV_PATTERNS = [
     "bastion_pq4hash",
     "slh_sig",
     "hybrid_sig",
-    "dual_sig",
-    "dual_kem",
+    "hybrid_kem",
+    "dual_mq_sig",
+    "dual_code_kem",
     "tri_kem",
     "armor",
+    "ratchet",
+    "kdf",
+    "rng",
+    "cert",
+    "easy",
 ]
 
 SECRET_NO_VARSHIFT_FUNCTIONS = [
@@ -69,6 +75,8 @@ SECRET_NO_VARSHIFT_FUNCTIONS = [
     "ct_ge_u16_for_audit",
     "fq_round3_idx_ct_for_audit",
     "f3_from_centered_i32_ct_for_audit",
+    "bdoz_mac_verify_for_audit",
+    "gf256_to_gf16_mask_for_audit",
 ]
 
 ZERO_BRANCH_FUNCTIONS = [
@@ -96,6 +104,8 @@ ZERO_BRANCH_FUNCTIONS = [
     "ct_ge_u16_for_audit",
     "fq_round3_idx_ct_for_audit",
     "f3_from_centered_i32_ct_for_audit",
+    "bdoz_mac_verify_for_audit",
+    "gf256_to_gf16_mask_for_audit",
 ]
 
 ZERO_LUT_FUNCTIONS = [
@@ -122,6 +132,8 @@ ZERO_LUT_FUNCTIONS = [
     "ct_ge_u16_for_audit",
     "fq_round3_idx_ct_for_audit",
     "f3_from_centered_i32_ct_for_audit",
+    "bdoz_mac_verify_for_audit",
+    "gf256_to_gf16_mask_for_audit",
 ]
 
 ZEROIZE_FUNCTIONS = [

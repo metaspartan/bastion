@@ -152,6 +152,7 @@ pub fn try_encode_pem(label: &str, payload: &[u8]) -> Result<String, &'static st
 }
 
 pub fn encode_pem(label: &str, payload: &[u8]) -> String {
+    assert!(valid_pem_label(label), "Invalid PEM label");
     let label_len = (label.len() as u64).to_le_bytes();
     let mut checksum = bastion_hash_512_chunks(
         b"BASTION-ARMOR-CHK-v98",

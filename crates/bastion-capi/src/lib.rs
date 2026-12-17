@@ -431,7 +431,9 @@ pub unsafe extern "C" fn crypto_sign_open(
             core::mem::size_of::<u64>(),
             sm,
             smlen as usize,
-        ) {
+        ) || (!m.is_null()
+            && ranges_overlap(m, 1, mlen as *const u8, core::mem::size_of::<u64>()))
+        {
             return -1;
         }
         if (smlen as usize) < min_hdr {
@@ -448,6 +450,18 @@ pub unsafe extern "C" fn crypto_sign_open(
                 return -1;
             }
         };
+        let msg_len = sm_slice.len() - msg_start;
+        if msg_len > 0 {
+            if !m.is_null()
+                && ranges_overlap(m, msg_len, mlen as *const u8, core::mem::size_of::<u64>())
+            {
+                return -1;
+            }
+            if m.is_null() {
+                *mlen = 0;
+                return -1;
+            }
+        }
         let full_pk = match hybrid_sig::BastionSigPublicKey::from_bytes(&sm_slice[4..sig_start]) {
             Ok(k) => k,
             Err(_) => {
@@ -478,15 +492,7 @@ pub unsafe extern "C" fn crypto_sign_open(
             *mlen = 0;
             return -1;
         }
-        let msg_len = msg_slice.len();
         if msg_len > 0 {
-            if m.is_null() {
-                *mlen = 0;
-                return -1;
-            }
-            if ranges_overlap(m, msg_len, mlen as *const u8, core::mem::size_of::<u64>()) {
-                return -1;
-            }
             let mut msg_owned = Vec::new();
             if msg_owned.try_reserve_exact(msg_len).is_err() {
                 *mlen = 0;
@@ -603,9 +609,33 @@ pub unsafe extern "C" fn bastion_aead_decrypt(
         ) {
             return -1;
         }
-        if ctlen < (aead::AEAD_TAG_BYTES as u64)
-            || !can_alloc((ctlen as usize) - aead::AEAD_TAG_BYTES)
-        {
+        if ctlen < (aead::AEAD_TAG_BYTES as u64) {
+            if !pt.is_null()
+                && ranges_overlap(pt, 1, ptlen as *const u8, core::mem::size_of::<u64>())
+            {
+                return -1;
+            }
+            *ptlen = 0;
+            return -1;
+        }
+        let plain_len = (ctlen as usize) - aead::AEAD_TAG_BYTES;
+        if plain_len > 0 {
+            if !pt.is_null()
+                && ranges_overlap(
+                    pt,
+                    plain_len,
+                    ptlen as *const u8,
+                    core::mem::size_of::<u64>(),
+                )
+            {
+                return -1;
+            }
+            if pt.is_null() {
+                *ptlen = 0;
+                return -1;
+            }
+        }
+        if !can_alloc(plain_len) {
             *ptlen = 0;
             return -1;
         }
@@ -633,20 +663,6 @@ pub unsafe extern "C" fn bastion_aead_decrypt(
         match res {
             Ok(mut plain) => {
                 if !plain.is_empty() {
-                    if pt.is_null() {
-                        zeroize_bytes(&mut plain);
-                        *ptlen = 0;
-                        return -1;
-                    }
-                    if ranges_overlap(
-                        pt,
-                        plain.len(),
-                        ptlen as *const u8,
-                        core::mem::size_of::<u64>(),
-                    ) {
-                        zeroize_bytes(&mut plain);
-                        return -1;
-                    }
                     slice::from_raw_parts_mut(pt, plain.len()).copy_from_slice(&plain);
                 }
                 *ptlen = plain.len() as u64;
@@ -1711,9 +1727,33 @@ pub unsafe extern "C" fn bastion_aead_siv_decrypt(
         ) {
             return -1;
         }
-        if ctlen < (aead::AEAD_TAG_BYTES as u64)
-            || !can_alloc((ctlen as usize) - aead::AEAD_TAG_BYTES)
-        {
+        if ctlen < (aead::AEAD_TAG_BYTES as u64) {
+            if !pt.is_null()
+                && ranges_overlap(pt, 1, ptlen as *const u8, core::mem::size_of::<u64>())
+            {
+                return -1;
+            }
+            *ptlen = 0;
+            return -1;
+        }
+        let plain_len = (ctlen as usize) - aead::AEAD_TAG_BYTES;
+        if plain_len > 0 {
+            if !pt.is_null()
+                && ranges_overlap(
+                    pt,
+                    plain_len,
+                    ptlen as *const u8,
+                    core::mem::size_of::<u64>(),
+                )
+            {
+                return -1;
+            }
+            if pt.is_null() {
+                *ptlen = 0;
+                return -1;
+            }
+        }
+        if !can_alloc(plain_len) {
             *ptlen = 0;
             return -1;
         }
@@ -1741,20 +1781,6 @@ pub unsafe extern "C" fn bastion_aead_siv_decrypt(
         match res {
             Ok(mut plain) => {
                 if !plain.is_empty() {
-                    if pt.is_null() {
-                        zeroize_bytes(&mut plain);
-                        *ptlen = 0;
-                        return -1;
-                    }
-                    if ranges_overlap(
-                        pt,
-                        plain.len(),
-                        ptlen as *const u8,
-                        core::mem::size_of::<u64>(),
-                    ) {
-                        zeroize_bytes(&mut plain);
-                        return -1;
-                    }
                     slice::from_raw_parts_mut(pt, plain.len()).copy_from_slice(&plain);
                 }
                 *ptlen = plain.len() as u64;

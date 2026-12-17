@@ -3081,3 +3081,113 @@ fn adv_sweep36_batch_dup_pk_bdoz_mac_dups_and_easy_sk_guards() {
 
     assert!(easy::run_power_on_self_test().is_ok());
 }
+
+#[test]
+fn adv_sweep37_zkpsd_syndrome_fault_kem_canon_and_pem_guards() {
+    use bastion_pq::{armor, code_kem, dual_code_kem, mdpc_kem, threshold_mq, zkp_sd_sig};
+    use std::panic::{catch_unwind, AssertUnwindSafe};
+
+    let (_zpk, zsk) = zkp_sd_sig::keygen_from_seed([0xF1u8; 64]);
+    let mut zsk_syn_glitch = zsk.clone();
+    zsk_syn_glitch.pk.syndrome[0] ^= 0x01;
+    assert!(catch_unwind(AssertUnwindSafe(|| {
+        let _ = zkp_sd_sig::sign_hedged(&zsk_syn_glitch, b"fault-test", &[0x11u8; 64]);
+    }))
+    .is_err());
+
+    let mut zsk_sb_glitch = zsk.clone();
+    let nz_idx = (zkp_sd_sig::ZKP_M..zkp_sd_sig::ZKP_N)
+        .find(|&i| zsk_sb_glitch.secret_s[i] != 0)
+        .unwrap();
+    let orig_val = zsk_sb_glitch.secret_s[nz_idx];
+    zsk_sb_glitch.secret_s[nz_idx] = if orig_val == 1 { 2 } else { 1 };
+    assert!(catch_unwind(AssertUnwindSafe(|| {
+        let _ = zkp_sd_sig::sign_hedged(&zsk_sb_glitch, b"fault-test-sb", &[0x22u8; 64]);
+    }))
+    .is_err());
+
+    let (mut code_pk, _code_sk) = code_kem::keygen_from_seed([0xF2u8; 64]);
+    let last_c = code_pk.s_bytes.len() - 1;
+    code_pk.s_bytes[last_c] |= 0x80;
+    assert!(catch_unwind(AssertUnwindSafe(|| {
+        let _ = code_kem::encaps_from_seed(&code_pk, [0x33u8; 64]);
+    }))
+    .is_err());
+
+    let (mut bike_pk, _bike_sk) = mdpc_kem::keygen_from_seed([0xF3u8; 64]);
+    let last_b = bike_pk.h_bytes.len() - 1;
+    bike_pk.h_bytes[last_b] |= 0x80;
+    assert!(catch_unwind(AssertUnwindSafe(|| {
+        let _ = mdpc_kem::encaps_from_seed(&bike_pk, [0x44u8; 64]);
+    }))
+    .is_err());
+
+    let (zl_pk, mut zl_sk) = dual_code_kem::keygen_from_seed([0xF4u8; 64]);
+    let (zl_ct, _zl_ss) = dual_code_kem::encaps_from_seed(&zl_pk, [0x55u8; 64]);
+    let mut bad_zl_pk = zl_pk.clone();
+    let last_zb = bad_zl_pk.bike_pk.h_bytes.len() - 1;
+    bad_zl_pk.bike_pk.h_bytes[last_zb] |= 0x80;
+    assert!(catch_unwind(AssertUnwindSafe(|| {
+        let _ = dual_code_kem::encaps_from_seed(&bad_zl_pk, [0x55u8; 64]);
+    }))
+    .is_err());
+    zl_sk.pk.bike_pk.h_bytes[0] ^= 0x01;
+    assert!(catch_unwind(AssertUnwindSafe(|| {
+        let _ = dual_code_kem::decaps(&zl_sk, &zl_ct);
+    }))
+    .is_err());
+
+    #[cfg(feature = "plain-lwe")]
+    {
+        use bastion_pq::{hybrid_kem, plain_lwe_kem, tri_kem};
+        let (mut plwe_pk, _plwe_sk) = plain_lwe_kem::keygen_from_seed([0xF5u8; 64]);
+        plwe_pk.b_mat[0] |= 1;
+        assert!(catch_unwind(AssertUnwindSafe(|| {
+            let _ = plain_lwe_kem::encaps_from_seed(&plwe_pk, [0x66u8; 64]);
+        }))
+        .is_err());
+
+        let (mut h_pk, _h_sk) = hybrid_kem::keygen_from_seed([0xF6u8; 64]);
+        h_pk.plwe_pk.b_mat[0] |= 2;
+        assert!(catch_unwind(AssertUnwindSafe(|| {
+            let _ = hybrid_kem::encaps_from_seed(&h_pk, [0x77u8; 64]);
+        }))
+        .is_err());
+
+        let (t_pk, mut t_sk) = tri_kem::keygen_from_seed([0xF7u8; 64]);
+        let (t_ct, _t_ss) = tri_kem::encaps_from_seed(&t_pk, [0x88u8; 64]);
+        let mut bad_t_pk = t_pk.clone();
+        bad_t_pk.plwe_pk.b_mat[0] |= 4;
+        assert!(catch_unwind(AssertUnwindSafe(|| {
+            let _ = tri_kem::encaps_from_seed(&bad_t_pk, [0x88u8; 64]);
+        }))
+        .is_err());
+        t_sk.pk.bike_pk.h_bytes[0] ^= 0x01;
+        assert!(catch_unwind(AssertUnwindSafe(|| {
+            let _ = tri_kem::decaps(&t_sk, &t_ct);
+        }))
+        .is_err());
+    }
+
+    assert!(catch_unwind(AssertUnwindSafe(|| {
+        let _ = armor::encode_pem("BAD\nLABEL", b"payload");
+    }))
+    .is_err());
+    assert!(catch_unwind(AssertUnwindSafe(|| {
+        let _ = armor::encode_pem("BAD-----LABEL", b"payload");
+    }))
+    .is_err());
+
+    for x in 0u8..=255 {
+        let (nib, mask) = threshold_mq::gf256_to_gf16_mask_for_audit(x);
+        match threshold_mq::gf256_to_gf16_ct(x) {
+            Some(v) => {
+                assert_eq!(mask, 0xFF);
+                assert_eq!(nib, v);
+            }
+            None => {
+                assert_eq!(mask, 0x00);
+            }
+        }
+    }
+}

@@ -163,6 +163,7 @@ pub fn encaps_from_seed(
     pk: &BastionKemPublicKey,
     mut seed: [u8; 64],
 ) -> (BastionKemCiphertext, [u8; 64]) {
+    assert!(pk.validate().is_ok(), "Invalid or non-canonical BastionKEM-512 public key");
     let mut m_code = bastion_hash_512_chunks(b"BASTION-HYBRID-KEM-ENC-CODE-v1", &[&seed]);
     let mut m_plwe = bastion_hash_512_chunks(b"BASTION-HYBRID-KEM-ENC-PLWE-v1", &[&seed]);
     let (code_ct, mut ss_code) = code_kem::encaps_from_seed(&pk.code_pk, m_code);
