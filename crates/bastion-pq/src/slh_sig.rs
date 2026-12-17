@@ -1,4 +1,4 @@
-use crate::ct::{ct_eq, ct_eq_mask_usize, ct_select, zeroize_bytes};
+use crate::ct::{ct_eq, ct_eq_mask_usize, ct_select, thread_chunk_pow2, zeroize_bytes};
 use crate::hash::{bastion_hash_512_chunks, bastion_tweak_512, bastion_xof_chunks};
 
 pub const SLH_N: usize = 64;
@@ -257,11 +257,7 @@ fn xmss_subtree(
 ) -> Vec<[u8; SLH_N]> {
     let leaves = 1usize << SLH_HP;
     let mut nodes = vec![[0u8; SLH_N]; 2 * leaves];
-    let threads = std::thread::available_parallelism()
-        .map(|n| n.get())
-        .unwrap_or(1)
-        .min(leaves);
-    let chunk_size = (leaves + threads - 1) / threads;
+    let (_, chunk_size) = thread_chunk_pow2(leaves, leaves);
     std::thread::scope(|s| {
         for (chunk_idx, slice) in nodes[leaves..2 * leaves].chunks_mut(chunk_size).enumerate() {
             let start = chunk_idx * chunk_size;
@@ -392,26 +388,28 @@ fn fors_sign(
     let mut sig = vec![0u8; SLH_FORS_TREES * stride];
     let mut roots = vec![0u8; SLH_FORS_TREES * SLH_N];
 
-    let threads = std::thread::available_parallelism()
-        .map(|n| n.get())
-        .unwrap_or(1)
-        .min(SLH_FORS_TREES);
-    let trees_per_thread = (SLH_FORS_TREES + threads - 1) / threads;
+    let (_, trees_per_thread) = thread_chunk_pow2(SLH_FORS_TREES, SLH_FORS_TREES);
 
     std::thread::scope(|s| {
-        for (chunk_idx, (sig_chunk, root_chunk)) in sig
-            .chunks_mut(trees_per_thread * stride)
-            .zip(roots.chunks_mut(trees_per_thread * SLH_N))
-            .enumerate()
-        {
-            let start_i = chunk_idx * trees_per_thread;
-            let count = root_chunk.len() / SLH_N;
+        let mut sig_rem = sig.as_mut_slice();
+        let mut root_rem = roots.as_mut_slice();
+        let mut start_i = 0usize;
+        let mut rem_trees = SLH_FORS_TREES;
+        while rem_trees > 0 {
+            let count = trees_per_thread.min(rem_trees);
+            let (sig_chunk, sr) = sig_rem.split_at_mut(count * stride);
+            let (root_chunk, rr) = root_rem.split_at_mut(count * SLH_N);
+            sig_rem = sr;
+            root_rem = rr;
+            let st = start_i;
+            start_i += count;
+            rem_trees -= count;
             s.spawn(move || {
                 let mut stack = [[0u8; SLH_N]; SLH_FORS_A + 1];
                 let mut auth = [[0u8; SLH_N]; SLH_FORS_A];
                 let mut prev_node = [0u8; SLH_N];
                 for local in 0..count {
-                    let i = start_i + local;
+                    let i = st + local;
                     let base_leaf = i * SLH_FORS_T;
                     let mut prf_adrs = Adrs::new();
                     prf_adrs.set_layer(0);

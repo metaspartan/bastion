@@ -27,6 +27,7 @@ SECRET_NO_DIV_PATTERNS = [
     "dual_sig",
     "dual_kem",
     "tri_kem",
+    "armor",
 ]
 
 SECRET_NO_VARSHIFT_FUNCTIONS = [
@@ -58,6 +59,12 @@ SECRET_NO_VARSHIFT_FUNCTIONS = [
     "fq_inv_ct",
     "fq_mod_ct_for_audit",
     "gf16_to_gf256_ct_for_audit",
+    "ct_b64_encode_6bit_for_audit",
+    "ct_b64_decode_char_for_audit",
+    "ct_mod_u32_for_audit",
+    "ct_eq_mask_u16_for_audit",
+    "ct_lt_mask_u64_for_audit",
+    "ct_abs_i32_for_audit",
 ]
 
 ZERO_BRANCH_FUNCTIONS = [
@@ -75,6 +82,12 @@ ZERO_BRANCH_FUNCTIONS = [
     "fq_inv_ct",
     "fq_mod_ct_for_audit",
     "gf16_to_gf256_ct_for_audit",
+    "ct_b64_encode_6bit_for_audit",
+    "ct_b64_decode_char_for_audit",
+    "ct_mod_u32_for_audit",
+    "ct_eq_mask_u16_for_audit",
+    "ct_lt_mask_u64_for_audit",
+    "ct_abs_i32_for_audit",
 ]
 
 ZEROIZE_FUNCTIONS = [
@@ -85,19 +98,7 @@ ZEROIZE_FUNCTIONS = [
 ALLOWED_PUBLIC_DIV_SUBSTRINGS = [
     "available_parallelism",
     "chunks_mut",
-    "bgf_decode",
-    "poly_mul_sparse_mod",
-    "compute_upc_bitsliced",
-    "sign_hedged",
-    "sign_generic",
-    "verify",
-    "prove",
-    "keygen_from_seed",
-    "keygen_variant_from_seed",
-    "xmss_subtree",
     "derive_password_key",
-    "encode_base64",
-    "decode_base64",
     "format",
     "display",
     "debug",

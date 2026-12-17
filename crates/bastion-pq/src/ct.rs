@@ -57,6 +57,11 @@ pub fn ct_eq_mask_u16(a: u16, b: u16) -> u8 {
     ct_barrier_u8(0u8.wrapping_sub(1u8 ^ nz))
 }
 
+#[inline(never)]
+pub fn ct_eq_mask_u16_for_audit(a: u16, b: u16) -> u8 {
+    ct_eq_mask_u16(a, b)
+}
+
 #[inline(always)]
 pub fn ct_mod_u32(v: u32, m: u32, mu_floor: u64) -> u32 {
     let q = ((v as u128 * mu_floor as u128) >> 64) as u64;
@@ -68,6 +73,11 @@ pub fn ct_mod_u32(v: u32, m: u32, mu_floor: u64) -> u32 {
     out & !m_is_one
 }
 
+#[inline(never)]
+pub fn ct_mod_u32_for_audit(v: u32, m: u32, mu_floor: u64) -> u32 {
+    ct_mod_u32(v, m, mu_floor)
+}
+
 pub fn ct_sort_usize(slice: &mut [usize]) {
     let orig_len = slice.len();
     if orig_len <= 1 {
@@ -76,17 +86,18 @@ pub fn ct_sort_usize(slice: &mut [usize]) {
     let n = orig_len.next_power_of_two();
     let mut buf = vec![usize::MAX; n];
     buf[..orig_len].copy_from_slice(slice);
+    let mut p_shift = 0u32;
     let mut p = 1usize;
     while p < n {
         let mut k = p;
         while k >= 1 {
-            let mut j = k % p;
+            let mut j = k & (p - 1);
             while j + k < n {
                 let limit = k.min(n - j - k);
                 for i in 0..limit {
                     let a_idx = i + j;
                     let b_idx = a_idx + k;
-                    if (a_idx / (p * 2)) == (b_idx / (p * 2)) {
+                    if (a_idx >> (p_shift + 1)) == (b_idx >> (p_shift + 1)) {
                         let a = buf[a_idx];
                         let b = buf[b_idx];
                         let diff = (b as u128).wrapping_sub(a as u128);
@@ -101,6 +112,7 @@ pub fn ct_sort_usize(slice: &mut [usize]) {
             k >>= 1;
         }
         p <<= 1;
+        p_shift += 1;
     }
     slice.copy_from_slice(&buf[..orig_len]);
     zeroize_usize(&mut buf);
@@ -114,17 +126,18 @@ pub fn ct_sort_u64(slice: &mut [u64]) {
     let n = orig_len.next_power_of_two();
     let mut buf = vec![u64::MAX; n];
     buf[..orig_len].copy_from_slice(slice);
+    let mut p_shift = 0u32;
     let mut p = 1usize;
     while p < n {
         let mut k = p;
         while k >= 1 {
-            let mut j = k % p;
+            let mut j = k & (p - 1);
             while j + k < n {
                 let limit = k.min(n - j - k);
                 for i in 0..limit {
                     let a_idx = i + j;
                     let b_idx = a_idx + k;
-                    if (a_idx / (p * 2)) == (b_idx / (p * 2)) {
+                    if (a_idx >> (p_shift + 1)) == (b_idx >> (p_shift + 1)) {
                         let a = buf[a_idx];
                         let b = buf[b_idx];
                         let diff = (b as u128).wrapping_sub(a as u128);
@@ -139,6 +152,7 @@ pub fn ct_sort_u64(slice: &mut [u64]) {
             k >>= 1;
         }
         p <<= 1;
+        p_shift += 1;
     }
     slice.copy_from_slice(&buf[..orig_len]);
     zeroize_u64(&mut buf);
@@ -172,6 +186,11 @@ pub fn ct_lt_mask_u64(a: u64, b: u64) -> u64 {
     ct_barrier_u64(0u64.wrapping_sub(borrow))
 }
 
+#[inline(never)]
+pub fn ct_lt_mask_u64_for_audit(a: u64, b: u64) -> u64 {
+    ct_lt_mask_u64(a, b)
+}
+
 #[inline(always)]
 pub fn ct_le_mask_u32(a: u32, b: u32) -> u8 {
     let diff = (ct_barrier_u64(b as u64)).wrapping_sub(ct_barrier_u64(a as u64));
@@ -191,6 +210,34 @@ pub fn ct_abs_i32(x: i32) -> i32 {
     let v = ct_barrier_u32(x as u32) as i32;
     let sign = v >> 31;
     (v ^ sign).wrapping_sub(sign)
+}
+
+#[inline(never)]
+pub fn ct_abs_i32_for_audit(x: i32) -> i32 {
+    ct_abs_i32(x)
+}
+
+#[inline]
+pub fn thread_chunk_pow2(items: usize, max_threads: usize) -> (usize, usize) {
+    let cap = max_threads.min(items.max(1));
+    let raw = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(1)
+        .min(cap);
+    let shift: u32 = if raw >= 16 {
+        4
+    } else if raw >= 8 {
+        3
+    } else if raw >= 4 {
+        2
+    } else if raw >= 2 {
+        1
+    } else {
+        0
+    };
+    let threads = 1usize << shift;
+    let chunk = ((items + threads - 1) >> shift).max(1);
+    (threads, chunk)
 }
 
 pub fn ct_eq(a: &[u8], b: &[u8]) -> bool {

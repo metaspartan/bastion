@@ -281,10 +281,11 @@ fn bs_xor_inplace(dst: &mut BsVec, src: &BsVec, words: usize) {
 
 #[inline]
 fn bs_xor_mul_scalar(dst: &mut BsVec, src: &BsVec, scalar: u8, words: usize) {
-    let s0 = 0u64.wrapping_sub((scalar & 1) as u64);
-    let s1 = 0u64.wrapping_sub(((scalar >> 1) & 1) as u64);
-    let s2 = 0u64.wrapping_sub(((scalar >> 2) & 1) as u64);
-    let s3 = 0u64.wrapping_sub(((scalar >> 3) & 1) as u64);
+    let sc = ct_barrier_u8(scalar & 0x0F) as u64;
+    let s0 = 0u64.wrapping_sub(sc & 1);
+    let s1 = 0u64.wrapping_sub((sc >> 1) & 1);
+    let s2 = 0u64.wrapping_sub((sc >> 2) & 1);
+    let s3 = 0u64.wrapping_sub((sc >> 3) & 1);
     for w in 0..words {
         let a0 = src[w][0];
         let a1 = src[w][1];
@@ -774,6 +775,7 @@ pub fn sign_hedged(sk: &MqSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<u8>
     let spec = spec_for(sk.variant);
     assert_eq!(sk.o_mat.len(), spec.v * spec.o);
     assert_eq!(sk.l_mat.len(), spec.v * spec.o);
+    assert_eq!(sk.pk.p3_bytes.len(), spec.p3_terms() * spec.m_bytes());
     let salt = bastion_hash_512_chunks(spec.dom_salt, &[&sk.prf_key, opt_rand, msg]);
     sign_with_salt_inner(sk, msg, salt)
 }
@@ -783,6 +785,7 @@ pub(crate) fn sign_with_salt_tiny(sk: &MqSecretKey, msg: &[u8], salt: [u8; 64]) 
     assert_eq!(sk.variant, sk.pk.variant);
     assert_eq!(sk.o_mat.len(), MQ_TINY_V * MQ_TINY_O);
     assert_eq!(sk.l_mat.len(), MQ_TINY_V * MQ_TINY_O);
+    assert_eq!(sk.pk.p3_bytes.len(), SPEC_TINY_240.p3_terms() * SPEC_TINY_240.m_bytes());
     sign_with_salt_inner(sk, msg, salt)
 }
 
@@ -791,6 +794,7 @@ pub(crate) fn sign_with_salt_ultra(sk: &MqSecretKey, msg: &[u8], salt: [u8; 64])
     assert_eq!(sk.variant, sk.pk.variant);
     assert_eq!(sk.o_mat.len(), MQ_ULTRA_V * MQ_ULTRA_O);
     assert_eq!(sk.l_mat.len(), MQ_ULTRA_V * MQ_ULTRA_O);
+    assert_eq!(sk.pk.p3_bytes.len(), SPEC_ULTRA_368.p3_terms() * SPEC_ULTRA_368.m_bytes());
     sign_with_salt_inner(sk, msg, salt)
 }
 
@@ -806,6 +810,7 @@ pub(crate) fn o_mat_ref(sk: &MqSecretKey) -> &[u8] {
 pub(crate) fn compute_vinegar_system_tiny(sk: &MqSecretKey, v_vecs: &[u8]) -> (Vec<u8>, Vec<u8>) {
     assert_eq!(sk.variant, MqVariant::Tiny240);
     assert_eq!(sk.variant, sk.pk.variant);
+    assert_eq!(sk.l_mat.len(), MQ_TINY_V * MQ_TINY_O);
     assert_eq!(v_vecs.len(), MQ_TINY_K * MQ_TINY_V);
     let spec = &SPEC_TINY_240;
     let m = spec.m;
@@ -867,18 +872,38 @@ pub(crate) fn compute_vinegar_system_tiny(sk: &MqSecretKey, v_vecs: &[u8]) -> (V
     let y_v = reduce_shift_accumulators(spec, &acc_total);
     zeroize_bs_slice(&mut acc_total);
 
+    let mut lv_mask_seed = fresh_mask_seed(b"BASTION-MQ-DPA-THLV-v18", &sk.prf_key, &sk.pk.seed_pk);
+    let mut raw_vmask = vec![0u8; (k_dim * v_dim + 1) / 2];
+    bastion_xof_chunks(b"BASTION-MQ-DPA-THVMASK-v18", &[&lv_mask_seed], &mut raw_vmask);
+    let mut v_share0 = vec![0u8; k_dim * v_dim];
+    let mut v_share1 = vec![0u8; k_dim * v_dim];
+    for idx in 0..(k_dim * v_dim) {
+        let b = raw_vmask[idx >> 1];
+        let m_nib = if idx & 1 == 0 { b & 0x0F } else { (b >> 4) & 0x0F };
+        v_share0[idx] = v_vecs[idx] ^ m_nib;
+        v_share1[idx] = m_nib;
+    }
+    zeroize_bytes(&mut lv_mask_seed);
+    zeroize_bytes(&mut raw_vmask);
+
     let mut lv = vec![vec![0u8; m]; cols];
     for j in 0..k_dim {
         for b in 0..o_dim {
-            let mut col_bs = BS_ZERO;
+            let mut col_bs0 = BS_ZERO;
+            let mut col_bs1 = BS_ZERO;
             for r in 0..v_dim {
                 let l_rb = &sk.l_mat[r * o_dim + b];
-                bs_xor_mul_scalar(&mut col_bs, l_rb, v_vecs[j * v_dim + r], words);
+                bs_xor_mul_scalar(&mut col_bs0, l_rb, v_share0[j * v_dim + r], words);
+                bs_xor_mul_scalar(&mut col_bs1, l_rb, v_share1[j * v_dim + r], words);
             }
-            lv[j * o_dim + b] = bs_to_nibbles(&col_bs, m);
-            zeroize_bs_slice(core::slice::from_mut(&mut col_bs));
+            bs_xor_inplace(&mut col_bs0, &col_bs1, words);
+            lv[j * o_dim + b] = bs_to_nibbles(&col_bs0, m);
+            zeroize_bs_slice(core::slice::from_mut(&mut col_bs0));
+            zeroize_bs_slice(core::slice::from_mut(&mut col_bs1));
         }
     }
+    zeroize_bytes(&mut v_share0);
+    zeroize_bytes(&mut v_share1);
 
     let mut mat_a = vec![0u8; m * cols];
     for i in 0..k_dim {

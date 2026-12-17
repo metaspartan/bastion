@@ -1386,6 +1386,18 @@ fn run_timing_audit() -> Result<(), String> {
             black_box(bastion_pq::prime_kem::decaps(&prime_sk, black_box(ct)));
         },
     );
+    let b64_sec_zero = [0x00u8; 64];
+    let b64_sec_rand: [u8; 64] = core::array::from_fn(|i| ((i as u8).wrapping_mul(173)).wrapping_add(0x5B));
+    let t_armor_b64 = measure_dudect(
+        1000,
+        64,
+        |cls, _| if cls { b64_sec_rand } else { b64_sec_zero },
+        |sec| {
+            let enc = bastion_pq::armor::base64_encode(black_box(sec));
+            let dec = bastion_pq::armor::base64_decode(black_box(&enc)).unwrap();
+            black_box(dec);
+        },
+    );
 
     println!("{{");
     println!("  \"suite_version\": \"{}\",", SUITE_VERSION);
@@ -1417,6 +1429,7 @@ fn run_timing_audit() -> Result<(), String> {
     println!("  \"bike_decaps_valid_vs_invalid_t\": {:.3},", t_bike_decaps);
     println!("  \"prime_kem_decaps_valid_vs_invalid_t\": {:.3},", t_prime_decaps);
     println!("  \"prime_kem_decaps_valid_vs_malformed_coeff_t\": {:.3},", t_prime_malformed);
+    println!("  \"armor_b64_secret_zero_vs_random_t\": {:.3},", t_armor_b64);
     let max_abs = [
         t_gf16_mul.abs(),
         t_gf16_inv.abs(),
@@ -1445,10 +1458,11 @@ fn run_timing_audit() -> Result<(), String> {
         t_bike_decaps.abs(),
         t_prime_decaps.abs(),
         t_prime_malformed.abs(),
+        t_armor_b64.abs(),
     ]
     .into_iter()
     .fold(0.0f64, f64::max);
-    println!("  \"audited_primitives\": 27,");
+    println!("  \"audited_primitives\": 28,");
     println!("  \"max_abs_t\": {:.3},", max_abs);
     println!("  \"passed_dudect_4_5\": {}", max_abs < 4.5);
     println!("}}");

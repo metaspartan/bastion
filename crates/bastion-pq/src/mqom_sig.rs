@@ -1,4 +1,4 @@
-use crate::ct::{ct_barrier_u8, ct_eq, gf256_mul_ct, zeroize_bytes};
+use crate::ct::{ct_barrier_u8, ct_eq, gf256_mul_ct, thread_chunk_pow2, zeroize_bytes};
 use crate::hash::{bastion_hash_512_chunks, bastion_tweak_512, bastion_xof_chunks};
 use crate::zkp_sd_sig::{f512_mul, F512, F512_BYTES};
 
@@ -114,12 +114,8 @@ fn eval_mq_f4(seed_mq: &[u8; 64], x_packed: &[u8; MQOM_WITNESS_BYTES]) -> [u8; M
         }
     }
     let eq_bytes = (MQOM_PAIRS + 3) / 4;
-    let threads = std::thread::available_parallelism()
-        .map(|n| n.get())
-        .unwrap_or(1)
-        .min(16);
     let mut y_crumbs = vec![0u8; MQOM_M];
-    let eqs_per_thread = (MQOM_M + threads - 1) / threads;
+    let (_, eqs_per_thread) = thread_chunk_pow2(MQOM_M, 16);
     let pairs_ref = &pairs;
     std::thread::scope(|s| {
         for (chunk_idx, y_chunk) in y_crumbs.chunks_mut(eqs_per_thread).enumerate() {
@@ -364,12 +360,7 @@ fn eval_prover_quicksilver(
     let mut mm_pairs = vec![[0u8; F512_BYTES]; MQOM_PAIRS];
     let mut mx_pairs = vec![[0u8; F512_BYTES]; MQOM_PAIRS];
 
-    let threads = std::thread::available_parallelism()
-        .map(|n| n.get())
-        .unwrap_or(1)
-        .min(16);
-
-    let chunk_pairs = (MQOM_PAIRS + threads - 1) / threads;
+    let (threads, chunk_pairs) = thread_chunk_pow2(MQOM_PAIRS, 16);
     let mut i_of_pair = vec![0u16; MQOM_PAIRS];
     let mut j_of_pair = vec![0u16; MQOM_PAIRS];
     let mut p = 0usize;
@@ -383,15 +374,20 @@ fn eval_prover_quicksilver(
     let io_ref = &i_of_pair;
     let jo_ref = &j_of_pair;
     std::thread::scope(|s| {
-        for (cid, (mm_chunk, mx_chunk)) in mm_pairs
-            .chunks_mut(chunk_pairs)
-            .zip(mx_pairs.chunks_mut(chunk_pairs))
-            .enumerate()
-        {
-            let start = cid * chunk_pairs;
+        let mut mm_rem = mm_pairs.as_mut_slice();
+        let mut mx_rem = mx_pairs.as_mut_slice();
+        let mut start = 0usize;
+        while !mm_rem.is_empty() {
+            let take = chunk_pairs.min(mm_rem.len());
+            let (mm_chunk, mr) = mm_rem.split_at_mut(take);
+            let (mx_chunk, xr) = mx_rem.split_at_mut(take);
+            mm_rem = mr;
+            mx_rem = xr;
+            let st = start;
+            start += take;
             s.spawn(move || {
                 for local in 0..mm_chunk.len() {
-                    let idx = start + local;
+                    let idx = st + local;
                     let i = io_ref[idx] as usize;
                     let j = jo_ref[idx] as usize;
                     mm_chunk[local] = f512_mul(&m_tags[i], &m_tags[j]);
@@ -405,10 +401,10 @@ fn eval_prover_quicksilver(
     });
 
     let eq_bytes = (MQOM_PAIRS + 3) / 4;
-    let eqs_per_thread = (MQOM_M + threads - 1) / threads;
+    let (eq_threads, eqs_per_thread) = thread_chunk_pow2(MQOM_M, threads);
     let mm_ref = &mm_pairs;
     let mx_ref = &mx_pairs;
-    let mut partials = vec![([0u8; F512_BYTES], [0u8; F512_BYTES]); threads];
+    let mut partials = vec![([0u8; F512_BYTES], [0u8; F512_BYTES]); eq_threads];
     std::thread::scope(|s| {
         for (tid, slot) in partials.iter_mut().enumerate() {
             let start_e = tid * eqs_per_thread;
@@ -493,19 +489,21 @@ fn eval_verifier_quicksilver(seed_mq: &[u8; 64], gammas: &[F512], k_tags: &[F512
             p += 1;
         }
     }
-    let threads = std::thread::available_parallelism()
-        .map(|n| n.get())
-        .unwrap_or(1)
-        .min(16);
-    let chunk_pairs = (MQOM_PAIRS + threads - 1) / threads;
+    let (threads, chunk_pairs) = thread_chunk_pow2(MQOM_PAIRS, 16);
     let io_ref = &i_of_pair;
     let jo_ref = &j_of_pair;
     std::thread::scope(|s| {
-        for (cid, kk_chunk) in kk_pairs.chunks_mut(chunk_pairs).enumerate() {
-            let start = cid * chunk_pairs;
+        let mut kk_rem = kk_pairs.as_mut_slice();
+        let mut start = 0usize;
+        while !kk_rem.is_empty() {
+            let take = chunk_pairs.min(kk_rem.len());
+            let (kk_chunk, kr) = kk_rem.split_at_mut(take);
+            kk_rem = kr;
+            let st = start;
+            start += take;
             s.spawn(move || {
                 for local in 0..kk_chunk.len() {
-                    let idx = start + local;
+                    let idx = st + local;
                     let i = io_ref[idx] as usize;
                     let j = jo_ref[idx] as usize;
                     kk_chunk[local] = f512_mul(&k_tags[i], &k_tags[j]);
@@ -515,9 +513,9 @@ fn eval_verifier_quicksilver(seed_mq: &[u8; 64], gammas: &[F512], k_tags: &[F512
     });
 
     let eq_bytes = (MQOM_PAIRS + 3) / 4;
-    let eqs_per_thread = (MQOM_M + threads - 1) / threads;
+    let (eq_threads, eqs_per_thread) = thread_chunk_pow2(MQOM_M, threads);
     let kk_ref = &kk_pairs;
-    let mut partials = vec![[0u8; F512_BYTES]; threads];
+    let mut partials = vec![[0u8; F512_BYTES]; eq_threads];
     std::thread::scope(|s| {
         for (tid, slot) in partials.iter_mut().enumerate() {
             let start_e = tid * eqs_per_thread;
@@ -630,11 +628,7 @@ pub fn sign_hedged(sk: &MqomSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<u
     let mut master_root =
         bastion_hash_512_chunks(b"BASTION-MQOM-ROOTS-v14", &[&sk.prf_key, &salt, msg]);
 
-    let threads = std::thread::available_parallelism()
-        .map(|n| n.get())
-        .unwrap_or(1)
-        .min(MQOM_TREES);
-    let trees_per_thread = (MQOM_TREES + threads - 1) / threads;
+    let (_, trees_per_thread) = thread_chunk_pow2(MQOM_TREES, MQOM_TREES);
 
     let mut tree_nodes: Vec<Vec<[u8; 64]>> = (0..MQOM_TREES).map(|_| Vec::new()).collect();
     let mut tree_us: Vec<Vec<u8>> = (0..MQOM_TREES).map(|_| Vec::new()).collect();
@@ -646,18 +640,27 @@ pub fn sign_hedged(sk: &MqomSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<u
     std::thread::scope(|s| {
         let salt_ref = &salt;
         let master_ref = &master_root;
-        for (chunk_idx, (((nodes_chunk, us_chunk), com_chunk), vcols_chunk)) in tree_nodes
-            .chunks_mut(trees_per_thread)
-            .zip(tree_us.chunks_mut(trees_per_thread))
-            .zip(tree_com_bufs.chunks_mut(trees_per_thread))
-            .zip(v_cols.chunks_mut(trees_per_thread * MQOM_GGM_DEPTH))
-            .enumerate()
-        {
-            let start_t = chunk_idx * trees_per_thread;
+        let mut nodes_rem = tree_nodes.as_mut_slice();
+        let mut us_rem = tree_us.as_mut_slice();
+        let mut com_rem = tree_com_bufs.as_mut_slice();
+        let mut vcols_rem = v_cols.as_mut_slice();
+        let mut start_t = 0usize;
+        while !nodes_rem.is_empty() {
+            let take = trees_per_thread.min(nodes_rem.len());
+            let (nodes_chunk, nr) = nodes_rem.split_at_mut(take);
+            let (us_chunk, ur) = us_rem.split_at_mut(take);
+            let (com_chunk, cr) = com_rem.split_at_mut(take);
+            let (vcols_chunk, vr) = vcols_rem.split_at_mut(take * MQOM_GGM_DEPTH);
+            nodes_rem = nr;
+            us_rem = ur;
+            com_rem = cr;
+            vcols_rem = vr;
+            let st = start_t;
+            start_t += take;
             s.spawn(move || {
                 let mut tape = vec![0u8; MQOM_VOLE_BYTES];
                 for local in 0..nodes_chunk.len() {
-                    let t = start_t + local;
+                    let t = st + local;
                     let t_bytes = (t as u32).to_le_bytes();
                     let mut root_t = bastion_hash_512_chunks(
                         b"BASTION-MQOM-TROOT-v14",
@@ -839,11 +842,7 @@ pub fn verify(pk: &MqomPublicKey, msg: &[u8], sig: &[u8]) -> bool {
     let tree_stride = MQOM_GGM_DEPTH * 64 + 64;
     let open_start = pos;
 
-    let threads = std::thread::available_parallelism()
-        .map(|n| n.get())
-        .unwrap_or(1)
-        .min(MQOM_TREES);
-    let trees_per_thread = (MQOM_TREES + threads - 1) / threads;
+    let (_, trees_per_thread) = thread_chunk_pow2(MQOM_TREES, MQOM_TREES);
 
     let mut h_com_list = vec![[0u8; 64]; MQOM_TREES];
     let mut q_cols: Vec<Vec<u8>> = (0..MQOM_DELTA_BITS)
@@ -854,16 +853,21 @@ pub fn verify(pk: &MqomPublicKey, msg: &[u8], sig: &[u8]) -> bool {
         let salt_ref = &salt;
         let delta_ref = &delta_indices;
         let c_ref = &c_corrs;
-        for (chunk_idx, (hcom_chunk, qcols_chunk)) in h_com_list
-            .chunks_mut(trees_per_thread)
-            .zip(q_cols.chunks_mut(trees_per_thread * MQOM_GGM_DEPTH))
-            .enumerate()
-        {
-            let start_t = chunk_idx * trees_per_thread;
+        let mut hcom_rem = h_com_list.as_mut_slice();
+        let mut qcols_rem = q_cols.as_mut_slice();
+        let mut start_t = 0usize;
+        while !hcom_rem.is_empty() {
+            let take = trees_per_thread.min(hcom_rem.len());
+            let (hcom_chunk, hr) = hcom_rem.split_at_mut(take);
+            let (qcols_chunk, qr) = qcols_rem.split_at_mut(take * MQOM_GGM_DEPTH);
+            hcom_rem = hr;
+            qcols_rem = qr;
+            let st = start_t;
+            start_t += take;
             s.spawn(move || {
                 let mut tape = vec![0u8; MQOM_VOLE_BYTES];
                 for local in 0..hcom_chunk.len() {
-                    let t = start_t + local;
+                    let t = st + local;
                     let hidden = delta_ref[t];
                     let t_off = open_start + t * tree_stride;
                     let mut path = Vec::with_capacity(MQOM_GGM_DEPTH);

@@ -1,6 +1,6 @@
 use crate::ct::{
     ct_barrier_u8, ct_eq, ct_eq_mask_usize, ct_lt_mask_usize, ct_mod_u32, ct_nonzero_mask_u8,
-    gf256_mul_ct, zeroize_bytes, zeroize_usize,
+    gf256_mul_ct, thread_chunk_pow2, zeroize_bytes, zeroize_usize,
 };
 use crate::hash::{bastion_hash_512_chunks, bastion_tweak_512, bastion_xof_chunks};
 use std::sync::OnceLock;
@@ -915,27 +915,32 @@ fn sign_generic<F: ExtField>(
     let mut tree_com_bufs: Vec<Vec<u8>> = vec![Vec::new(); trees];
     let mut v_cols = vec![vec![0u8; vole_bytes]; delta_bits];
 
-    let threads = std::thread::available_parallelism()
-        .map(|n| n.get())
-        .unwrap_or(1)
-        .min(trees);
-    let trees_per_thread = (trees + threads - 1) / threads;
+    let (_, trees_per_thread) = thread_chunk_pow2(trees, trees);
 
     std::thread::scope(|s| {
         let salt_ref = &salt;
         let master_ref = &master_root;
-        for (chunk_idx, (((nodes_chunk, us_chunk), com_chunk), vcols_chunk)) in tree_nodes
-            .chunks_mut(trees_per_thread)
-            .zip(tree_us.chunks_mut(trees_per_thread))
-            .zip(tree_com_bufs.chunks_mut(trees_per_thread))
-            .zip(v_cols.chunks_mut(trees_per_thread * depth))
-            .enumerate()
-        {
-            let start_t = chunk_idx * trees_per_thread;
+        let mut nodes_rem = tree_nodes.as_mut_slice();
+        let mut us_rem = tree_us.as_mut_slice();
+        let mut com_rem = tree_com_bufs.as_mut_slice();
+        let mut vcols_rem = v_cols.as_mut_slice();
+        let mut start_t = 0usize;
+        while !nodes_rem.is_empty() {
+            let take = trees_per_thread.min(nodes_rem.len());
+            let (nodes_chunk, nr) = nodes_rem.split_at_mut(take);
+            let (us_chunk, ur) = us_rem.split_at_mut(take);
+            let (com_chunk, cr) = com_rem.split_at_mut(take);
+            let (vcols_chunk, vr) = vcols_rem.split_at_mut(take * depth);
+            nodes_rem = nr;
+            us_rem = ur;
+            com_rem = cr;
+            vcols_rem = vr;
+            let st = start_t;
+            start_t += take;
             s.spawn(move || {
                 let mut tape = vec![0u8; vole_bytes];
                 for local in 0..nodes_chunk.len() {
-                    let t = start_t + local;
+                    let t = st + local;
                     let t_bytes = (t as u32).to_le_bytes();
                     let mut root_t = bastion_hash_512_chunks(dom.troot, &[master_ref, &t_bytes]);
                     let nodes =
@@ -1242,27 +1247,28 @@ fn verify_generic<F: ExtField>(
     let path_len = depth * 64;
     let tree_stride = path_len + 64;
     let trees_sig = &sig[pos..pos + trees * tree_stride];
-    let threads = std::thread::available_parallelism()
-        .map(|n| n.get())
-        .unwrap_or(1)
-        .min(trees);
-    let trees_per_thread = (trees + threads - 1) / threads;
+    let (_, trees_per_thread) = thread_chunk_pow2(trees, trees);
 
     std::thread::scope(|s| {
         let salt_ref = &salt;
         let deltas_ref = &deltas;
         let c_slices_ref = &c_slices;
-        for (chunk_idx, (hcom_chunk, qcols_chunk)) in tree_h_coms
-            .chunks_mut(trees_per_thread)
-            .zip(q_cols.chunks_mut(trees_per_thread * depth))
-            .enumerate()
-        {
-            let start_t = chunk_idx * trees_per_thread;
+        let mut hcom_rem = tree_h_coms.as_mut_slice();
+        let mut qcols_rem = q_cols.as_mut_slice();
+        let mut start_t = 0usize;
+        while !hcom_rem.is_empty() {
+            let take = trees_per_thread.min(hcom_rem.len());
+            let (hcom_chunk, hr) = hcom_rem.split_at_mut(take);
+            let (qcols_chunk, qr) = qcols_rem.split_at_mut(take * depth);
+            hcom_rem = hr;
+            qcols_rem = qr;
+            let st = start_t;
+            start_t += take;
             s.spawn(move || {
                 let mut tape = vec![0u8; vole_bytes];
                 let mut com_buf = Vec::with_capacity(parties * 64);
                 for local in 0..hcom_chunk.len() {
-                    let t = start_t + local;
+                    let t = st + local;
                     let off = t * tree_stride;
                     let path = &trees_sig[off..off + path_len];
                     let com_hidden = &trees_sig[off + path_len..off + tree_stride];

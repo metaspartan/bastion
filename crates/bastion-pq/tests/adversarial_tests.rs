@@ -2613,3 +2613,112 @@ fn adv_sweep31_prime_kem_ct_malformed_coeff_and_implicit_reject() {
     assert_ne!(ss_last, ss_ok);
     assert_ne!(ss_last, ss_oor1);
 }
+
+#[test]
+fn adv_sweep32_ct_base64_exhaustive_rfc4648_and_noncanonical_rejection() {
+    use bastion_pq::armor;
+
+    let alpha = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    for idx in 0u8..64 {
+        let ch = armor::ct_b64_encode_6bit_for_audit(idx);
+        assert_eq!(ch, alpha[idx as usize]);
+        let dec = armor::ct_b64_decode_char_for_audit(ch);
+        assert_eq!((dec & 0xFF) as u8, idx);
+        assert_eq!((dec >> 8) as u8, 0xFF);
+    }
+    for byte in 0u8..=255 {
+        let dec = armor::ct_b64_decode_char_for_audit(byte);
+        let val = (dec & 0xFF) as u8;
+        let mask = (dec >> 8) as u8;
+        if let Some(pos) = alpha.iter().position(|&b| b == byte) {
+            assert_eq!(mask, 0xFF);
+            assert_eq!(val, pos as u8);
+        } else {
+            assert_eq!(mask, 0x00);
+            assert_eq!(val, 0x00);
+        }
+    }
+
+    for len in 0usize..=129 {
+        let raw: Vec<u8> = (0..len)
+            .map(|i| ((i as u8).wrapping_mul(131)).wrapping_add(0x3D))
+            .collect();
+        let enc = armor::base64_encode(&raw);
+        assert_eq!(enc.len() % 4, 0);
+        let dec = armor::base64_decode(&enc).unwrap();
+        assert_eq!(dec, raw);
+    }
+
+    assert!(armor::base64_decode("AB==").is_err());
+    assert!(armor::base64_decode("AAB=").is_err());
+    assert!(armor::base64_decode("AA=A").is_err());
+    assert!(armor::base64_decode("AA==AAAA").is_err());
+    assert!(armor::base64_decode("AAA$").is_err());
+    assert!(armor::base64_decode("AAA").is_err());
+
+    let sec = [0xA5u8; 64];
+    let pem = armor::try_encode_pem("BASTION SECRET KEY", &sec).unwrap();
+    let decoded = armor::decode_pem("BASTION SECRET KEY", &pem).unwrap();
+    assert_eq!(decoded.as_slice(), &sec);
+}
+
+#[test]
+fn adv_sweep32_malformed_inmemory_kem_sk_pk_and_ct_sort_hardening() {
+    use bastion_pq::{ct, mdpc_kem, mq_sig, threshold_mq};
+
+    let (b_pk, mut b_sk) = mdpc_kem::keygen_from_seed([0xA1u8; 64]);
+    let (b_ct, b_ss_ok) = mdpc_kem::encaps_from_seed(&b_pk, [0xA2u8; 64]);
+    assert_eq!(mdpc_kem::decaps(&b_sk, &b_ct), b_ss_ok);
+    let last_h = b_sk.pk.h_bytes.len() - 1;
+    b_sk.pk.h_bytes[last_h] |= 0x80;
+    assert_ne!(mdpc_kem::decaps(&b_sk, &b_ct), b_ss_ok);
+
+    #[cfg(feature = "plain-lwe")]
+    {
+        let (l_pk, mut l_sk) = bastion_pq::plain_lwe_kem::keygen_from_seed([0xA3u8; 64]);
+        let (l_ct, l_ss_ok) = bastion_pq::plain_lwe_kem::encaps_from_seed(&l_pk, [0xA4u8; 64]);
+        assert_eq!(bastion_pq::plain_lwe_kem::decaps(&l_sk, &l_ct), l_ss_ok);
+        l_sk.pk.b_mat[0] |= 1;
+        assert_ne!(bastion_pq::plain_lwe_kem::decaps(&l_sk, &l_ct), l_ss_ok);
+        l_sk.pk.b_mat[0] &= !0x0007;
+        l_sk.s_mat.truncate(10);
+        assert_ne!(bastion_pq::plain_lwe_kem::decaps(&l_sk, &l_ct), l_ss_ok);
+    }
+
+    let (_, mut m_sk) = mq_sig::keygen_tiny_from_seed([0xA5u8; 64]);
+    m_sk.pk.p3_bytes.pop();
+    let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        mq_sig::sign_hedged(&m_sk, b"truncated p3", &[0xA6u8; 64])
+    }));
+    assert!(res.is_err());
+
+    let (th_pk, th_sk, th_vals) =
+        threshold_mq::deal_committee_from_seed(3, 5, [0xA7u8; 64], [0xA8u8; 64]).unwrap();
+    let (pub_tkt, mut shares) =
+        threshold_mq::preprocess_slot_from_seed(&th_sk, 3, 5, 99, [0xA9u8; 64]).unwrap();
+    let msg = b"sweep32-dpa-masked-threshold-mq";
+    let quorum = [1u8, 2u8, 3u8];
+    let r1_0 = threshold_mq::round1_partial_sign(&th_vals[0], &mut shares[0], &pub_tkt, &quorum, msg).unwrap();
+    let r1_1 = threshold_mq::round1_partial_sign(&th_vals[1], &mut shares[1], &pub_tkt, &quorum, msg).unwrap();
+    let r1_2 = threshold_mq::round1_partial_sign(&th_vals[2], &mut shares[2], &pub_tkt, &quorum, msg).unwrap();
+    let y_sol = threshold_mq::aggregate_round1(&pub_tkt, &[r1_0, r1_1, r1_2]).unwrap();
+    let r2_0 = threshold_mq::round2_partial_sign(&th_vals[0], &mut shares[0], &quorum, msg, &y_sol).unwrap();
+    let r2_1 = threshold_mq::round2_partial_sign(&th_vals[1], &mut shares[1], &quorum, msg, &y_sol).unwrap();
+    let r2_2 = threshold_mq::round2_partial_sign(&th_vals[2], &mut shares[2], &quorum, msg, &y_sol).unwrap();
+    let th_sig = threshold_mq::aggregate_round2_to_signature(&th_pk, &pub_tkt, msg, &y_sol, &[r2_0, r2_1, r2_2]).unwrap();
+    assert!(mq_sig::verify(&th_pk, msg, &th_sig));
+
+    for len in [0usize, 1, 2, 3, 17, 64, 558] {
+        let mut vu: Vec<usize> = (0..len).map(|i| (i * 37 + 13) % (len.max(1) / 2 + 1)).collect();
+        let mut expected_u = vu.clone();
+        expected_u.sort();
+        ct::ct_sort_usize(&mut vu);
+        assert_eq!(vu, expected_u);
+
+        let mut v64: Vec<u64> = (0..len).map(|i| ((len - i) as u64).wrapping_mul(0x9E37_79B9) ^ (i as u64)).collect();
+        let mut expected_64 = v64.clone();
+        expected_64.sort();
+        ct::ct_sort_u64(&mut v64);
+        assert_eq!(v64, expected_64);
+    }
+}

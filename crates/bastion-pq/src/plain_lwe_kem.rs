@@ -142,7 +142,7 @@ pub fn leech24_encode_ct(bits108: u128) -> [u16; 24] {
     let h_idx = ((bits108 >> 1) & 63) as u8;
     let p = ((bits108 >> 7) & 1) as u8;
     let mut sb = ((bits108 >> 8) & 31) as u8;
-    let hw = oblivious_hex_word(h_idx);
+    let mut hw = oblivious_hex_word(h_idx);
     let mut s = [0u8; 6];
     let mut s_par = p;
     for c in 0..5 {
@@ -179,6 +179,7 @@ pub fn leech24_encode_ct(bits108: u128) -> [u16; 24] {
         let xi = ((q[i] << 2).wrapping_add(g_bits[i] << 1).wrapping_add(m)) & 63;
         out[i] = (xi as u16) << 10;
     }
+    zeroize_bytes(&mut hw);
     zeroize_bytes(&mut s);
     zeroize_bytes(&mut g_bits);
     zeroize_bytes(&mut q);
@@ -294,7 +295,7 @@ fn decode_half_leech_ct(v: &[u16; 24], m: u8) -> (u128, u64) {
         }
     }
 
-    let hw = oblivious_hex_word(best_h);
+    let mut hw = oblivious_hex_word(best_h);
     let mut col_s = [0u8; 6];
     let mut col_qp = [0u8; 6];
     let mut ch_rem = best_choices;
@@ -353,6 +354,7 @@ fn decode_half_leech_ct(v: &[u16; 24], m: u8) -> (u128, u64) {
     bits108 = (bits108 << 6) | ((best_h & 63) as u128);
     bits108 = (bits108 << 1) | ((m & 1) as u128);
 
+    zeroize_bytes(&mut hw);
     zeroize_bytes(&mut col_s);
     zeroize_bytes(&mut col_qp);
     zeroize_bytes(&mut q_out);
@@ -879,9 +881,11 @@ fn pke_decrypt(sk: &PlainLweSecretKey, ct: &PlainLweCiphertext) -> [u8; 64] {
     bastion_xof_chunks(b"BASTION-PLWE-DPA-SHARES-v13", &[&mask_seed], &mut raw_mask);
     let mut s0 = vec![0u16; PLWE_N * PLWE_NBAR];
     let mut s1 = vec![0u16; PLWE_N * PLWE_NBAR];
+    let s_ok = sk.s_mat.len() == PLWE_N * PLWE_NBAR;
     for idx in 0..(PLWE_N * PLWE_NBAR) {
         let r = u16::from_le_bytes([raw_mask[2 * idx], raw_mask[2 * idx + 1]]);
-        s0[idx] = sk.s_mat[idx].wrapping_sub(r);
+        let sv = if s_ok { sk.s_mat[idx] } else { 0 };
+        s0[idx] = sv.wrapping_sub(r);
         s1[idx] = r;
     }
     zeroize_bytes(&mut mask_seed);
@@ -942,7 +946,10 @@ pub fn decaps(sk: &PlainLweSecretKey, ct: &PlainLweCiphertext) -> [u8; 64] {
         non_canon |= x ^ decompress_ct_9410(compress_ct_9410(x));
     }
     let canon_ok = (ct_barrier_u16(non_canon) == 0) as u8;
-    let len_ok = ((ct.bp_mat.len() == PLWE_MBAR * PLWE_N) && (ct.c_mat.len() == PLWE_C_PACKED_BYTES)) as u8;
+    let len_ok = ((ct.bp_mat.len() == PLWE_MBAR * PLWE_N)
+        && (ct.c_mat.len() == PLWE_C_PACKED_BYTES)
+        && (sk.s_mat.len() == PLWE_N * PLWE_NBAR)
+        && sk.pk.validate().is_ok()) as u8;
     let eq_ok = ct_eq(&ct_bytes, &ct_prime_bytes) as u8;
     let valid = ct_barrier_u8(eq_ok & canon_ok & len_ok) == 1;
 
