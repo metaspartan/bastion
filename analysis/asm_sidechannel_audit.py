@@ -98,6 +98,32 @@ ZERO_BRANCH_FUNCTIONS = [
     "f3_from_centered_i32_ct_for_audit",
 ]
 
+ZERO_LUT_FUNCTIONS = [
+    "gf256_inv_ct",
+    "gf16_inv_ct",
+    "gf256_mul_ct_for_audit",
+    "gf16_mul_ct_for_audit",
+    "f4_mul_ct_for_audit",
+    "f4_to_f256_ct",
+    "f16_to_f256_ct",
+    "compress_ct_9410",
+    "decompress_ct_9410",
+    "ct_bit_u64",
+    "fq_inv_ct",
+    "fq_mod_ct_for_audit",
+    "gf16_to_gf256_ct_for_audit",
+    "ct_b64_encode_6bit_for_audit",
+    "ct_b64_decode_char_for_audit",
+    "ct_mod_u32_for_audit",
+    "ct_eq_mask_u16_for_audit",
+    "ct_lt_mask_u64_for_audit",
+    "ct_abs_i32_for_audit",
+    "bgf_threshold_for_audit",
+    "ct_ge_u16_for_audit",
+    "fq_round3_idx_ct_for_audit",
+    "f3_from_centered_i32_ct_for_audit",
+]
+
 ZEROIZE_FUNCTIONS = [
     "zeroize_bytes",
     "zeroize_u64",
@@ -124,6 +150,7 @@ JCC_RE = re.compile(
 FUNC_START_RE = re.compile(r"^(_R[A-Za-z0-9_.$]+|_ZN[A-Za-z0-9_.$]+):$")
 FUNC_END_RE = re.compile(r"^\s*\.(?:seh_endproc|cfi_endproc|size|section|text)\b")
 MEM_STORE_RE = re.compile(r"^\s*(?:mov[bwlq]|movups|movaps|movdqu|movdqa|vmovdqu|vmovups|stos[bwlq])\b.*\(.*\)")
+LUT_LOAD_RE = re.compile(r"^\s*(?:mov(?:z|s)?[bwlq]?|v?mov[a-z]*)\s+[^,]*(?:\(%rip\)|\(%r[a-z0-9]+,%r[a-z0-9]+)")
 BARRIER_RE = re.compile(r"#MEMBARRIER|\bmfence\b|\block\b")
 
 
@@ -191,15 +218,18 @@ def audit_functions(funcs):
     div_violations = []
     varshift_violations = []
     branch_violations = []
+    lut_violations = []
     zeroize_checks = {}
     audited_secret_funcs = 0
     matched_varshift_targets = set()
     matched_branch_targets = set()
+    matched_lut_targets = set()
 
     for sym, lines in bastion_funcs.items():
         div_insns = [ln.strip() for ln in lines if DIV_RE.match(ln)]
         varshift_insns = [ln.strip() for ln in lines if VARSHIFT_RE.match(ln)]
         jcc_insns = [ln.strip() for ln in lines if JCC_RE.match(ln)]
+        lut_insns = [ln.strip() for ln in lines if LUT_LOAD_RE.match(ln)]
 
         if any(pat in sym for pat in SECRET_NO_DIV_PATTERNS):
             audited_secret_funcs += 1
@@ -222,6 +252,14 @@ def audit_functions(funcs):
                         {"target": target, "symbol": sym, "instructions": jcc_insns}
                     )
 
+        for target in ZERO_LUT_FUNCTIONS:
+            if target in sym:
+                matched_lut_targets.add(target)
+                if lut_insns:
+                    lut_violations.append(
+                        {"target": target, "symbol": sym, "instructions": lut_insns}
+                    )
+
         for zname in ZEROIZE_FUNCTIONS:
             if sym.endswith(zname) or f"{len(zname)}{zname}" in sym:
                 has_store = any(MEM_STORE_RE.match(ln) for ln in lines)
@@ -235,6 +273,7 @@ def audit_functions(funcs):
 
     missing_zeroize = [z for z in ZEROIZE_FUNCTIONS if z not in zeroize_checks]
     missing_branch_targets = [t for t in ZERO_BRANCH_FUNCTIONS if t not in matched_branch_targets]
+    missing_lut_targets = [t for t in ZERO_LUT_FUNCTIONS if t not in matched_lut_targets]
     zeroize_failures = [
         z
         for z, info in zeroize_checks.items()
@@ -246,7 +285,9 @@ def audit_functions(funcs):
         and len(div_violations) == 0
         and len(varshift_violations) == 0
         and len(branch_violations) == 0
+        and len(lut_violations) == 0
         and len(missing_branch_targets) == 0
+        and len(missing_lut_targets) == 0
         and len(missing_zeroize) == 0
         and len(zeroize_failures) == 0
         and "f512_mul" in matched_varshift_targets
@@ -260,9 +301,12 @@ def audit_functions(funcs):
         "matched_varshift_targets": sorted(matched_varshift_targets),
         "matched_branch_targets": sorted(matched_branch_targets),
         "missing_branch_targets": missing_branch_targets,
+        "matched_lut_targets": sorted(matched_lut_targets),
+        "missing_lut_targets": missing_lut_targets,
         "div_violations": div_violations,
         "varshift_violations": varshift_violations,
         "branch_violations": branch_violations,
+        "lut_violations": lut_violations,
         "zeroize_checks": zeroize_checks,
         "missing_zeroize": missing_zeroize,
         "zeroize_failures": zeroize_failures,

@@ -1,4 +1,4 @@
-use crate::ct::{ct_barrier_u8, ct_eq, gf256_mul_ct, thread_chunk_pow2, zeroize_bytes};
+use crate::ct::{ct_barrier_u32, ct_barrier_u8, ct_eq, gf256_mul_ct, thread_chunk_pow2, zeroize_bytes};
 use crate::hash::{bastion_hash_512_chunks, bastion_tweak_512, bastion_xof_chunks};
 use crate::zkp_sd_sig::{f512_mul, F512, F512_BYTES};
 
@@ -41,18 +41,20 @@ pub fn f4_mul_ct_for_audit(a: u8, b: u8) -> u8 {
 
 #[inline(never)]
 pub fn f4_to_f256_ct(x: u8) -> u8 {
-    let b0 = 0u8.wrapping_sub(x & 1);
-    let b1 = 0u8.wrapping_sub((x >> 1) & 1);
-    (b0 & 0x01) ^ (b1 & 0xD6)
+    let v = ct_barrier_u32((x & 0x03) as u32);
+    let b0 = 0u32.wrapping_sub(v & 1);
+    let b1 = 0u32.wrapping_sub((v >> 1) & 1);
+    ((b0 & 0x01) ^ (b1 & 0xD6)) as u8
 }
 
 #[inline(never)]
 pub fn f16_to_f256_ct(x: u8) -> u8 {
-    let b0 = 0u8.wrapping_sub(x & 1);
-    let b1 = 0u8.wrapping_sub((x >> 1) & 1);
-    let b2 = 0u8.wrapping_sub((x >> 2) & 1);
-    let b3 = 0u8.wrapping_sub((x >> 3) & 1);
-    (b0 & 0x01) ^ (b1 & 0x4E) ^ (b2 & 0x99) ^ (b3 & 0x44)
+    let v = ct_barrier_u32((x & 0x0F) as u32);
+    let b0 = 0u32.wrapping_sub(v & 1);
+    let b1 = 0u32.wrapping_sub((v >> 1) & 1);
+    let b2 = 0u32.wrapping_sub((v >> 2) & 1);
+    let b3 = 0u32.wrapping_sub((v >> 3) & 1);
+    ((b0 & 0x01) ^ (b1 & 0x4E) ^ (b2 & 0x99) ^ (b3 & 0x44)) as u8
 }
 
 #[inline]

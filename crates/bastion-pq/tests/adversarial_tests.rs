@@ -2332,11 +2332,11 @@ fn adv_threshold_mq_3of5_zero_snark_aggregation_and_byzantine_rejection() {
         for &idx in &quorum {
             let i = (idx - 1) as usize;
             r2.push(
-                threshold_mq::round2_partial_sign(&validators[i], &mut slot_shares[i], &quorum, msg, &y_sol)
+                threshold_mq::round2_partial_sign(&validators[i], &mut slot_shares[i], &pub_tkt, &quorum, msg, &r1)
                     .unwrap(),
             );
         }
-        assert!(threshold_mq::round2_partial_sign(&validators[i0], &mut slot_shares[i0], &quorum, msg, &y_sol).is_err());
+        assert!(threshold_mq::round2_partial_sign(&validators[i0], &mut slot_shares[i0], &pub_tkt, &quorum, msg, &r1).is_err());
 
         let agg_sig = threshold_mq::aggregate_round2_to_signature(&pk, &pub_tkt, msg, &y_sol, &r2).unwrap();
         assert_eq!(agg_sig.len(), mq_sig::MQ_TINY_SIG_BYTES);
@@ -2358,12 +2358,12 @@ fn adv_threshold_mq_3of5_zero_snark_aggregation_and_byzantine_rejection() {
     bad_r1[0].z_share_gf256[0] ^= 0x02;
     assert!(threshold_mq::aggregate_round1(&pub_tkt, &bad_r1).is_err());
     let y_sol = threshold_mq::aggregate_round1(&pub_tkt, &r1).unwrap();
-    assert!(threshold_mq::round2_partial_sign(&validators[0], &mut slot_shares[0], &[1, 2, 4], msg, &y_sol).is_err());
+    assert!(threshold_mq::round2_partial_sign(&validators[0], &mut slot_shares[0], &pub_tkt, &[1, 2, 4], msg, &r1).is_err());
     let mut r2 = Vec::new();
     for &idx in &q {
         let i = (idx - 1) as usize;
         r2.push(
-            threshold_mq::round2_partial_sign(&validators[i], &mut slot_shares[i], &q, msg, &y_sol).unwrap(),
+            threshold_mq::round2_partial_sign(&validators[i], &mut slot_shares[i], &pub_tkt, &q, msg, &r1).unwrap(),
         );
     }
     let mut bad_r2 = r2.clone();
@@ -2523,21 +2523,22 @@ fn adv_sweep31_threshold_mq_vinegar_secret_and_malformed_ticket_dos() {
     bad_nib_tkt.w_inv_gf16[0] = 0x1F;
     assert!(threshold_mq::aggregate_round1(&bad_nib_tkt, &[r1_0.clone(), r1_2.clone(), r1_4.clone()]).is_err());
 
-    let y_sol = threshold_mq::aggregate_round1(&pub_tkt, &[r1_0, r1_2, r1_4]).unwrap();
+    let r1_vec = vec![r1_0, r1_2, r1_4];
+    let y_sol = threshold_mq::aggregate_round1(&pub_tkt, &r1_vec).unwrap();
 
     let (_pk_b, _sk_b, vals_b) =
         threshold_mq::deal_committee_from_seed(3, 5, [0x41u8; 64], [0x42u8; 64]).unwrap();
     assert!(
-        threshold_mq::round2_partial_sign(&vals_b[0], &mut shares[0], &quorum, msg, &y_sol)
+        threshold_mq::round2_partial_sign(&vals_b[0], &mut shares[0], &pub_tkt, &quorum, msg, &r1_vec)
             .is_err()
     );
 
     let r2_0 =
-        threshold_mq::round2_partial_sign(&vals[0], &mut shares[0], &quorum, msg, &y_sol).unwrap();
+        threshold_mq::round2_partial_sign(&vals[0], &mut shares[0], &pub_tkt, &quorum, msg, &r1_vec).unwrap();
     let r2_2 =
-        threshold_mq::round2_partial_sign(&vals[2], &mut shares[2], &quorum, msg, &y_sol).unwrap();
+        threshold_mq::round2_partial_sign(&vals[2], &mut shares[2], &pub_tkt, &quorum, msg, &r1_vec).unwrap();
     let r2_4 =
-        threshold_mq::round2_partial_sign(&vals[4], &mut shares[4], &quorum, msg, &y_sol).unwrap();
+        threshold_mq::round2_partial_sign(&vals[4], &mut shares[4], &pub_tkt, &quorum, msg, &r1_vec).unwrap();
 
     let mut bad_y = y_sol.clone();
     bad_y[0] = 0x20;
@@ -2701,10 +2702,11 @@ fn adv_sweep32_malformed_inmemory_kem_sk_pk_and_ct_sort_hardening() {
     let r1_0 = threshold_mq::round1_partial_sign(&th_vals[0], &mut shares[0], &pub_tkt, &quorum, msg).unwrap();
     let r1_1 = threshold_mq::round1_partial_sign(&th_vals[1], &mut shares[1], &pub_tkt, &quorum, msg).unwrap();
     let r1_2 = threshold_mq::round1_partial_sign(&th_vals[2], &mut shares[2], &pub_tkt, &quorum, msg).unwrap();
-    let y_sol = threshold_mq::aggregate_round1(&pub_tkt, &[r1_0, r1_1, r1_2]).unwrap();
-    let r2_0 = threshold_mq::round2_partial_sign(&th_vals[0], &mut shares[0], &quorum, msg, &y_sol).unwrap();
-    let r2_1 = threshold_mq::round2_partial_sign(&th_vals[1], &mut shares[1], &quorum, msg, &y_sol).unwrap();
-    let r2_2 = threshold_mq::round2_partial_sign(&th_vals[2], &mut shares[2], &quorum, msg, &y_sol).unwrap();
+    let r1_vec = vec![r1_0, r1_1, r1_2];
+    let y_sol = threshold_mq::aggregate_round1(&pub_tkt, &r1_vec).unwrap();
+    let r2_0 = threshold_mq::round2_partial_sign(&th_vals[0], &mut shares[0], &pub_tkt, &quorum, msg, &r1_vec).unwrap();
+    let r2_1 = threshold_mq::round2_partial_sign(&th_vals[1], &mut shares[1], &pub_tkt, &quorum, msg, &r1_vec).unwrap();
+    let r2_2 = threshold_mq::round2_partial_sign(&th_vals[2], &mut shares[2], &pub_tkt, &quorum, msg, &r1_vec).unwrap();
     let th_sig = threshold_mq::aggregate_round2_to_signature(&th_pk, &pub_tkt, msg, &y_sol, &[r2_0, r2_1, r2_2]).unwrap();
     assert!(mq_sig::verify(&th_pk, msg, &th_sig));
 
@@ -2755,9 +2757,10 @@ fn adv_sweep33_prime_dpa_masking_and_threshold_easy_code_dos_hardening() {
     assert!(threshold_mq::round1_partial_sign(&bad_val, &mut shares[0], &pub_tkt, &[1, 2], b"m").is_err());
     let r1_0 = threshold_mq::round1_partial_sign(&th_vals[0], &mut shares[0], &pub_tkt, &[1, 2], b"m").unwrap();
     let r1_1 = threshold_mq::round1_partial_sign(&th_vals[1], &mut shares[1], &pub_tkt, &[1, 2], b"m").unwrap();
-    let y_sol = threshold_mq::aggregate_round1(&pub_tkt, &[r1_0, r1_1]).unwrap();
-    let r2_0 = threshold_mq::round2_partial_sign(&th_vals[0], &mut shares[0], &[1, 2], b"m", &y_sol).unwrap();
-    let r2_1 = threshold_mq::round2_partial_sign(&th_vals[1], &mut shares[1], &[1, 2], b"m", &y_sol).unwrap();
+    let r1_vec = vec![r1_0, r1_1];
+    let y_sol = threshold_mq::aggregate_round1(&pub_tkt, &r1_vec).unwrap();
+    let r2_0 = threshold_mq::round2_partial_sign(&th_vals[0], &mut shares[0], &pub_tkt, &[1, 2], b"m", &r1_vec).unwrap();
+    let r2_1 = threshold_mq::round2_partial_sign(&th_vals[1], &mut shares[1], &pub_tkt, &[1, 2], b"m", &r1_vec).unwrap();
     let th_sig = threshold_mq::aggregate_round2_to_signature(&th_pk, &pub_tkt, b"m", &y_sol, &[r2_0, r2_1]).unwrap();
     assert!(mq_sig::verify(&th_pk, b"m", &th_sig));
 
@@ -2825,9 +2828,10 @@ fn adv_sweep34_threshold_mq_dpa_masked_round2_and_ratchet_sk_guards() {
                 threshold_mq::round2_partial_sign(
                     &th_vals[(idx - 1) as usize],
                     &mut shares[(idx - 1) as usize],
+                    &pub_tkt,
                     &quorum,
                     msg,
-                    &y_sol,
+                    &r1s,
                 )
                 .unwrap()
             })
@@ -2857,4 +2861,130 @@ fn adv_sweep34_threshold_mq_dpa_masked_round2_and_ratchet_sk_guards() {
     bad_sk2.y_pos[0] = code_kem::PARAM_P;
     assert!(bob2.rekey_respond_authenticated(&bad_sk2, &auth_pkt).is_err());
     assert_eq!(bob2.epoch(), 0);
+}
+
+#[test]
+fn adv_sweep35_bdoz_mac_blocks_chosen_ysol_and_prime_kem_guards() {
+    use bastion_pq::{ct, mq_sig, mqom_sig, threshold_mq};
+
+    let (pk, sk, vals) =
+        threshold_mq::deal_committee_from_seed(3, 5, [0xD1u8; 64], [0xD2u8; 64]).unwrap();
+    let (pub_tkt, mut shares) =
+        threshold_mq::preprocess_slot_from_seed(&sk, 3, 5, 777, [0xD3u8; 64]).unwrap();
+    let quorum = [1u8, 2u8, 3u8];
+    let msg = b"sweep35-byzantine-aggregator-and-collusion-defense";
+
+    let mut swapped_salt_tkt = pub_tkt.clone();
+    swapped_salt_tkt.salt[0] ^= 0x01;
+    assert!(
+        threshold_mq::round1_partial_sign(&vals[0], &mut shares[0], &swapped_salt_tkt, &quorum, msg)
+            .is_err()
+    );
+
+    let mut swapped_winv_tkt = pub_tkt.clone();
+    swapped_winv_tkt.w_inv_gf16[0] ^= 0x01;
+    assert!(
+        threshold_mq::round1_partial_sign(&vals[0], &mut shares[0], &swapped_winv_tkt, &quorum, msg)
+            .is_err()
+    );
+
+    let r1_0 = threshold_mq::round1_partial_sign(&vals[0], &mut shares[0], &pub_tkt, &quorum, msg)
+        .unwrap();
+    let r1_1 = threshold_mq::round1_partial_sign(&vals[1], &mut shares[1], &pub_tkt, &quorum, msg)
+        .unwrap();
+    let r1_2 = threshold_mq::round1_partial_sign(&vals[2], &mut shares[2], &pub_tkt, &quorum, msg)
+        .unwrap();
+    let r1_honest = vec![r1_0, r1_1, r1_2];
+
+    let mut r1_zero_attack = r1_honest.clone();
+    for r in 0..mq_sig::MQ_TINY_M {
+        let z_real = r1_honest[0].z_share_gf256[r]
+            ^ r1_honest[1].z_share_gf256[r]
+            ^ r1_honest[2].z_share_gf256[r];
+        r1_zero_attack[1].z_share_gf256[r] ^= z_real;
+    }
+    let forged_y = threshold_mq::aggregate_round1(&pub_tkt, &r1_zero_attack).unwrap();
+    assert!(forged_y.iter().all(|&b| b == 0));
+    assert!(
+        threshold_mq::round2_partial_sign(&vals[0], &mut shares[0], &pub_tkt, &quorum, msg, &r1_zero_attack)
+            .is_err()
+    );
+
+    let mut r1_mac_tamper = r1_honest.clone();
+    r1_mac_tamper[1].peer_macs[0].1[0] ^= 0x01;
+    assert!(
+        threshold_mq::round2_partial_sign(&vals[0], &mut shares[0], &pub_tkt, &quorum, msg, &r1_mac_tamper)
+            .is_err()
+    );
+
+    let mut r1_self_tamper = r1_honest.clone();
+    r1_self_tamper[0].z_share_gf256[0] ^= 0x01;
+    assert!(
+        threshold_mq::round2_partial_sign(&vals[0], &mut shares[0], &pub_tkt, &quorum, msg, &r1_self_tamper)
+            .is_err()
+    );
+
+    assert!(
+        threshold_mq::round2_partial_sign(&vals[0], &mut shares[0], &swapped_winv_tkt, &quorum, msg, &r1_honest)
+            .is_err()
+    );
+
+    let y_sol = threshold_mq::aggregate_round1(&pub_tkt, &r1_honest).unwrap();
+    let r2_0 =
+        threshold_mq::round2_partial_sign(&vals[0], &mut shares[0], &pub_tkt, &quorum, msg, &r1_honest)
+            .unwrap();
+    let r2_1 =
+        threshold_mq::round2_partial_sign(&vals[1], &mut shares[1], &pub_tkt, &quorum, msg, &r1_honest)
+            .unwrap();
+    let r2_2 =
+        threshold_mq::round2_partial_sign(&vals[2], &mut shares[2], &pub_tkt, &quorum, msg, &r1_honest)
+            .unwrap();
+    let sig = threshold_mq::aggregate_round2_to_signature(&pk, &pub_tkt, msg, &y_sol, &[r2_0, r2_1, r2_2])
+        .unwrap();
+    assert!(mq_sig::verify(&pk, msg, &sig));
+
+    let (add_pk, add_sk, add_vals) =
+        threshold_mq::deal_additive_committee_from_seed(3, [0xD4u8; 64], [0xD5u8; 64]).unwrap();
+    let (add_tkt, mut add_shares) =
+        threshold_mq::preprocess_additive_slot_from_seed(&add_sk, 3, 778, [0xD6u8; 64]).unwrap();
+    let mut bad_add_salt = add_tkt.clone();
+    bad_add_salt.salt[0] ^= 0x80;
+    assert!(threshold_mq::additive_sign_committee(&add_vals, &mut add_shares, &bad_add_salt, msg).is_err());
+    let add_sig = threshold_mq::additive_sign_committee(&add_vals, &mut add_shares, &add_tkt, msg).unwrap();
+    assert!(mq_sig::verify(&add_pk, msg, &add_sig));
+
+    for a in 0u8..16 {
+        assert_eq!(mqom_sig::f16_to_f256_ct(a), threshold_mq::gf16_to_gf256_ct(a));
+        for b in 0u8..16 {
+            assert_eq!(
+                mqom_sig::f16_to_f256_ct(mq_sig::gf16_mul_ct(a, b)),
+                ct::gf256_mul_ct(mqom_sig::f16_to_f256_ct(a), mqom_sig::f16_to_f256_ct(b))
+            );
+        }
+    }
+    for a in 0u8..4 {
+        for b in 0u8..4 {
+            assert_eq!(
+                mqom_sig::f4_to_f256_ct(mqom_sig::f4_mul_ct(a, b)),
+                ct::gf256_mul_ct(mqom_sig::f4_to_f256_ct(a), mqom_sig::f4_to_f256_ct(b))
+            );
+        }
+    }
+
+    for &u in &[0u32, 1, 2, 3, 0x7FFF_FFFF, 0x8000_0000, 0x8000_0001, 0xFFFF_FFFD, 0xFFFF_FFFE, 0xFFFF_FFFF] {
+        assert_eq!(ct::ct_mod_u32_for_audit(u, 3, 0x5555_5555_5555_5555), u % 3);
+    }
+
+    #[cfg(feature = "plain-lwe")]
+    {
+        use bastion_pq::prime_kem;
+        let (p_pk, mut p_sk) = prime_kem::keygen_from_seed([0xD7u8; 64]);
+        let (p_ct, p_ss_ok) = prime_kem::encaps_from_seed(&p_pk, [0xD8u8; 64]);
+        assert_eq!(prime_kem::decaps(&p_sk, &p_ct), p_ss_ok);
+        p_sk.f[0] = 2;
+        assert_ne!(prime_kem::decaps(&p_sk, &p_ct), p_ss_ok);
+        p_sk.f[0] = 0;
+        p_sk.g_inv_f3[0] = -128;
+        assert_ne!(prime_kem::decaps(&p_sk, &p_ct), p_ss_ok);
+    }
 }

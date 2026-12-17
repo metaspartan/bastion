@@ -6,8 +6,34 @@ on:
   pull_request:
     branches: [ main ]
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  rust-c99-and-cryptanalysis:
+  lean4-proofs-and-rust-crosscheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install elan and Lean 4
+        run: |
+          curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh -s -- -y --default-toolchain leanprover/lean4:v4.36.0
+          echo "$HOME/.elan/bin" >> $GITHUB_PATH
+      - name: Build Lean 4 proofs and verify zero sorry/axiom
+        run: |
+          cd proofs
+          lake build
+          ! grep -rnE '\b(sorry|axiom|admit|native_decide)\b' BastionProofs/ BastionProofs.lean BastionLeanVerify.lean
+      - name: Run live Lean 4 to Rust differential cross-verification
+        run: |
+          cargo build --release -p bastion-cli
+          python3 analysis/lean_rust_crosscheck.py
+
+  clippy-asm-cli-c99-python:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -17,14 +43,10 @@ jobs:
           python-version: "3.11"
       - name: Run Clippy correctness and suspicious lint gate
         run: cargo clippy --workspace --all-targets -- -A clippy::all -D clippy::correctness -D clippy::suspicious
-      - name: Run HybridDefenseInDepth Rust test suite (release)
-        run: cargo test --release --workspace --tests --bins --lib
-      - name: Run ZeroLattice Rust test suite (release)
-        run: cargo test --release -p bastion-pq --no-default-features --tests --lib
-      - name: Run overflow-checks property fuzz suite (release)
-        run: RUSTFLAGS="-C overflow-checks=on" cargo test --release -p bastion-pq --test property_fuzz_tests
-      - name: Build release workspace
-        run: cargo build --release --workspace
+      - name: Build release workspace and examples
+        run: |
+          cargo build --release --workspace
+          cargo build --release --examples
       - name: Run compiled x86_64 release assembly side-channel audit
         run: python3 analysis/asm_sidechannel_audit.py
       - name: Verify CLI POST, self-test, e2e-demo, KATs, and timing audit
@@ -61,24 +83,58 @@ jobs:
           python3 analysis/cryptanalysis_scrutiny.py > /dev/null
           python3 analysis/attack_simulations.py > /dev/null
 
-  lean4-proofs-and-rust-crosscheck:
+  rust-unit-fuzz-kat-integration:
     runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Run unit, KAT, integration, and NIST compliance suites (release)
+        run: |
+          cargo test --release --workspace --lib --bins -- --test-threads=1
+          cargo test --release -p bastion-pq --test kat_tests -- --test-threads=1
+          cargo test --release -p bastion-pq --test integration_tests -- --test-threads=1
+          cargo test --release -p bastion-pq --test nist_compliance_tests -- --test-threads=1
+      - name: Run overflow-checks property fuzz suite (release)
+        run: RUSTFLAGS="-C overflow-checks=on" cargo test --release -p bastion-pq --test property_fuzz_tests -- --test-threads=1
+
+  rust-adversarial-shards:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Install elan and Lean 4
+      - name: Run adversarial test shard ${{ matrix.shard }} of 4 (release)
         run: |
-          curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh -s -- -y --default-toolchain leanprover/lean4:v4.36.0
-          echo "$HOME/.elan/bin" >> $GITHUB_PATH
-      - name: Build Lean 4 proofs and verify zero sorry/axiom
+          python3 - ${{ matrix.shard }} 4 <<'PY'
+          import subprocess, sys
+          shard, total = int(sys.argv[1]), int(sys.argv[2])
+          out = subprocess.check_output(
+              ["cargo", "test", "--release", "-p", "bastion-pq", "--test", "adversarial_tests", "--", "--list"],
+              text=True,
+          )
+          tests = [ln[:-6] for ln in out.splitlines() if ln.endswith(": test")]
+          mine = [t for i, t in enumerate(tests) if i % total == shard]
+          print(f"Shard {shard}/{total}: running {len(mine)} of {len(tests)} adversarial tests")
+          cmd = ["cargo", "test", "--release", "-p", "bastion-pq", "--test", "adversarial_tests", "--", "--exact", "--test-threads=1"] + mine
+          sys.exit(subprocess.call(cmd))
+          PY
+
+  rust-zerolattice-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Compile and verify ZeroLattice feature gate (release)
         run: |
-          cd proofs
-          lake build
-          ! grep -rnE '\b(sorry|axiom|admit|native_decide)\b' BastionProofs/ BastionProofs.lean BastionLeanVerify.lean
-      - name: Run live Lean 4 to Rust differential cross-verification
-        run: |
-          cargo build --release -p bastion-cli
-          python3 analysis/lean_rust_crosscheck.py
+          cargo test --release -p bastion-pq --no-default-features --tests --lib --no-run
+          cargo test --release -p bastion-pq --no-default-features --lib -- --test-threads=1
+          cargo test --release -p bastion-pq --no-default-features --test kat_tests -- --test-threads=1
+          cargo test --release -p bastion-pq --no-default-features --test property_fuzz_tests -- --test-threads=1
+          cargo test --release -p bastion-pq --no-default-features --test integration_tests -- --test-threads=1
+          cargo test --release -p bastion-pq --no-default-features --test adversarial_tests -- --test-threads=1 --skip adv_cert_ --skip adv_pki_ --skip adv_voleith_ --skip adv_multithreaded_ --skip adv_cross_key_ --skip adv_fortress_ --skip adv_signcryption_ --skip adv_dual_mq_ --skip adv_mqom_

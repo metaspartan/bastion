@@ -1,7 +1,7 @@
 use crate::ct::{
     ct_barrier_u16, ct_barrier_u32, ct_barrier_u64, ct_barrier_u8, ct_eq, ct_eq_mask_u8,
-    ct_eq_mask_usize, ct_select, ct_sort_u64, fresh_mask_seed, zeroize_bytes, zeroize_i32,
-    zeroize_u16, zeroize_u64,
+    ct_eq_mask_usize, ct_mod_u32, ct_select, ct_sort_u64, fresh_mask_seed, zeroize_bytes,
+    zeroize_i32, zeroize_u16, zeroize_u64,
 };
 use crate::hash::{bastion_hash_512_chunks, bastion_xof_chunks};
 use crate::rng::fill_os_random;
@@ -381,10 +381,7 @@ fn sample_uniform_f3(domain: &[u8], seed: &[u8; 64], counter: u32) -> [i8; PRIME
     for i in 0..PRIME_P {
         let off = i * 4;
         let u = u32::from_le_bytes([raw[off], raw[off + 1], raw[off + 2], raw[off + 3]]);
-        let q = ((u as u64 * MU_3) >> 32) as u32;
-        let mut r = u.wrapping_sub(q.wrapping_mul(3));
-        let ge3 = ct_barrier_u32(0u32.wrapping_sub(((r.wrapping_sub(3)) >> 31) ^ 1));
-        r = r.wrapping_sub(3 & ge3);
+        let r = ct_mod_u32(u, 3, 0x5555_5555_5555_5555);
         let is_two = (ct_eq_mask_u8(r as u8, 2) as i8) as i32;
         out[i] = (r as i32 - (3 & is_two)) as i8;
     }
@@ -699,7 +696,11 @@ pub fn decaps(sk: &PrimeKemSecretKey, ct: &PrimeKemCiphertext) -> [u8; PRIME_SS_
         &[&sk.z_rej, &ct_hash, &pk_commit],
     );
 
-    if sk.pk.validate().is_err() || ct.bytes.len() != PRIME_CT_BYTES {
+    if sk.pk.validate().is_err()
+        || ct.bytes.len() != PRIME_CT_BYTES
+        || sk.f.iter().any(|&x| x < -1 || x > 1)
+        || sk.g_inv_f3.iter().any(|&x| x < -1 || x > 1)
+    {
         return ss_rej;
     }
     let (mut idxs, decode_ok) = unpack_ct_12bit_ct(&ct.bytes);
