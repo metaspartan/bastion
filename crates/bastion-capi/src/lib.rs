@@ -424,7 +424,6 @@ pub unsafe extern "C" fn crypto_sign_open(
         }
         let min_hdr = 4 + hybrid_sig::HYBRID_SIG_PK_BYTES;
         if smlen > (isize::MAX as u64) {
-            *mlen = 0;
             return -1;
         }
         if ranges_overlap(
@@ -481,10 +480,11 @@ pub unsafe extern "C" fn crypto_sign_open(
         }
         let msg_len = msg_slice.len();
         if msg_len > 0 {
-            if m.is_null()
-                || ranges_overlap(m, msg_len, mlen as *const u8, core::mem::size_of::<u64>())
-            {
+            if m.is_null() {
                 *mlen = 0;
+                return -1;
+            }
+            if ranges_overlap(m, msg_len, mlen as *const u8, core::mem::size_of::<u64>()) {
                 return -1;
             }
             let mut msg_owned = Vec::new();
@@ -588,7 +588,6 @@ pub unsafe extern "C" fn bastion_aead_decrypt(
             return -1;
         }
         if aadlen > (isize::MAX as u64) || ctlen > (isize::MAX as u64) {
-            *ptlen = 0;
             return -1;
         }
         if ranges_overlap(
@@ -634,16 +633,18 @@ pub unsafe extern "C" fn bastion_aead_decrypt(
         match res {
             Ok(mut plain) => {
                 if !plain.is_empty() {
-                    if pt.is_null()
-                        || ranges_overlap(
-                            pt,
-                            plain.len(),
-                            ptlen as *const u8,
-                            core::mem::size_of::<u64>(),
-                        )
-                    {
+                    if pt.is_null() {
                         zeroize_bytes(&mut plain);
                         *ptlen = 0;
+                        return -1;
+                    }
+                    if ranges_overlap(
+                        pt,
+                        plain.len(),
+                        ptlen as *const u8,
+                        core::mem::size_of::<u64>(),
+                    ) {
+                        zeroize_bytes(&mut plain);
                         return -1;
                     }
                     slice::from_raw_parts_mut(pt, plain.len()).copy_from_slice(&plain);
@@ -1695,7 +1696,6 @@ pub unsafe extern "C" fn bastion_aead_siv_decrypt(
             return -1;
         }
         if aadlen > (isize::MAX as u64) || ctlen > (isize::MAX as u64) {
-            *ptlen = 0;
             return -1;
         }
         if ranges_overlap(
@@ -1741,16 +1741,18 @@ pub unsafe extern "C" fn bastion_aead_siv_decrypt(
         match res {
             Ok(mut plain) => {
                 if !plain.is_empty() {
-                    if pt.is_null()
-                        || ranges_overlap(
-                            pt,
-                            plain.len(),
-                            ptlen as *const u8,
-                            core::mem::size_of::<u64>(),
-                        )
-                    {
+                    if pt.is_null() {
                         zeroize_bytes(&mut plain);
                         *ptlen = 0;
+                        return -1;
+                    }
+                    if ranges_overlap(
+                        pt,
+                        plain.len(),
+                        ptlen as *const u8,
+                        core::mem::size_of::<u64>(),
+                    ) {
+                        zeroize_bytes(&mut plain);
                         return -1;
                     }
                     slice::from_raw_parts_mut(pt, plain.len()).copy_from_slice(&plain);

@@ -811,8 +811,19 @@ pub fn round2_partial_sign(
             || sh.z_share_gf256.len() != MQ_TINY_M
             || !quorum.contains(&sh.index)
             || seen_indices.contains(&sh.index)
+            || sh.peer_macs.len() != quorum.len() - 1
         {
             return Err("Invalid, duplicate, or out-of-quorum Round 1 share");
+        }
+        let mut seen_mac_peers = Vec::with_capacity(sh.peer_macs.len());
+        for &(v_idx, _) in &sh.peer_macs {
+            if v_idx == sh.index
+                || !quorum.contains(&v_idx)
+                || seen_mac_peers.contains(&v_idx)
+            {
+                return Err("Malformed or duplicate peer BDOZ MAC vector in Round 1 share");
+            }
+            seen_mac_peers.push(v_idx);
         }
         seen_indices.push(sh.index);
     }
@@ -901,6 +912,8 @@ pub fn round2_partial_sign(
     );
     let mut o_share1 = vec![0u8; MQ_TINY_V * MQ_TINY_O];
     bastion_xof_chunks(b"BASTION-THRMQ-DPA-OMASK-v18", &[&mask_seed], &mut o_share1);
+    let mut v_mask = vec![0u8; MQ_TINY_K * MQ_TINY_V];
+    bastion_xof_chunks(b"BASTION-THRMQ-DPA-VMASK-v18", &[&mask_seed], &mut v_mask);
     zeroize_bytes(&mut mask_seed);
     let mut o_share0 = vec![0u8; MQ_TINY_V * MQ_TINY_O];
     for idx in 0..(MQ_TINY_V * MQ_TINY_O) {
@@ -912,8 +925,9 @@ pub fn round2_partial_sign(
         let base_u = i * MQ_TINY_V;
         let base_y = i * MQ_TINY_O;
         for r in 0..MQ_TINY_V {
-            let mut acc0 = ticket.v_share_gf256[base_u + r];
-            let mut acc1 = 0u8;
+            let vm = v_mask[base_u + r];
+            let mut acc0 = ticket.v_share_gf256[base_u + r] ^ vm;
+            let mut acc1 = vm;
             let o0_row = &o_share0[r * MQ_TINY_O..(r + 1) * MQ_TINY_O];
             let o1_row = &o_share1[r * MQ_TINY_O..(r + 1) * MQ_TINY_O];
             for b in 0..MQ_TINY_O {
@@ -926,6 +940,7 @@ pub fn round2_partial_sign(
     }
     zeroize_bytes(&mut o_share0);
     zeroize_bytes(&mut o_share1);
+    zeroize_bytes(&mut v_mask);
     zeroize_bytes(&mut y_256);
 
     ticket.r2_consumed = true;
@@ -1359,6 +1374,8 @@ pub fn additive_sign_committee(
         );
         let mut raw_omask = vec![0u8; (MQ_TINY_V * MQ_TINY_O + 1) / 2];
         bastion_xof_chunks(b"BASTION-ADDMQ-DPA-OMASK-v18", &[&mask_seed], &mut raw_omask);
+        let mut raw_vmask = vec![0u8; (MQ_TINY_K * MQ_TINY_V + 1) / 2];
+        bastion_xof_chunks(b"BASTION-ADDMQ-DPA-VMASK-v18", &[&mask_seed], &mut raw_vmask);
         zeroize_bytes(&mut mask_seed);
         let mut o_share0 = vec![0u8; MQ_TINY_V * MQ_TINY_O];
         let mut o_share1 = vec![0u8; MQ_TINY_V * MQ_TINY_O];
@@ -1373,8 +1390,11 @@ pub fn additive_sign_committee(
             let base_u = i * MQ_TINY_V;
             let base_y = i * MQ_TINY_O;
             for r in 0..MQ_TINY_V {
-                let mut acc0 = tkt.v_share_gf16[base_u + r];
-                let mut acc1 = 0u8;
+                let v_idx = base_u + r;
+                let vb = raw_vmask[v_idx >> 1];
+                let vm = if v_idx & 1 == 0 { vb & 0x0F } else { (vb >> 4) & 0x0F };
+                let mut acc0 = tkt.v_share_gf16[v_idx] ^ vm;
+                let mut acc1 = vm;
                 let o0_row = &o_share0[r * MQ_TINY_O..(r + 1) * MQ_TINY_O];
                 let o1_row = &o_share1[r * MQ_TINY_O..(r + 1) * MQ_TINY_O];
                 for b in 0..MQ_TINY_O {
@@ -1382,9 +1402,10 @@ pub fn additive_sign_committee(
                     acc0 ^= gf16_mul_ct(o0_row[b], yb);
                     acc1 ^= gf16_mul_ct(o1_row[b], yb);
                 }
-                u_sum[base_u + r] ^= acc0 ^ acc1;
+                u_sum[v_idx] ^= acc0 ^ acc1;
             }
         }
+        zeroize_bytes(&mut raw_vmask);
         zeroize_bytes(&mut o_share0);
         zeroize_bytes(&mut o_share1);
         tkt.r2_consumed = true;
@@ -1491,12 +1512,20 @@ pub fn verify_block_batch(
     if pks.is_empty() || pks.len() != batch.entries.len() {
         return false;
     }
-    let mut all_ok: u8 = 1;
-    let mut full_sig = vec![0u8; MQ_TINY_SIG_BYTES];
-    for (pk, entry) in pks.iter().zip(batch.entries.iter()) {
+    let mut commits: Vec<[u8; 64]> = Vec::with_capacity(pks.len());
+    for pk in pks {
         if pk.variant != MqVariant::Tiny240 {
             return false;
         }
+        commits.push(pk.compact_commitment());
+    }
+    commits.sort_unstable();
+    if commits.windows(2).any(|w| w[0] == w[1]) {
+        return false;
+    }
+    let mut all_ok: u8 = 1;
+    let mut full_sig = vec![0u8; MQ_TINY_SIG_BYTES];
+    for (pk, entry) in pks.iter().zip(batch.entries.iter()) {
         let signer_salt = derive_block_signer_salt(&batch.block_salt, pk, msg);
         full_sig[..64].copy_from_slice(&signer_salt);
         full_sig[64..].copy_from_slice(entry);
@@ -1572,12 +1601,20 @@ pub fn verify_block_batch_ultra(
     if pks.is_empty() || pks.len() != batch.entries.len() {
         return false;
     }
-    let mut all_ok: u8 = 1;
-    let mut full_sig = vec![0u8; MQ_ULTRA_SIG_BYTES];
-    for (pk, entry) in pks.iter().zip(batch.entries.iter()) {
+    let mut commits: Vec<[u8; 64]> = Vec::with_capacity(pks.len());
+    for pk in pks {
         if pk.variant != MqVariant::Ultra368 {
             return false;
         }
+        commits.push(pk.compact_commitment());
+    }
+    commits.sort_unstable();
+    if commits.windows(2).any(|w| w[0] == w[1]) {
+        return false;
+    }
+    let mut all_ok: u8 = 1;
+    let mut full_sig = vec![0u8; MQ_ULTRA_SIG_BYTES];
+    for (pk, entry) in pks.iter().zip(batch.entries.iter()) {
         let signer_salt = derive_block_signer_salt(&batch.block_salt, pk, msg);
         full_sig[..64].copy_from_slice(&signer_salt);
         full_sig[64..].copy_from_slice(entry);

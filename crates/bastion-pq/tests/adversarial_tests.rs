@@ -2988,3 +2988,96 @@ fn adv_sweep35_bdoz_mac_blocks_chosen_ysol_and_prime_kem_guards() {
         assert_ne!(prime_kem::decaps(&p_sk, &p_ct), p_ss_ok);
     }
 }
+
+#[test]
+fn adv_sweep36_batch_dup_pk_bdoz_mac_dups_and_easy_sk_guards() {
+    use bastion_pq::{code_kem, dual_code_kem, easy, hybrid_sig, mq_sig, threshold_mq};
+
+    let msg = b"sweep36-block-batch-duplicate-signer-and-bdoz-mac-hardening";
+    let block_salt = [0xE1u8; 64];
+    let (pk1, sk1) = mq_sig::keygen_tiny_from_seed([0xE2u8; 64]);
+    let (pk2, sk2) = mq_sig::keygen_tiny_from_seed([0xE3u8; 64]);
+    let e1 = threshold_mq::sign_block_batch_entry(&sk1, &block_salt, msg).unwrap();
+    let e2 = threshold_mq::sign_block_batch_entry(&sk2, &block_salt, msg).unwrap();
+
+    let dup_batch = threshold_mq::BlockBatchSignature {
+        block_salt,
+        entries: vec![e1, e1],
+    };
+    assert!(!threshold_mq::verify_block_batch(&[&pk1, &pk1], msg, &dup_batch));
+
+    let valid_batch = threshold_mq::BlockBatchSignature {
+        block_salt,
+        entries: vec![e1, e2],
+    };
+    assert!(threshold_mq::verify_block_batch(&[&pk1, &pk2], msg, &valid_batch));
+
+    let (upk1, usk1) = mq_sig::keygen_ultra_from_seed([0xE4u8; 64]);
+    let (upk2, usk2) = mq_sig::keygen_ultra_from_seed([0xE5u8; 64]);
+    let ue1 = threshold_mq::sign_block_batch_ultra_entry(&usk1, &block_salt, msg).unwrap();
+    let ue2 = threshold_mq::sign_block_batch_ultra_entry(&usk2, &block_salt, msg).unwrap();
+    let dup_ubatch = threshold_mq::UltraBlockBatchSignature {
+        block_salt,
+        entries: vec![ue1, ue1],
+    };
+    assert!(!threshold_mq::verify_block_batch_ultra(&[&upk1, &upk1], msg, &dup_ubatch));
+    let valid_ubatch = threshold_mq::UltraBlockBatchSignature {
+        block_salt,
+        entries: vec![ue1, ue2],
+    };
+    assert!(threshold_mq::verify_block_batch_ultra(&[&upk1, &upk2], msg, &valid_ubatch));
+
+    let (th_pk, th_sk, vals) =
+        threshold_mq::deal_committee_from_seed(3, 5, [0xE6u8; 64], [0xE7u8; 64]).unwrap();
+    let (pub_tkt, mut shares) =
+        threshold_mq::preprocess_slot_from_seed(&th_sk, 3, 5, 888, [0xE8u8; 64]).unwrap();
+    let quorum = [1u8, 2u8, 3u8];
+    let r1_0 = threshold_mq::round1_partial_sign(&vals[0], &mut shares[0], &pub_tkt, &quorum, msg).unwrap();
+    let r1_1 = threshold_mq::round1_partial_sign(&vals[1], &mut shares[1], &pub_tkt, &quorum, msg).unwrap();
+    let r1_2 = threshold_mq::round1_partial_sign(&vals[2], &mut shares[2], &pub_tkt, &quorum, msg).unwrap();
+    let r1_honest = vec![r1_0, r1_1, r1_2];
+
+    let mut r1_extra_mac = r1_honest.clone();
+    let dup_entry = r1_extra_mac[1].peer_macs[0];
+    r1_extra_mac[1].peer_macs.push(dup_entry);
+    assert!(
+        threshold_mq::round2_partial_sign(&vals[0], &mut shares[0], &pub_tkt, &quorum, msg, &r1_extra_mac)
+            .is_err()
+    );
+
+    let mut r1_dup_peer_mac = r1_honest.clone();
+    let first_tag = r1_dup_peer_mac[1].peer_macs[0];
+    r1_dup_peer_mac[1].peer_macs[1] = first_tag;
+    assert!(
+        threshold_mq::round2_partial_sign(&vals[0], &mut shares[0], &pub_tkt, &quorum, msg, &r1_dup_peer_mac)
+            .is_err()
+    );
+
+    let y_sol = threshold_mq::aggregate_round1(&pub_tkt, &r1_honest).unwrap();
+    let r2_0 = threshold_mq::round2_partial_sign(&vals[0], &mut shares[0], &pub_tkt, &quorum, msg, &r1_honest).unwrap();
+    let r2_1 = threshold_mq::round2_partial_sign(&vals[1], &mut shares[1], &pub_tkt, &quorum, msg, &r1_honest).unwrap();
+    let r2_2 = threshold_mq::round2_partial_sign(&vals[2], &mut shares[2], &pub_tkt, &quorum, msg, &r1_honest).unwrap();
+    let sig = threshold_mq::aggregate_round2_to_signature(&th_pk, &pub_tkt, msg, &y_sol, &[r2_0, r2_1, r2_2]).unwrap();
+    assert!(mq_sig::verify(&th_pk, msg, &sig));
+
+    let (_vpk, mut vsk) = dual_code_kem::keygen_from_seed([0xE9u8; 64]);
+    let (spk, _ssk) = hybrid_sig::keygen_from_seed([0xEAu8; 64]);
+    vsk.code_sk.y_pos[0] = code_kem::PARAM_P;
+    assert_eq!(
+        easy::open_vault(&vsk, &spk, b"aad", &[0u8; 16]),
+        Err(easy::BastionError::KeyParseError)
+    );
+
+    #[cfg(feature = "plain-lwe")]
+    {
+        use bastion_pq::tri_kem;
+        let (_tpk, mut tsk) = tri_kem::keygen_from_seed([0xEBu8; 64]);
+        tsk.plwe_sk.s_mat.pop();
+        assert_eq!(
+            easy::open_fortress(&tsk, &spk, b"aad", &[0u8; 16]),
+            Err(easy::BastionError::KeyParseError)
+        );
+    }
+
+    assert!(easy::run_power_on_self_test().is_ok());
+}

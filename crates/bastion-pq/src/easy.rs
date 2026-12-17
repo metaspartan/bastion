@@ -124,6 +124,37 @@ fn validate_bike_sk(sk: &BikeSecretKey) -> Result<(), BastionError> {
     Ok(())
 }
 
+fn validate_code_sk(sk: &code_kem::CodeSecretKey) -> Result<(), BastionError> {
+    code_kem::CodePublicKey::from_bytes(&sk.pk.to_bytes())
+        .map_err(|_| BastionError::KeyParseError)?;
+    if sk.y_pos.len() != code_kem::PARAM_OMEGA
+        || sk.y_pos.iter().any(|&p| p >= code_kem::PARAM_P)
+    {
+        return Err(BastionError::KeyParseError);
+    }
+    Ok(())
+}
+
+fn validate_dual_code_sk(sk: &ZeroLatticeKemSecretKey) -> Result<(), BastionError> {
+    sk.pk.validate().map_err(|_| BastionError::KeyParseError)?;
+    validate_code_sk(&sk.code_sk)?;
+    validate_bike_sk(&sk.bike_sk)?;
+    Ok(())
+}
+
+#[cfg(feature = "plain-lwe")]
+fn validate_tri_kem_sk(sk: &TriKemSecretKey) -> Result<(), BastionError> {
+    sk.pk.validate().map_err(|_| BastionError::KeyParseError)?;
+    validate_code_sk(&sk.code_sk)?;
+    validate_bike_sk(&sk.bike_sk)?;
+    if sk.plwe_sk.s_mat.len() != plain_lwe_kem::PLWE_N * plain_lwe_kem::PLWE_NBAR
+        || sk.plwe_sk.pk.validate().is_err()
+    {
+        return Err(BastionError::KeyParseError);
+    }
+    Ok(())
+}
+
 pub fn sign_tiny_framed(sk: &MqSecretKey, msg: &[u8]) -> Result<Vec<u8>, BastionError> {
     validate_mq_tiny_sk(sk)?;
     let rand = SecretBytes::<64>::random()?;
@@ -330,7 +361,7 @@ pub fn open_vault(
     aad: &[u8],
     sealed: &[u8],
 ) -> Result<Vec<u8>, BastionError> {
-    recipient_sk.pk.validate().map_err(|_| BastionError::KeyParseError)?;
+    validate_dual_code_sk(recipient_sk)?;
     BastionSigPublicKey::from_bytes(&sender_pk.to_bytes())
         .map_err(|_| BastionError::KeyParseError)?;
     let hdr_len = 4 + dual_code_kem::ZL_KEM_CT_BYTES + 32;
@@ -438,7 +469,7 @@ pub fn open_fortress(
     aad: &[u8],
     sealed: &[u8],
 ) -> Result<Vec<u8>, BastionError> {
-    recipient_sk.pk.validate().map_err(|_| BastionError::KeyParseError)?;
+    validate_tri_kem_sk(recipient_sk)?;
     BastionSigPublicKey::from_bytes(&sender_pk.to_bytes())
         .map_err(|_| BastionError::KeyParseError)?;
     let hdr_len = 4 + tri_kem::TRI_KEM_CT_BYTES + 32;
@@ -574,6 +605,21 @@ pub fn run_power_on_self_test() -> Result<(), BastionError> {
         if crate::threshold_mq::gf256_to_gf16_ct(emb) != Some(nib) {
             return Err(BastionError::SelfTestFailed);
         }
+    }
+    let bdoz_d = [0x17u8; 64];
+    let bdoz_p = [0x29u8; 64];
+    let bdoz_t = [0x05u8; mq_sig::MQ_TINY_M];
+    let bdoz_z = [0x00u8; mq_sig::MQ_TINY_M];
+    let bad_tag = [0xFFu8; crate::threshold_mq::BDOZ_MAC_BYTES];
+    if crate::threshold_mq::bdoz_mac_verify_for_audit(
+        &bdoz_d,
+        &bdoz_p,
+        &bdoz_t,
+        &bdoz_z,
+        &bad_tag,
+        0x03,
+    ) {
+        return Err(BastionError::SelfTestFailed);
     }
     let mut fa = [0u8; zkp_sd_sig::F512_BYTES];
     let mut fb = [0u8; zkp_sd_sig::F512_BYTES];

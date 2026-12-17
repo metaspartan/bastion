@@ -33,7 +33,7 @@ jobs:
           cargo build --release -p bastion-cli
           python3 analysis/lean_rust_crosscheck.py
 
-  clippy-asm-cli-c99-python:
+  clippy-asm-cli-timing:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -58,6 +58,17 @@ jobs:
           ./target/release/bastion timing-audit | tee timing_audit.json
           python3 -c "import json; d = json.load(open('timing_audit.json')); assert d['passed_dudect_4_5'], d"
           python3 analysis/verify_kats.py
+
+  c99-abi-kats-and-python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Build release C99 FFI library
+        run: cargo build --release -p bastion-capi
       - name: Compile and run all 7 C99 ABI binaries and verify all 4 NIST KAT suites
         run: |
           export LD_LIBRARY_PATH="$PWD/target/release:$LD_LIBRARY_PATH"
@@ -101,16 +112,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3]
+        shard: [0, 1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Run adversarial test shard ${{ matrix.shard }} of 4 (release)
+      - name: Run adversarial test shard ${{ matrix.shard }} of 6 (release)
         run: |
-          python3 - ${{ matrix.shard }} 4 <<'PY'
+          python3 - ${{ matrix.shard }} 6 <<'PY'
           import subprocess, sys
           shard, total = int(sys.argv[1]), int(sys.argv[2])
           out = subprocess.check_output(

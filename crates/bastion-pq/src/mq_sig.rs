@@ -1092,6 +1092,8 @@ fn sign_with_salt_inner(sk: &MqSecretKey, msg: &[u8], salt: [u8; 64]) -> Vec<u8>
             let mut o_mask_seed = fresh_mask_seed(b"BASTION-MQ-DPA-O-v9", &sk.prf_key, &salt);
             let mut raw_omask = vec![0u8; (v_dim * o_dim + 1) / 2];
             bastion_xof_chunks(b"BASTION-MQ-DPA-OMASK-v9", &[&o_mask_seed], &mut raw_omask);
+            let mut raw_vout_mask = vec![0u8; (k_dim * v_dim + 1) / 2];
+            bastion_xof_chunks(b"BASTION-MQ-DPA-VOUTMASK-v18", &[&o_mask_seed], &mut raw_vout_mask);
             let mut o_share0 = vec![0u8; v_dim * o_dim];
             let mut o_share1 = vec![0u8; v_dim * o_dim];
             for idx in 0..(v_dim * o_dim) {
@@ -1108,8 +1110,11 @@ fn sign_with_salt_inner(sk: &MqSecretKey, msg: &[u8], salt: [u8; 64]) -> Vec<u8>
                 let base_s = i * n_dim;
                 let base_x = i * o_dim;
                 for r in 0..v_dim {
-                    let mut val0 = v_vecs[i * v_dim + r];
-                    let mut val1 = 0u8;
+                    let v_idx = i * v_dim + r;
+                    let vb = raw_vout_mask[v_idx >> 1];
+                    let vm = if v_idx & 1 == 0 { vb & 0x0F } else { (vb >> 4) & 0x0F };
+                    let mut val0 = v_vecs[v_idx] ^ vm;
+                    let mut val1 = vm;
                     for b in 0..o_dim {
                         let xb = x_sol[base_x + b];
                         val0 ^= gf16_mul_ct(o_share0[r * o_dim + b], xb);
@@ -1121,6 +1126,7 @@ fn sign_with_salt_inner(sk: &MqSecretKey, msg: &[u8], salt: [u8; 64]) -> Vec<u8>
                     s_nibs[base_s + v_dim + b] = x_sol[base_x + b];
                 }
             }
+            zeroize_bytes(&mut raw_vout_mask);
             zeroize_bytes(&mut o_share0);
             zeroize_bytes(&mut o_share1);
 
