@@ -3415,3 +3415,65 @@ fn adv_sweep40_branchless_sk_bounds_and_fault_guards() {
     let r2_dbg = format!("{:?}", r2_0);
     assert!(r2_dbg.contains("[REDACTED]"));
 }
+
+#[test]
+fn adv_sweep41_threshold_validation_ct_nibble_and_vss_manifest() {
+    use bastion_pq::{mq_sig, threshold, threshold_mq};
+
+    let (pk, sk, vals) =
+        threshold_mq::deal_committee_from_seed(2, 3, [0xF1u8; 64], [0xF2u8; 64]).unwrap();
+
+    let mut bad_sk_p3 = sk.clone();
+    bad_sk_p3.pk.p3_bytes.pop();
+    assert!(threshold_mq::preprocess_slot_from_seed(&bad_sk_p3, 2, 3, 1, [0xF3u8; 64]).is_err());
+    assert!(threshold_mq::preprocess_additive_slot_from_seed(&bad_sk_p3, 2, 1, [0xF3u8; 64]).is_err());
+
+    let mut bad_sk_l = sk.clone();
+    bad_sk_l.l_mat.pop();
+    assert!(threshold_mq::preprocess_slot_from_seed(&bad_sk_l, 2, 3, 2, [0xF3u8; 64]).is_err());
+    assert!(threshold_mq::preprocess_additive_slot_from_seed(&bad_sk_l, 2, 2, [0xF3u8; 64]).is_err());
+
+    let (pub_tkt, mut shares) =
+        threshold_mq::preprocess_slot_from_seed(&sk, 2, 3, 3, [0xF4u8; 64]).unwrap();
+    let quorum = [1u8, 2u8];
+    let r1_0 = threshold_mq::round1_partial_sign(&vals[0], &mut shares[0], &pub_tkt, &quorum, b"s41").unwrap();
+    let r1_1 = threshold_mq::round1_partial_sign(&vals[1], &mut shares[1], &pub_tkt, &quorum, b"s41").unwrap();
+    let r1_all = [r1_0, r1_1];
+
+    let mut bad_val_pk = vals[0].clone();
+    bad_val_pk.committee_pk.p3_bytes.pop();
+    assert!(
+        threshold_mq::round2_partial_sign(&bad_val_pk, &mut shares[0], &pub_tkt, &quorum, b"s41", &r1_all)
+            .is_err()
+    );
+
+    let y_sol = threshold_mq::aggregate_round1(&pub_tkt, &r1_all).unwrap();
+    let r2_0 = threshold_mq::round2_partial_sign(&vals[0], &mut shares[0], &pub_tkt, &quorum, b"s41", &r1_all).unwrap();
+    let r2_1 = threshold_mq::round2_partial_sign(&vals[1], &mut shares[1], &pub_tkt, &quorum, b"s41", &r1_all).unwrap();
+    let sig = threshold_mq::aggregate_round2_to_signature(&pk, &pub_tkt, b"s41", &y_sol, &[r2_0, r2_1]).unwrap();
+    assert!(mq_sig::verify(&pk, b"s41", &sig));
+
+    let (apk, ask, avals) =
+        threshold_mq::deal_additive_committee_from_seed(3, [0xF5u8; 64], [0xF6u8; 64]).unwrap();
+    let (apub, mut atkts) =
+        threshold_mq::preprocess_additive_slot_from_seed(&ask, 3, 9, [0xF7u8; 64]).unwrap();
+    let mut bad_avals = avals.clone();
+    bad_avals[2].committee_pk.p3_bytes.pop();
+    assert!(threshold_mq::additive_sign_committee(&bad_avals, &mut atkts, &apub, b"add41").is_err());
+    let asig = threshold_mq::additive_sign_committee(&avals, &mut atkts, &apub, b"add41").unwrap();
+    assert!(mq_sig::verify(&apk, b"add41", &asig));
+
+    let secret = [0xF8u8; 64];
+    let vshares = threshold::split_secret_64_verifiable_with_seed(&secret, 3, 5, [0xF9u8; 64]).unwrap();
+    let mut bad_salt_last = vshares.clone();
+    bad_salt_last[4].salt[31] ^= 0x01;
+    assert!(threshold::combine_secret_64_verifiable(&bad_salt_last).is_err());
+    let mut bad_com_mid = vshares.clone();
+    bad_com_mid[2].secret_commitment[0] ^= 0x80;
+    assert!(threshold::combine_secret_64_verifiable(&bad_com_mid).is_err());
+    assert_eq!(threshold::combine_secret_64_verifiable(&vshares).unwrap(), secret);
+
+    let ks_bytes = vshares[0].share.to_bytes();
+    let ks_rt = threshold::KeyShare::from_bytes(&ks_bytes).unwrap();
+    assert_eq!(ks_rt, vshares[0].share);
+}

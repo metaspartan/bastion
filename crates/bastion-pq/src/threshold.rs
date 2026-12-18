@@ -33,13 +33,13 @@ impl KeyShare {
         if bytes.len() != 66 || bytes[0] == 0 || bytes[1] < 2 || bytes[1] == 255 {
             return Err("Invalid Shamir key share");
         }
-        let mut data = [0u8; 64];
-        data.copy_from_slice(&bytes[2..66]);
-        Ok(Self {
+        let mut ks = Self {
             index: bytes[0],
             threshold: bytes[1],
-            data,
-        })
+            data: [0u8; 64],
+        };
+        ks.data.copy_from_slice(&bytes[2..66]);
+        Ok(ks)
     }
 }
 
@@ -127,6 +127,7 @@ pub fn split_secret_64_with_seed(
             threshold,
             data,
         });
+        zeroize_bytes(&mut data);
     }
 
     for c in &mut coeffs {
@@ -275,15 +276,18 @@ pub fn combine_secret_64_verifiable(
     let ref_salt = &vshares[0].salt;
     let ref_sec_com = &vshares[0].secret_commitment;
     let mut raw_shares = Vec::with_capacity(vshares.len());
+    let mut manifest_ok: u8 = 1;
     let mut all_shares_ok: u8 = 1;
     for vs in vshares {
-        if !ct_eq(&vs.salt, ref_salt) || !ct_eq(&vs.secret_commitment, ref_sec_com) {
-            return Err("Verifiable share commitment manifest mismatch");
-        }
+        manifest_ok &= (ct_eq(&vs.salt, ref_salt) as u8)
+            & (ct_eq(&vs.secret_commitment, ref_sec_com) as u8);
         let mut expected_share_com = commit_share(ref_salt, &vs.share);
         all_shares_ok &= ct_eq(&vs.share_commitment, &expected_share_com) as u8;
         zeroize_bytes(&mut expected_share_com);
         raw_shares.push(vs.share.clone());
+    }
+    if crate::ct::ct_barrier_u8(manifest_ok) != 1 {
+        return Err("Verifiable share commitment manifest mismatch");
     }
     if crate::ct::ct_barrier_u8(all_shares_ok) != 1 {
         return Err("Corrupted or tampered verifiable key share detected");

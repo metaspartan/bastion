@@ -494,9 +494,13 @@ pub fn preprocess_slot_from_seed(
     slot_id: u64,
     mut seed: [u8; 64],
 ) -> Result<(ThresholdMqPublicTicket, Vec<ThresholdMqSlotShare>), &'static str> {
-    if sk.variant != MqVariant::Tiny240 {
+    if sk.variant != MqVariant::Tiny240
+        || sk.pk.variant != MqVariant::Tiny240
+        || sk.l_mat.len() != MQ_TINY_V * MQ_TINY_O
+        || MqPublicKey::from_bytes_variant(MqVariant::Tiny240, &sk.pk.to_bytes()).is_err()
+    {
         zeroize_bytes(&mut seed);
-        return Err("Threshold MQ requires BastionMQ-512-Tiny committee key");
+        return Err("Threshold MQ requires valid BastionMQ-512-Tiny committee key");
     }
     if threshold < 2 || total_validators < threshold || total_validators == 255 {
         zeroize_bytes(&mut seed);
@@ -734,6 +738,7 @@ pub fn round1_partial_sign(
             tag[k] = gf256_mul_ct(tag[k], lambda);
         }
         peer_macs.push((peer_idx, tag));
+        zeroize_bytes(&mut tag);
     }
     zeroize_bytes(&mut target_256);
 
@@ -822,6 +827,8 @@ pub fn round2_partial_sign(
         || validator.total_validators != pub_ticket.total_validators
         || pub_ticket.w_inv_gf16.len() != MQ_TINY_M * MQ_TINY_M
         || validator.committee_pk.variant != MqVariant::Tiny240
+        || MqPublicKey::from_bytes_variant(MqVariant::Tiny240, &validator.committee_pk.to_bytes())
+            .is_err()
     {
         return Err("Validator or public ticket mismatch");
     }
@@ -1262,7 +1269,13 @@ pub fn preprocess_additive_slot_from_seed(
     slot_id: u64,
     mut seed: [u8; 64],
 ) -> Result<(ThresholdMqPublicTicket, Vec<AdditiveMqSlotShare>), &'static str> {
-    if sk.variant != MqVariant::Tiny240 || total_validators < 2 || total_validators > 100_000 {
+    if sk.variant != MqVariant::Tiny240
+        || sk.pk.variant != MqVariant::Tiny240
+        || sk.l_mat.len() != MQ_TINY_V * MQ_TINY_O
+        || MqPublicKey::from_bytes_variant(MqVariant::Tiny240, &sk.pk.to_bytes()).is_err()
+        || total_validators < 2
+        || total_validators > 100_000
+    {
         zeroize_bytes(&mut seed);
         return Err("Invalid additive slot parameters");
     }
@@ -1382,6 +1395,7 @@ pub fn additive_sign_committee(
     let pk_commit = pk.compact_commitment();
     let expected_tkt = ticket_commitment(&pk_commit, pub_ticket);
     let mut seen = vec![false; validators.len()];
+    let mut bad_nibble_hi: u8 = 0;
     for (val, tkt) in validators.iter().zip(tickets.iter()) {
         if val.total_validators != validators[0].total_validators
             || (val.index as usize) >= validators.len()
@@ -1399,7 +1413,22 @@ pub fn additive_sign_committee(
         {
             return Err("Invalid, duplicate, or mismatched additive committee share");
         }
+        for &x in &val.o_share_gf16 {
+            bad_nibble_hi |= x & 0xF0;
+        }
+        for &x in &tkt.r_share_gf16 {
+            bad_nibble_hi |= x & 0xF0;
+        }
+        for &x in &tkt.b0_share_gf16 {
+            bad_nibble_hi |= x & 0xF0;
+        }
+        for &x in &tkt.v_share_gf16 {
+            bad_nibble_hi |= x & 0xF0;
+        }
         seen[val.index as usize] = true;
+    }
+    if ct_barrier_u8(bad_nibble_hi) != 0 {
+        return Err("Non-canonical GF(16) secret share nibble in additive committee");
     }
     let target = hash_target_tiny(pk, msg, &pub_ticket.salt);
     let mut z_sum = vec![0u8; MQ_TINY_M];
