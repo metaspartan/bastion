@@ -590,6 +590,11 @@ impl core::fmt::Debug for SlhSecretKey {
     }
 }
 
+pub fn validate_secret_key(sk: &SlhSecretKey) -> bool {
+    let top_nodes = xmss_subtree(&sk.sk_seed, &sk.pk.pk_seed, (SLH_D - 1) as u32, 0);
+    ct_eq(&top_nodes[1], &sk.pk.pk_root)
+}
+
 pub fn keygen_from_seed(mut seed: [u8; 64]) -> (SlhPublicKey, SlhSecretKey) {
     let sk_seed = bastion_hash_512_chunks(b"BASTION-SLH-SKSEED-v12", &[&seed]);
     let sk_prf = bastion_hash_512_chunks(b"BASTION-SLH-SKPRF-v12", &[&seed]);
@@ -709,6 +714,7 @@ pub fn sign_hedged(sk: &SlhSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<u8
     }
     if crate::ct::ct_barrier_u8(ct_eq(&current_root, &sk.pk.pk_root) as u8) != 1
         || sig.len() != SLH_SIG_BYTES
+        || crate::ct::ct_barrier_u8(verify(&sk.pk, msg, &sig) as u8) != 1
     {
         zeroize_bytes(&mut sig);
         panic!("BastionSLH-512 signing fault-injection check failed");

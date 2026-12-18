@@ -180,6 +180,12 @@ fn bound_transcript(pk: &BastionSigPublicKey, context: &[u8], msg: &[u8]) -> [u8
     )
 }
 
+pub fn validate_secret_key(sk: &BastionSigSecretKey) -> bool {
+    let ok_slh = slh_sig::validate_secret_key(&sk.slh_sk) as u8;
+    let ok_zkp = zkp_sd_sig::validate_secret_key(&sk.zkp_sk) as u8;
+    crate::ct::ct_barrier_u8(ok_slh & ok_zkp) == 1
+}
+
 pub fn keygen_from_seed(mut seed: [u8; 64]) -> (BastionSigPublicKey, BastionSigSecretKey) {
     let mut seed_slh = bastion_hash_512_chunks(b"BASTION-HYBRID-SIG-KG-SLH-v1", &[&seed]);
     let mut seed_zkp = bastion_hash_512_chunks(b"BASTION-HYBRID-SIG-KG-ZKP-v1", &[&seed]);

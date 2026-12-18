@@ -608,6 +608,12 @@ fn write_private_output(path: &str, data: &[u8]) -> Result<(), String> {
         opts.mode(0o600);
     }
     let mut file = opts.open(path).map_err(|e| e.to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        file.set_permissions(fs::Permissions::from_mode(0o600))
+            .map_err(|e| e.to_string())?;
+    }
     file.write_all(data).map_err(|e| e.to_string())
 }
 
@@ -672,7 +678,7 @@ fn cmd_sign_file(sk_path: &str, in_path: &str, out_path: &str) -> Result<(), Str
     let mut opt_rand = drbg.next_64();
     let env = hybrid_sig::sign_compact_hedged(&full_sk, b"BASTION-FILE-SIGN-v3", &data, &opt_rand);
     ct::zeroize_bytes(&mut opt_rand);
-    let mut raw = Vec::new();
+    let mut raw = Vec::with_capacity(hybrid_sig::HYBRID_SIG_PK_BYTES + hybrid_sig::HYBRID_SIG_BYTES);
     raw.extend_from_slice(&env.full_pk.to_bytes());
     raw.extend_from_slice(&env.sig.to_bytes());
     let sig_pem = armor::encode_pem("BASTION-512 SIGNATURE", &raw);

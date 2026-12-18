@@ -82,10 +82,12 @@ pub fn base64_encode(input: &[u8]) -> String {
 }
 
 pub fn base64_decode(input: &str) -> Result<Vec<u8>, &'static str> {
-    let mut clean: Vec<u8> = input
-        .bytes()
-        .filter(|b| !b.is_ascii_whitespace())
-        .collect();
+    let mut clean = Vec::with_capacity(input.len());
+    for b in input.bytes() {
+        if !b.is_ascii_whitespace() {
+            clean.push(b);
+        }
+    }
     if clean.len() % 4 != 0 {
         zeroize_bytes(&mut clean);
         return Err("Invalid Base64 length");
@@ -166,7 +168,9 @@ pub fn encode_pem(label: &str, payload: &[u8]) -> String {
 
     let mut b64 = base64_encode(&frame);
     zeroize_bytes(&mut frame);
-    let mut pem = String::new();
+    let line_breaks = b64.len().div_ceil(64);
+    let exact_len = 11 + label.len() + 6 + b64.len() + line_breaks + 9 + label.len() + 6;
+    let mut pem = String::with_capacity(exact_len);
     pem.push_str("-----BEGIN ");
     pem.push_str(label);
     pem.push_str("-----\n");

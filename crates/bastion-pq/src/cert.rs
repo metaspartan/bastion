@@ -75,6 +75,9 @@ impl BastionCertificate {
         if !Self::valid_subject(subject) {
             return Err("Invalid or control-character certificate subject");
         }
+        if !hybrid_sig::validate_secret_key(issuer_sk) {
+            return Err("Malformed issuer BastionSig-512 secret key");
+        }
         Ok(Self::issue_hedged(
             issuer_sk,
             serial,

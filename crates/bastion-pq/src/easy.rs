@@ -334,6 +334,9 @@ pub fn seal_vault(
     plaintext: &[u8],
 ) -> Result<Vec<u8>, BastionError> {
     recipient_pk.validate().map_err(|_| BastionError::KeyParseError)?;
+    if !hybrid_sig::validate_secret_key(sender_sk) {
+        return Err(BastionError::KeyParseError);
+    }
     let m_seed = SecretBytes::<64>::random()?;
     let nonce_sec = SecretBytes::<32>::random()?;
     let sig_rand = SecretBytes::<64>::random()?;
@@ -441,6 +444,9 @@ pub fn seal_fortress(
     plaintext: &[u8],
 ) -> Result<Vec<u8>, BastionError> {
     recipient_pk.validate().map_err(|_| BastionError::KeyParseError)?;
+    if !hybrid_sig::validate_secret_key(sender_sk) {
+        return Err(BastionError::KeyParseError);
+    }
     let m_seed = SecretBytes::<64>::random()?;
     let nonce_sec = SecretBytes::<32>::random()?;
     let sig_rand = SecretBytes::<64>::random()?;

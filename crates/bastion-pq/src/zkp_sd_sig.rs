@@ -871,6 +871,26 @@ impl core::fmt::Debug for ZkpSdSecretKey {
     }
 }
 
+pub fn validate_secret_key(sk: &ZkpSdSecretKey) -> bool {
+    let mut weight_ok: u8 = 1;
+    for b in 0..ZKP_BLOCKS {
+        let base = b * ZKP_BLOCK_N;
+        let mut w = 0usize;
+        for j in 0..ZKP_BLOCK_N {
+            w += (ct_nonzero_mask_u8(sk.secret_s[base + j]) & 1) as usize;
+        }
+        weight_ok &= (ct_eq_mask_usize(w, ZKP_BLOCK_W) & 1) as u8;
+    }
+    let h_tilde = expand_h_tilde(&sk.pk.seed_h);
+    let mut syn = mat_mul_systematic(&h_tilde, &sk.secret_s);
+    let syn_ok = ct_eq(&syn, &sk.pk.syndrome) as u8;
+    zeroize_bytes(&mut syn);
+    let mut q_check = build_vanishing_polynomials(&sk.secret_s);
+    let q_ok = ct_eq(&q_check, &sk.q_poly) as u8;
+    zeroize_bytes(&mut q_check);
+    ct_barrier_u8(weight_ok & syn_ok & q_ok) == 1
+}
+
 pub fn keygen_from_seed(mut seed: [u8; 64]) -> (ZkpSdPublicKey, ZkpSdSecretKey) {
     let seed_h = bastion_hash_512_chunks(b"BASTION-ZKPSD-SEEDH-v10", &[&seed]);
     let mut seed_s = bastion_hash_512_chunks(b"BASTION-ZKPSD-SEEDS-v10", &[&seed]);

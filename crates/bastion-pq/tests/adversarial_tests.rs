@@ -3549,3 +3549,111 @@ fn adv_sweep42_retraction_f3_blake3_boundary_and_lean_parity() {
         }
     }
 }
+
+#[test]
+fn adv_sweep43_slh_fault_armor_zero_realloc_and_sk_validation() {
+    use bastion_pq::{armor, cert, easy, hybrid_sig, mqom_sig, slh_sig, zkp_sd_sig};
+    use std::panic::{catch_unwind, AssertUnwindSafe};
+
+    for &len in &[0usize, 1, 2, 3, 47, 48, 49, 64, 192, 1000] {
+        let payload: Vec<u8> = (0..len).map(|i| ((i.wrapping_mul(173) + 29) & 0xFF) as u8).collect();
+        let pem = armor::try_encode_pem("BASTION-512 SWEEP43 TEST", &payload).unwrap();
+        let decoded = armor::decode_pem("BASTION-512 SWEEP43 TEST", &pem).unwrap();
+        assert_eq!(decoded, payload);
+        let b64 = armor::base64_encode(&payload);
+        let spaced = format!("  \n{}\r\n\t ", b64);
+        assert_eq!(armor::base64_decode(&spaced).unwrap(), payload);
+    }
+
+    let (hs_pk, hs_sk) = hybrid_sig::keygen_from_seed([0xB1u8; 64]);
+    assert!(hybrid_sig::validate_secret_key(&hs_sk));
+    assert!(slh_sig::validate_secret_key(&hs_sk.slh_sk));
+    assert!(zkp_sd_sig::validate_secret_key(&hs_sk.zkp_sk));
+
+    let mut bad_slh_sk = hs_sk.clone();
+    bad_slh_sk.slh_sk.pk.pk_root[0] ^= 0x01;
+    assert!(!slh_sig::validate_secret_key(&bad_slh_sk.slh_sk));
+    assert!(!hybrid_sig::validate_secret_key(&bad_slh_sk));
+
+    let mut bad_zkp_syn = hs_sk.clone();
+    bad_zkp_syn.zkp_sk.pk.syndrome[0] ^= 0x01;
+    assert!(!zkp_sd_sig::validate_secret_key(&bad_zkp_syn.zkp_sk));
+    assert!(!hybrid_sig::validate_secret_key(&bad_zkp_syn));
+
+    let mut bad_zkp_q = hs_sk.clone();
+    bad_zkp_q.zkp_sk.q_poly[0] ^= 0x01;
+    assert!(!zkp_sd_sig::validate_secret_key(&bad_zkp_q.zkp_sk));
+
+    let mut bad_zkp_weight = hs_sk.clone();
+    for j in 0..zkp_sd_sig::ZKP_BLOCK_N {
+        if bad_zkp_weight.zkp_sk.secret_s[j] != 0 {
+            bad_zkp_weight.zkp_sk.secret_s[j] = 0;
+            break;
+        }
+    }
+    assert!(!zkp_sd_sig::validate_secret_key(&bad_zkp_weight.zkp_sk));
+
+    let (vault_pk, _) = easy::generate_vault_encryption_keypair().unwrap();
+    assert_eq!(
+        easy::seal_vault(&vault_pk, &bad_slh_sk, b"aad", b"secret"),
+        Err(easy::BastionError::KeyParseError)
+    );
+    assert_eq!(
+        easy::seal_vault(&vault_pk, &bad_zkp_syn, b"aad", b"secret"),
+        Err(easy::BastionError::KeyParseError)
+    );
+
+    #[cfg(feature = "plain-lwe")]
+    {
+        let (fort_pk, _) = easy::generate_fortress_encryption_keypair().unwrap();
+        assert_eq!(
+            easy::seal_fortress(&fort_pk, &bad_slh_sk, b"aad", b"secret"),
+            Err(easy::BastionError::KeyParseError)
+        );
+        assert_eq!(
+            easy::seal_fortress(&fort_pk, &bad_zkp_q, b"aad", b"secret"),
+            Err(easy::BastionError::KeyParseError)
+        );
+    }
+
+    let cpk = hybrid_sig::CompactSigPublicKey::from_full(&hs_pk);
+    assert!(cert::BastionCertificate::try_issue_hedged(
+        &bad_slh_sk,
+        1,
+        100,
+        200,
+        cert::CAP_SIGN,
+        "sweep43.bastion.test",
+        cpk,
+        [0xAAu8; 64],
+        &[0xB2u8; 64],
+    )
+    .is_err());
+    assert!(cert::BastionCertificate::try_issue_hedged(
+        &bad_zkp_syn,
+        1,
+        100,
+        200,
+        cert::CAP_SIGN,
+        "sweep43.bastion.test",
+        cpk,
+        [0xAAu8; 64],
+        &[0xB2u8; 64],
+    )
+    .is_err());
+
+    let slh_sig = slh_sig::sign_hedged(&hs_sk.slh_sk, b"sweep43-slh-fault-gate", &[0xB3u8; 64]);
+    assert!(slh_sig::verify(&hs_pk.slh_pk, b"sweep43-slh-fault-gate", &slh_sig));
+    assert!(catch_unwind(AssertUnwindSafe(|| {
+        slh_sig::sign_hedged(&bad_slh_sk.slh_sk, b"sweep43-slh-fault-gate", &[0xB3u8; 64])
+    }))
+    .is_err());
+
+    let (mqom_pk, mqom_sk) = mqom_sig::keygen_from_seed([0xB4u8; 64]);
+    assert!(mqom_sig::validate_secret_key(&mqom_sk));
+    let mut bad_mqom_sk = mqom_sk.clone();
+    bad_mqom_sk.pk.y_packed[0] ^= 0x01;
+    assert!(!mqom_sig::validate_secret_key(&bad_mqom_sk));
+    let mqom_s = mqom_sig::sign_hedged(&mqom_sk, b"sweep43-mqom-fault-gate", &[0xB5u8; 64]);
+    assert!(mqom_sig::verify(&mqom_pk, b"sweep43-mqom-fault-gate", &mqom_s));
+}

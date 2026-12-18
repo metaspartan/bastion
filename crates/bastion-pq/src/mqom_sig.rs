@@ -604,6 +604,13 @@ impl core::fmt::Debug for MqomSecretKey {
     }
 }
 
+pub fn validate_secret_key(sk: &MqomSecretKey) -> bool {
+    let mut y_check = eval_mq_f4(&sk.pk.seed_mq, &sk.x_packed);
+    let ok = ct_eq(&y_check, &sk.pk.y_packed);
+    zeroize_bytes(&mut y_check);
+    ok
+}
+
 pub fn keygen_from_seed(mut seed: [u8; 64]) -> (MqomPublicKey, MqomSecretKey) {
     let seed_mq = bastion_hash_512_chunks(b"BASTION-MQOM-SEEDMQ-v14", &[&seed]);
     let mut seed_x = bastion_hash_512_chunks(b"BASTION-MQOM-SEEDX-v14", &[&seed]);
@@ -764,13 +771,41 @@ pub fn sign_hedged(sk: &MqomSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<u
     for c_t in &c_corrs {
         sig.extend_from_slice(c_t);
     }
+    let open_start = sig.len();
+    let tree_stride = MQOM_GGM_DEPTH * 64 + 64;
+    let mut post_fault = false;
     for t in 0..MQOM_TREES {
         let hidden = delta_indices[t];
         let path = ggm_open_path(&tree_nodes[t], hidden);
+        let hidden_seed = &tree_nodes[t][MQOM_PARTIES + hidden];
         for node in &path {
+            if ct_eq(node, hidden_seed) {
+                post_fault = true;
+            }
             sig.extend_from_slice(node);
         }
         sig.extend_from_slice(&tree_com_bufs[t][hidden * 64..(hidden + 1) * 64]);
+        let t_off = open_start + t * tree_stride;
+        for d in 0..MQOM_GGM_DEPTH {
+            if !ct_eq(&sig[t_off + d * 64..t_off + (d + 1) * 64], &path[d])
+                || ct_eq(&sig[t_off + d * 64..t_off + (d + 1) * 64], hidden_seed)
+            {
+                post_fault = true;
+            }
+        }
+        if !ct_eq(
+            &sig[t_off + MQOM_GGM_DEPTH * 64..t_off + tree_stride],
+            &tree_com_bufs[t][hidden * 64..(hidden + 1) * 64],
+        ) {
+            post_fault = true;
+        }
+    }
+    if sig.len() != MQOM_SIG_BYTES
+        || !ct_eq(&sig[..64], &salt)
+        || !ct_eq(&sig[64..128], &h2)
+        || !ct_eq(&sig[128..136], &ctr.to_le_bytes())
+    {
+        post_fault = true;
     }
 
     zeroize_bytes(&mut master_root);
@@ -801,7 +836,7 @@ pub fn sign_hedged(sk: &MqomSecretKey, msg: &[u8], opt_rand: &[u8; 64]) -> Vec<u
         }
     }
 
-    if ct_barrier_u8(verify(&sk.pk, msg, &sig) as u8) != 1 {
+    if post_fault || ct_barrier_u8(verify(&sk.pk, msg, &sig) as u8) != 1 {
         zeroize_bytes(&mut sig);
         panic!("BastionMQOM-512 signing fault-injection check failed");
     }
