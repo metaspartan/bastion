@@ -1,6 +1,6 @@
 use crate::aead;
 use crate::code_kem;
-use crate::ct::{ct_eq, ct_sort_usize, gf256_inv_ct, gf256_mul_ct, zeroize_bytes};
+use crate::ct::{ct_all_lt_usize, ct_eq, ct_sort_usize, gf256_inv_ct, gf256_mul_ct, zeroize_bytes};
 use crate::dual_code_kem::{
     self, ZeroLatticeKemCiphertext, ZeroLatticeKemPublicKey, ZeroLatticeKemSecretKey,
 };
@@ -116,8 +116,8 @@ fn validate_bike_sk(sk: &BikeSecretKey) -> Result<(), BastionError> {
     sk.pk.validate().map_err(|_| BastionError::KeyParseError)?;
     if sk.h0_pos.len() != mdpc_kem::BIKE_D
         || sk.h1_pos.len() != mdpc_kem::BIKE_D
-        || sk.h0_pos.iter().any(|&p| p >= mdpc_kem::BIKE_R)
-        || sk.h1_pos.iter().any(|&p| p >= mdpc_kem::BIKE_R)
+        || !ct_all_lt_usize(&sk.h0_pos, mdpc_kem::BIKE_R)
+        || !ct_all_lt_usize(&sk.h1_pos, mdpc_kem::BIKE_R)
     {
         return Err(BastionError::KeyParseError);
     }
@@ -128,7 +128,7 @@ fn validate_code_sk(sk: &code_kem::CodeSecretKey) -> Result<(), BastionError> {
     code_kem::CodePublicKey::from_bytes(&sk.pk.to_bytes())
         .map_err(|_| BastionError::KeyParseError)?;
     if sk.y_pos.len() != code_kem::PARAM_OMEGA
-        || sk.y_pos.iter().any(|&p| p >= code_kem::PARAM_P)
+        || !ct_all_lt_usize(&sk.y_pos, code_kem::PARAM_P)
     {
         return Err(BastionError::KeyParseError);
     }

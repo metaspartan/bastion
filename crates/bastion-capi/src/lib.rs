@@ -556,7 +556,7 @@ pub unsafe extern "C" fn bastion_aead_encrypt(
             Ok(v) => v,
             Err(e) => return e,
         };
-        if !can_alloc((ptlen as usize) + aead::AEAD_TAG_BYTES) {
+        if !can_alloc((ptlen as usize).saturating_mul(2).saturating_add(aead::AEAD_TAG_BYTES)) {
             return -1;
         }
         let mut k = [0u8; 64];
@@ -635,7 +635,7 @@ pub unsafe extern "C" fn bastion_aead_decrypt(
                 return -1;
             }
         }
-        if !can_alloc(plain_len) {
+        if !can_alloc(plain_len.saturating_mul(2)) {
             *ptlen = 0;
             return -1;
         }
@@ -1674,7 +1674,7 @@ pub unsafe extern "C" fn bastion_aead_siv_encrypt(
             Ok(v) => v,
             Err(e) => return e,
         };
-        if !can_alloc((ptlen as usize) + aead::AEAD_TAG_BYTES) {
+        if !can_alloc((ptlen as usize).saturating_mul(2).saturating_add(aead::AEAD_TAG_BYTES)) {
             return -1;
         }
         let mut k = [0u8; 64];
@@ -1753,7 +1753,7 @@ pub unsafe extern "C" fn bastion_aead_siv_decrypt(
                 return -1;
             }
         }
-        if !can_alloc(plain_len) {
+        if !can_alloc(plain_len.saturating_mul(2)) {
             *ptlen = 0;
             return -1;
         }

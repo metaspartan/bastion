@@ -1,6 +1,6 @@
 use crate::aead;
 use crate::code_kem::{self, CodeCiphertext, CodePublicKey, CodeSecretKey};
-use crate::ct::{ct_eq, zeroize_bytes};
+use crate::ct::{ct_all_lt_usize, ct_eq, zeroize_bytes};
 use crate::hash::bastion_hash_512_chunks;
 use crate::kdf::hkdf_extract;
 
@@ -188,7 +188,7 @@ impl BastionRatchetSession {
         }
         if CodePublicKey::from_bytes(&my_code_sk.pk.to_bytes()).is_err()
             || my_code_sk.y_pos.len() != code_kem::PARAM_OMEGA
-            || my_code_sk.y_pos.iter().any(|&p| p >= code_kem::PARAM_P)
+            || !ct_all_lt_usize(&my_code_sk.y_pos, code_kem::PARAM_P)
         {
             return Err("Malformed responder CodeSecretKey in ratchet rekey");
         }
@@ -265,7 +265,7 @@ impl BastionRatchetSession {
         let my_pk_bytes = my_code_sk.pk.to_bytes();
         if CodePublicKey::from_bytes(&my_pk_bytes).is_err()
             || my_code_sk.y_pos.len() != code_kem::PARAM_OMEGA
-            || my_code_sk.y_pos.iter().any(|&p| p >= code_kem::PARAM_P)
+            || !ct_all_lt_usize(&my_code_sk.y_pos, code_kem::PARAM_P)
         {
             return Err("Malformed responder CodeSecretKey in authenticated ratchet rekey");
         }

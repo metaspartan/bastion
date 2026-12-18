@@ -1,6 +1,6 @@
 use crate::ct::{
-    ct_abs_i32, ct_barrier_u64, ct_barrier_u8, ct_bit_u64, ct_eq, ct_eq_mask_usize,
-    ct_gt_mask_i32, ct_le_mask_u32, ct_lt_mask_u32, ct_lt_mask_usize, ct_mod_u32,
+    ct_abs_i32, ct_all_lt_usize, ct_barrier_u64, ct_barrier_u8, ct_bit_u64, ct_eq,
+    ct_eq_mask_usize, ct_gt_mask_i32, ct_le_mask_u32, ct_lt_mask_u32, ct_lt_mask_usize, ct_mod_u32,
     ct_nonzero_mask_u8, ct_select, ct_zero_mask_u8, fresh_mask_seed, gf256_inv_ct, gf256_mul_ct,
     zeroize_bytes, zeroize_i32, zeroize_u64, zeroize_usize,
 };
@@ -688,7 +688,7 @@ pub fn encaps_from_seed(pk: &CodePublicKey, mut m: [u8; 64]) -> (CodeCiphertext,
 
 pub fn decaps(sk: &CodeSecretKey, ct: &CodeCiphertext) -> [u8; 64] {
     assert_eq!(sk.y_pos.len(), PARAM_OMEGA);
-    assert!(sk.y_pos.iter().all(|&p| p < PARAM_P));
+    assert!(ct_all_lt_usize(&sk.y_pos, PARAM_P));
     let pk_bytes = sk.pk.to_bytes();
     let pk_hash = bastion_hash_512_chunks(b"BASTION-CODE-PKH-v12", &[&pk_bytes]);
     let mut m_prime = pke_decrypt(sk, &ct.u_bytes, &ct.v_bytes);

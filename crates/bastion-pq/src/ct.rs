@@ -6,9 +6,14 @@ static MASK_EPOCH_CTR: AtomicU64 = AtomicU64::new(0x9E37_79B9_7F4A_7C15);
 
 pub fn fresh_mask_seed(domain: &[u8], key_tag: &[u8], input_tag: &[u8]) -> [u8; 64] {
     let ctr = MASK_EPOCH_CTR.fetch_add(1, Ordering::Relaxed).to_le_bytes();
+    let klen = (key_tag.len() as u64).to_le_bytes();
+    let ilen = (input_tag.len() as u64).to_le_bytes();
     let mut os_ent = [0u8; 32];
     let _ = crate::rng::fill_os_random(&mut os_ent);
-    let out = crate::hash::bastion_hash_512_chunks(domain, &[key_tag, input_tag, &ctr, &os_ent]);
+    let out = crate::hash::bastion_hash_512_chunks(
+        domain,
+        &[&klen, key_tag, &ilen, input_tag, &ctr, &os_ent],
+    );
     zeroize_bytes(&mut os_ent);
     out
 }
@@ -170,6 +175,19 @@ pub fn ct_lt_mask_usize(a: usize, b: usize) -> u64 {
     let diff = (ct_barrier_u64(a as u64) as u128).wrapping_sub(ct_barrier_u64(b as u64) as u128);
     let borrow = ((diff >> 127) & 1) as u64;
     ct_barrier_u64(0u64.wrapping_sub(borrow))
+}
+
+#[inline(never)]
+pub fn ct_all_lt_usize_step_for_audit(acc: u64, val: usize, bound: usize) -> u64 {
+    acc & ct_lt_mask_usize(val, bound)
+}
+
+pub fn ct_all_lt_usize(vals: &[usize], bound: usize) -> bool {
+    let mut acc = u64::MAX;
+    for &v in vals {
+        acc &= ct_lt_mask_usize(v, bound);
+    }
+    ct_barrier_u64(acc) == u64::MAX
 }
 
 #[inline(always)]

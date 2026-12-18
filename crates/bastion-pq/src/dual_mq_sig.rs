@@ -1,4 +1,4 @@
-use crate::ct::{ct_barrier_u8, zeroize_bytes};
+use crate::ct::{ct_barrier_u8, ct_eq, zeroize_bytes};
 use crate::hash::bastion_hash_512_chunks;
 use crate::mq_sig::{self, MqPublicKey, MqSecretKey, MqVariant};
 use crate::zkp_sd_sig::{self, ZkpSdPublicKey, ZkpSdSecretKey};
@@ -88,7 +88,16 @@ pub fn keygen_from_seed(mut seed: [u8; 64]) -> (DualMqPublicKey, DualMqSecretKey
 pub fn sign_hedged(sk: &DualMqSecretKey, ctx: &[u8], msg: &[u8], opt_rand: &[u8; 64]) -> Vec<u8> {
     assert_eq!(sk.mq_sk.variant, MqVariant::Tiny240);
     assert_eq!(sk.pk.mq_pk.variant, MqVariant::Tiny240);
-    let pk_commit = sk.pk.compact_commitment();
+    assert_eq!(sk.mq_sk.pk.variant, MqVariant::Tiny240);
+    let authoritative_pk = DualMqPublicKey {
+        mq_pk: sk.mq_sk.pk.clone(),
+        zkp_pk: sk.zkp_sk.pk.clone(),
+    };
+    assert!(
+        ct_eq(&sk.pk.to_bytes(), &authoritative_pk.to_bytes()),
+        "Inconsistent BastionDualMQ-512 secret key public copy"
+    );
+    let pk_commit = authoritative_pk.compact_commitment();
     let digest = bound_transcript(&pk_commit, ctx, msg);
     let mut r_mq = bastion_hash_512_chunks(b"BASTION-DUALMQ-RMQ-v9", &[opt_rand, &digest]);
     let mut r_zkp = bastion_hash_512_chunks(b"BASTION-DUALMQ-RZKP-v9", &[opt_rand, &digest]);

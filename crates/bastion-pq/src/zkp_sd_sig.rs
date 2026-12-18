@@ -505,11 +505,17 @@ fn sample_secret_vector(seed_s: &[u8; 64]) -> [u8; ZKP_N] {
         while collected < ZKP_BLOCK_W {
             let pos = val_base + total_zeros + extra_step;
             if pos >= raw.len() {
-                let extra = bastion_hash_512_chunks(
+                let mut extra = bastion_hash_512_chunks(
                     b"BASTION-ZKPSD-REFILL-v17",
                     &[seed_s, &(raw.len() as u64).to_le_bytes()],
                 );
-                raw.extend_from_slice(&extra);
+                let old_len = raw.len();
+                let mut next_raw = vec![0u8; old_len + 64];
+                next_raw[..old_len].copy_from_slice(&raw);
+                next_raw[old_len..].copy_from_slice(&extra);
+                zeroize_bytes(&mut extra);
+                zeroize_bytes(&mut raw);
+                raw = next_raw;
             }
             let byte = raw[pos];
             extra_step += 1;
@@ -1141,6 +1147,8 @@ fn sign_generic<F: ExtField>(
     }
 
     let mut post_fault: u8 = (sig.len() != sig_len) as u8;
+    post_fault |= (!ct_eq(&sig[0..64], &salt)) as u8;
+    post_fault |= (!ct_eq(&sig[128..136], &grind_ctr.to_le_bytes())) as u8;
     post_fault |= (!check_pow_zero(&h2, grind_bits)) as u8;
     let h2_recheck = bastion_hash_512_chunks(
         dom.ch2,
@@ -1164,6 +1172,24 @@ fn sign_generic<F: ExtField>(
         post_fault |= (!ct_eq(&sig[c_off..c_off + vole_bytes], c_t)) as u8;
         c_off += vole_bytes;
     }
+    let path_len = depth * 64;
+    let mut t_off = c_off;
+    for t in 0..trees {
+        let d_t = deltas[t];
+        let hidden_leaf = &tree_nodes[t][parties + d_t];
+        let expected_path = ggm_open_path(&tree_nodes[t], parties, depth, d_t);
+        post_fault |= (!ct_eq(&sig[t_off..t_off + path_len], &expected_path)) as u8;
+        for lvl in 0..depth {
+            let p_node = &sig[t_off + lvl * 64..t_off + (lvl + 1) * 64];
+            post_fault |= ct_eq(p_node, hidden_leaf) as u8;
+        }
+        let t_bytes = (t as u32).to_le_bytes();
+        let j_bytes = (d_t as u32).to_le_bytes();
+        let expected_com = bastion_tweak_512(dom.com, &salt, &t_bytes, &j_bytes, hidden_leaf);
+        post_fault |= (!ct_eq(&sig[t_off + path_len..t_off + path_len + 64], &expected_com)) as u8;
+        t_off += path_len + 64;
+    }
+    post_fault |= (t_off != sig_len) as u8;
 
     zeroize_bytes(&mut witness);
     zeroize_bytes(&mut u0);

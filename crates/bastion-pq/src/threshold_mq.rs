@@ -413,11 +413,48 @@ pub struct ThresholdMqRound1Share {
     pub peer_macs: Vec<(u8, [u8; BDOZ_MAC_BYTES])>,
 }
 
+impl Drop for ThresholdMqRound1Share {
+    fn drop(&mut self) {
+        zeroize_bytes(&mut self.z_share_gf256);
+        for (_, mac) in &mut self.peer_macs {
+            zeroize_bytes(mac);
+        }
+    }
+}
+
+impl core::fmt::Debug for ThresholdMqRound1Share {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            f,
+            "ThresholdMqRound1Share(index={}, slot={}, peers={}, [REDACTED])",
+            self.index,
+            self.slot_id,
+            self.peer_macs.len()
+        )
+    }
+}
+
 #[derive(Clone)]
 pub struct ThresholdMqRound2Share {
     pub index: u8,
     pub slot_id: u64,
     pub u_share_gf256: Vec<u8>,
+}
+
+impl Drop for ThresholdMqRound2Share {
+    fn drop(&mut self) {
+        zeroize_bytes(&mut self.u_share_gf256);
+    }
+}
+
+impl core::fmt::Debug for ThresholdMqRound2Share {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            f,
+            "ThresholdMqRound2Share(index={}, slot={}, [REDACTED])",
+            self.index, self.slot_id
+        )
+    }
 }
 
 pub fn deal_committee_from_seed(

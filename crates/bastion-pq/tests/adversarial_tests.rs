@@ -3338,3 +3338,80 @@ fn adv_sweep39_threshold_ct_retraction_dpa_and_vss_guards() {
     bad_last_extra[4].data[63] ^= 0x01;
     assert!(threshold::combine_secret_64(&bad_last_extra).is_err());
 }
+
+#[test]
+fn adv_sweep40_branchless_sk_bounds_and_fault_guards() {
+    use bastion_pq::{code_kem, ct, dual_mq_sig, mdpc_kem, ratchet, threshold_mq, zkp_sd_sig};
+    use std::panic::{catch_unwind, AssertUnwindSafe};
+
+    assert!(ct::ct_all_lt_usize(&[], 10));
+    assert!(ct::ct_all_lt_usize(&[0, 1, 9], 10));
+    assert!(!ct::ct_all_lt_usize(&[10, 0, 1], 10));
+    assert!(!ct::ct_all_lt_usize(&[0, 10, 1], 10));
+    assert!(!ct::ct_all_lt_usize(&[0, 1, 10], 10));
+    assert!(!ct::ct_all_lt_usize(&[0, usize::MAX], 10));
+    assert_eq!(ct::ct_all_lt_usize_step_for_audit(u64::MAX, 9, 10), u64::MAX);
+    assert_eq!(ct::ct_all_lt_usize_step_for_audit(u64::MAX, 10, 10), 0);
+    assert_eq!(ct::ct_all_lt_usize_step_for_audit(0, 9, 10), 0);
+
+    let (code_pk, code_sk) = code_kem::keygen_from_seed([0xE1u8; 64]);
+    let (code_ct, code_ss) = code_kem::encaps_from_seed(&code_pk, [0xE2u8; 64]);
+    assert_eq!(code_kem::decaps(&code_sk, &code_ct), code_ss);
+
+    let mut bad_code_sk_first = code_sk.clone();
+    bad_code_sk_first.y_pos[0] = code_kem::PARAM_P;
+    assert!(catch_unwind(AssertUnwindSafe(|| code_kem::decaps(&bad_code_sk_first, &code_ct))).is_err());
+
+    let mut bad_code_sk_last = code_sk.clone();
+    bad_code_sk_last.y_pos[code_kem::PARAM_OMEGA - 1] = code_kem::PARAM_P + 7;
+    assert!(catch_unwind(AssertUnwindSafe(|| code_kem::decaps(&bad_code_sk_last, &code_ct))).is_err());
+
+    let (mut init_r, mut resp_r) = ratchet::BastionRatchetSession::init_pair(&[0xE3u8; 64]);
+    let rk_pkt = init_r.try_rekey_initiate_authenticated(&code_pk, [0xE4u8; 64]).unwrap();
+    assert!(resp_r.rekey_respond_authenticated(&bad_code_sk_last, &rk_pkt).is_err());
+    assert!(resp_r.rekey_respond_authenticated(&code_sk, &rk_pkt).is_ok());
+
+    let (bike_pk, bike_sk) = mdpc_kem::keygen_from_seed([0xE5u8; 64]);
+    let (bike_ct, bike_ss) = mdpc_kem::encaps_from_seed(&bike_pk, [0xE6u8; 64]);
+    assert_eq!(mdpc_kem::decaps(&bike_sk, &bike_ct), bike_ss);
+
+    let mut bad_bike_h0 = bike_sk.clone();
+    bad_bike_h0.h0_pos[mdpc_kem::BIKE_D - 1] = mdpc_kem::BIKE_R;
+    assert!(catch_unwind(AssertUnwindSafe(|| mdpc_kem::decaps(&bad_bike_h0, &bike_ct))).is_err());
+
+    let mut bad_bike_h1 = bike_sk.clone();
+    bad_bike_h1.h1_pos[0] = mdpc_kem::BIKE_R + 1;
+    assert!(catch_unwind(AssertUnwindSafe(|| mdpc_kem::decaps(&bad_bike_h1, &bike_ct))).is_err());
+
+    let (dmq_pk, dmq_sk) = dual_mq_sig::keygen_from_seed([0xE7u8; 64]);
+    let mut bad_dmq_mq = dmq_sk.clone();
+    bad_dmq_mq.pk.mq_pk.seed_pk[0] ^= 0x01;
+    assert!(catch_unwind(AssertUnwindSafe(|| {
+        dual_mq_sig::sign_hedged(&bad_dmq_mq, b"ctx", b"msg", &[0xE8u8; 64])
+    }))
+    .is_err());
+
+    let mut bad_dmq_zkp = dmq_sk.clone();
+    bad_dmq_zkp.pk.zkp_pk.syndrome[0] ^= 0x01;
+    assert!(catch_unwind(AssertUnwindSafe(|| {
+        dual_mq_sig::sign_hedged(&bad_dmq_zkp, b"ctx", b"msg", &[0xE8u8; 64])
+    }))
+    .is_err());
+
+    let zkp_sig = zkp_sd_sig::sign_hedged(&dmq_sk.zkp_sk, b"sweep40-ggm-guard", &[0xE9u8; 64]);
+    assert!(zkp_sd_sig::verify(&dmq_pk.zkp_pk, b"sweep40-ggm-guard", &zkp_sig));
+
+    let (_tpk, tsk, vals) =
+        threshold_mq::deal_committee_from_seed(2, 3, [0xEAu8; 64], [0xEBu8; 64]).unwrap();
+    let (pub_tkt, mut shares) =
+        threshold_mq::preprocess_slot_from_seed(&tsk, 2, 3, 91, [0xECu8; 64]).unwrap();
+    let quorum = [1u8, 2u8];
+    let r1_0 = threshold_mq::round1_partial_sign(&vals[0], &mut shares[0], &pub_tkt, &quorum, b"s40").unwrap();
+    let r1_1 = threshold_mq::round1_partial_sign(&vals[1], &mut shares[1], &pub_tkt, &quorum, b"s40").unwrap();
+    let r1_dbg = format!("{:?}", r1_0);
+    assert!(r1_dbg.contains("[REDACTED]"));
+    let r1_all = [r1_0, r1_1];
+    let r2_0 = threshold_mq::round2_partial_sign(&vals[0], &mut shares[0], &pub_tkt, &quorum, b"s40", &r1_all).unwrap();
+    let r2_dbg = format!("{:?}", r2_0);
+    assert!(r2_dbg.contains("[REDACTED]"));
+}

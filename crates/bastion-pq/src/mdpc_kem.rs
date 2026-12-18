@@ -1,7 +1,7 @@
 use crate::ct::{
-    ct_barrier_u64, ct_barrier_u8, ct_bit_u64, ct_eq, ct_eq_mask_usize, ct_lt_mask_u32,
-    ct_lt_mask_usize, ct_mod_u32, ct_select, ct_sort_usize, fresh_mask_seed, zeroize_bytes,
-    zeroize_u16, zeroize_u64, zeroize_usize,
+    ct_all_lt_usize, ct_barrier_u64, ct_barrier_u8, ct_bit_u64, ct_eq, ct_eq_mask_usize,
+    ct_lt_mask_u32, ct_lt_mask_usize, ct_mod_u32, ct_select, ct_sort_usize, fresh_mask_seed,
+    zeroize_bytes, zeroize_u16, zeroize_u64, zeroize_usize,
 };
 use crate::hash::{bastion_hash_512_chunks, bastion_xof_chunks};
 
@@ -458,11 +458,17 @@ fn sample_sparse_positions(
     }
     while count < weight {
         if off + 4 > raw.len() {
-            let extra = bastion_hash_512_chunks(
+            let mut extra = bastion_hash_512_chunks(
                 b"BASTION-BIKE-REFILL-v8",
                 &[seed, &(off as u64).to_le_bytes()],
             );
-            raw.extend_from_slice(&extra);
+            let old_len = raw.len();
+            let mut next_raw = vec![0u8; old_len + 64];
+            next_raw[..old_len].copy_from_slice(&raw);
+            next_raw[old_len..].copy_from_slice(&extra);
+            zeroize_bytes(&mut extra);
+            zeroize_bytes(&mut raw);
+            raw = next_raw;
         }
         let v = u32::from_le_bytes([raw[off], raw[off + 1], raw[off + 2], raw[off + 3]]);
         off += 4;
@@ -851,8 +857,8 @@ pub fn encaps_from_seed(pk: &BikePublicKey, mut m_seed: [u8; 64]) -> (BikeCipher
 pub fn decaps(sk: &BikeSecretKey, ct: &BikeCiphertext) -> [u8; BIKE_SS_BYTES] {
     assert_eq!(sk.h0_pos.len(), BIKE_D);
     assert_eq!(sk.h1_pos.len(), BIKE_D);
-    assert!(sk.h0_pos.iter().all(|&p| p < BIKE_R));
-    assert!(sk.h1_pos.iter().all(|&p| p < BIKE_R));
+    assert!(ct_all_lt_usize(&sk.h0_pos, BIKE_R));
+    assert!(ct_all_lt_usize(&sk.h1_pos, BIKE_R));
     let mut mask_seed = fresh_mask_seed(b"BASTION-BIKE-DPA-MASK-v9", &sk.sigma, &ct.c0_bytes);
     let mut raw_mask = vec![0u8; BIKE_R_BYTES];
     bastion_xof_chunks(b"BASTION-BIKE-DPA-POLY-v9", &[&mask_seed], &mut raw_mask);

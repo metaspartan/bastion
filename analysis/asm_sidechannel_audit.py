@@ -78,6 +78,7 @@ SECRET_NO_VARSHIFT_FUNCTIONS = [
     "bdoz_mac_verify_for_audit",
     "gf256_to_gf16_mask_for_audit",
     "check_f3_elem_ct_for_audit",
+    "ct_all_lt_usize_step_for_audit",
 ]
 
 ZERO_BRANCH_FUNCTIONS = [
@@ -108,6 +109,7 @@ ZERO_BRANCH_FUNCTIONS = [
     "bdoz_mac_verify_for_audit",
     "gf256_to_gf16_mask_for_audit",
     "check_f3_elem_ct_for_audit",
+    "ct_all_lt_usize_step_for_audit",
 ]
 
 ZERO_LUT_FUNCTIONS = [
@@ -137,11 +139,16 @@ ZERO_LUT_FUNCTIONS = [
     "bdoz_mac_verify_for_audit",
     "gf256_to_gf16_mask_for_audit",
     "check_f3_elem_ct_for_audit",
+    "ct_all_lt_usize_step_for_audit",
 ]
 
 ZEROIZE_FUNCTIONS = [
     "zeroize_bytes",
+    "zeroize_u16",
+    "zeroize_u32",
+    "zeroize_i32",
     "zeroize_u64",
+    "zeroize_usize",
 ]
 
 ALLOWED_PUBLIC_DIV_SUBSTRINGS = [
@@ -291,6 +298,9 @@ def audit_functions(funcs):
                 }
 
     missing_zeroize = [z for z in ZEROIZE_FUNCTIONS if z not in zeroize_checks]
+    missing_varshift_targets = [
+        t for t in SECRET_NO_VARSHIFT_FUNCTIONS if t not in matched_varshift_targets
+    ]
     missing_branch_targets = [t for t in ZERO_BRANCH_FUNCTIONS if t not in matched_branch_targets]
     missing_lut_targets = [t for t in ZERO_LUT_FUNCTIONS if t not in matched_lut_targets]
     zeroize_failures = [
@@ -305,6 +315,7 @@ def audit_functions(funcs):
         and len(varshift_violations) == 0
         and len(branch_violations) == 0
         and len(lut_violations) == 0
+        and len(missing_varshift_targets) == 0
         and len(missing_branch_targets) == 0
         and len(missing_lut_targets) == 0
         and len(missing_zeroize) == 0
@@ -318,6 +329,7 @@ def audit_functions(funcs):
         "bastion_symbols_parsed": len(bastion_funcs),
         "audited_secret_functions": audited_secret_funcs,
         "matched_varshift_targets": sorted(matched_varshift_targets),
+        "missing_varshift_targets": missing_varshift_targets,
         "matched_branch_targets": sorted(matched_branch_targets),
         "missing_branch_targets": missing_branch_targets,
         "matched_lut_targets": sorted(matched_lut_targets),
