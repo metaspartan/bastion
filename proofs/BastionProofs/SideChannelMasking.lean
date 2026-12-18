@@ -1,10 +1,12 @@
 import BastionProofs.Combiners
 import BastionProofs.WhippedUov
+import BastionProofs.ExecutableSpec
 
 namespace BastionProofs.SideChannelMasking
 
 open BastionProofs.Combiners
 open BastionProofs.WhippedUov
+open BastionProofs.ExecutableSpec
 
 theorem boolean_mask_reconstruct (n : Nat) (s r : BitVec n) :
     (s ^^^ r) ^^^ r = s :=
@@ -131,5 +133,88 @@ theorem signcryption_aad_binds_sender_and_recipient
   intro h
   simp [signcryptionAadTuple] at h
   exact ⟨h.1, h.2.1, h.2.2.2⟩
+
+theorem gf256_to_gf16_retraction_exact_all_16 :
+    ∀ n : Fin 16,
+      gf256ToGf16MaskSpec (f16ToF256Spec n.val.toUInt8) = (n.val.toUInt8, 0xFF) := by
+  decide
+
+private theorem gf256_to_gf16_mask_sound_grid :
+    ∀ hi : Fin 16, ∀ lo : Fin 16,
+      let b := (hi.val * 16 + lo.val).toUInt8
+      let res := gf256ToGf16MaskSpec b
+      (res.2 = 0xFF ∧ res.1 < 16 ∧ f16ToF256Spec res.1 = b) ∨
+      (res.2 = 0x00 ∧ res.1 = 0x00 ∧ ∀ n : Fin 16, f16ToF256Spec n.val.toUInt8 ≠ b) := by
+  decide
+
+theorem gf256_to_gf16_mask_sound_all_256 :
+    ∀ x : Fin 256,
+      let res := gf256ToGf16MaskSpec x.val.toUInt8
+      (res.2 = 0xFF ∧ res.1 < 16 ∧ f16ToF256Spec res.1 = x.val.toUInt8) ∨
+      (res.2 = 0x00 ∧ res.1 = 0x00 ∧ ∀ n : Fin 16, f16ToF256Spec n.val.toUInt8 ≠ x.val.toUInt8) := by
+  intro x
+  have h := gf256_to_gf16_mask_sound_grid ⟨x.val / 16, by omega⟩ ⟨x.val % 16, by omega⟩
+  have heq : x.val / 16 * 16 + x.val % 16 = x.val := by omega
+  simpa [heq] using h
+
+private theorem check_f3_elem_exact_grid :
+    ∀ hi : Fin 16, ∀ lo : Fin 16,
+      let b := (hi.val * 16 + lo.val).toUInt8
+      (checkF3ElemSpec b = 1 ↔ (b = 0xFF ∨ b = 0x00 ∨ b = 0x01)) ∧
+      (checkF3ElemSpec b = 0 ∨ checkF3ElemSpec b = 1) := by
+  decide
+
+theorem check_f3_elem_exact_all_256 :
+    ∀ x : Fin 256,
+      let b := x.val.toUInt8
+      (checkF3ElemSpec b = 1 ↔ (b = 0xFF ∨ b = 0x00 ∨ b = 0x01)) ∧
+      (checkF3ElemSpec b = 0 ∨ checkF3ElemSpec b = 1) := by
+  intro x
+  have h := check_f3_elem_exact_grid ⟨x.val / 16, by omega⟩ ⟨x.val % 16, by omega⟩
+  have heq : x.val / 16 * 16 + x.val % 16 = x.val := by omega
+  simpa [heq] using h
+
+def ctLtMask64Spec (a b : BitVec 64) : BitVec 64 :=
+  let diff : BitVec 128 := BitVec.setWidth 128 a - BitVec.setWidth 128 b
+  let borrow : BitVec 64 := BitVec.setWidth 64 ((diff >>> 127) &&& 1#128)
+  0#64 - borrow
+
+theorem ct_lt_mask_64_exact (a b : BitVec 64) :
+    ctLtMask64Spec a b = if a.toNat < b.toNat then BitVec.allOnes 64 else 0#64 := by
+  have ha : a.toNat < 2 ^ 64 := a.isLt
+  have hb : b.toNat < 2 ^ 64 := b.isLt
+  apply BitVec.eq_of_toNat_eq
+  unfold ctLtMask64Spec
+  simp only [BitVec.toNat_sub, BitVec.toNat_setWidth, BitVec.toNat_and,
+    BitVec.toNat_ushiftRight, BitVec.toNat_ofNat]
+  split
+  · next hlt =>
+    have hmod : (2 ^ 128 - b.toNat % 2 ^ 128 + a.toNat % 2 ^ 128) % 2 ^ 128 =
+        2 ^ 128 - b.toNat + a.toNat := by omega
+    have hshift : (2 ^ 128 - b.toNat + a.toNat) >>> 127 = 1 := by
+      rw [Nat.shiftRight_eq_div_pow]
+      omega
+    rw [hmod, hshift]
+    decide
+  · next hge =>
+    have hmod : (2 ^ 128 - b.toNat % 2 ^ 128 + a.toNat % 2 ^ 128) % 2 ^ 128 =
+        a.toNat - b.toNat := by omega
+    have hshift : (a.toNat - b.toNat) >>> 127 = 0 := by
+      rw [Nat.shiftRight_eq_div_pow]
+      omega
+    rw [hmod, hshift]
+    decide
+
+theorem ct_all_lt_step_exact (acc a b : BitVec 64) :
+    (acc &&& ctLtMask64Spec a b = BitVec.allOnes 64) ↔
+    (acc = BitVec.allOnes 64 ∧ a.toNat < b.toNat) := by
+  rw [ct_lt_mask_64_exact]
+  split
+  · next hlt =>
+    rw [BitVec.and_allOnes]
+    simp [hlt]
+  · next hge =>
+    rw [BitVec.and_zero]
+    simp [hge]
 
 end BastionProofs.SideChannelMasking

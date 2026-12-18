@@ -3,6 +3,13 @@
 #include <string.h>
 #include "include/api.h"
 
+static void secure_zero(void *p, size_t n) {
+    volatile unsigned char *vp = (volatile unsigned char *)p;
+    while (n--) {
+        *vp++ = 0;
+    }
+}
+
 int main(void) {
     if (bastion_self_test() != 0) {
         fprintf(stderr, "FIPS 140-3 power-on self-test failed\n");
@@ -11,6 +18,17 @@ int main(void) {
 
     unsigned char server_sig_pk[BASTION_SIGN_PUBLICKEYBYTES];
     unsigned char server_sig_sk[BASTION_SIGN_SECRETKEYBYTES];
+    unsigned char server_kem_sk[BASTION_KEM_SECRETKEYBYTES];
+    unsigned char client_ss[BASTION_KEM_BYTES];
+    unsigned char server_ss[BASTION_KEM_BYTES];
+    unsigned char mitm_ss[BASTION_KEM_BYTES];
+    unsigned char decrypted[256];
+    memset(server_sig_sk, 0, sizeof(server_sig_sk));
+    memset(server_kem_sk, 0, sizeof(server_kem_sk));
+    memset(client_ss, 0, sizeof(client_ss));
+    memset(server_ss, 0, sizeof(server_ss));
+    memset(mitm_ss, 0, sizeof(mitm_ss));
+    memset(decrypted, 0, sizeof(decrypted));
     unsigned char *server_kem_pk = NULL;
     unsigned char *signed_ephem = NULL;
     unsigned char *verified_kem_pk = NULL;
@@ -19,11 +37,11 @@ int main(void) {
 
     if (crypto_sign_keypair(server_sig_pk, server_sig_sk) != 0) {
         fprintf(stderr, "Server identity keygen failed\n");
-        return 1;
+        rc = 1;
+        goto cleanup;
     }
 
     server_kem_pk = (unsigned char *)malloc(BASTION_KEM_PUBLICKEYBYTES);
-    unsigned char server_kem_sk[BASTION_KEM_SECRETKEYBYTES];
     if (!server_kem_pk || crypto_kem_keypair(server_kem_pk, server_kem_sk) != 0) {
         fprintf(stderr, "Server ephemeral KEM keygen failed\n");
         rc = 2;
@@ -63,14 +81,12 @@ int main(void) {
     signed_ephem[750] ^= 0x01;
 
     kem_ct = (unsigned char *)malloc(BASTION_KEM_CIPHERTEXTBYTES);
-    unsigned char client_ss[BASTION_KEM_BYTES];
     if (!kem_ct || crypto_kem_enc(kem_ct, client_ss, verified_kem_pk) != 0) {
         fprintf(stderr, "Client KEM encapsulation failed\n");
         rc = 6;
         goto cleanup;
     }
 
-    unsigned char server_ss[BASTION_KEM_BYTES];
     if (crypto_kem_dec(server_ss, kem_ct, server_kem_sk) != 0) {
         fprintf(stderr, "Server KEM decapsulation failed\n");
         rc = 7;
@@ -95,7 +111,6 @@ int main(void) {
         goto cleanup;
     }
 
-    unsigned char decrypted[256];
     unsigned long long dec_len = 0;
     if (bastion_aead_decrypt(decrypted, &dec_len, server_ss, nonce, aad, sizeof(aad) - 1, aead_ct, aead_ct_len) != 0) {
         fprintf(stderr, "Server AEAD decryption failed\n");
@@ -118,7 +133,6 @@ int main(void) {
     }
 
     kem_ct[100] ^= 0x04;
-    unsigned char mitm_ss[BASTION_KEM_BYTES];
     if (crypto_kem_dec(mitm_ss, kem_ct, server_kem_sk) != 0 ||
         memcmp(mitm_ss, client_ss, BASTION_KEM_BYTES) == 0) {
         fprintf(stderr, "Active MitM KEM ciphertext tamper was not rejected\n");
@@ -134,6 +148,12 @@ int main(void) {
     printf("  4. Active MitM attacks on signature, KEM ciphertext, and AEAD tag all rejected.\n");
 
 cleanup:
+    secure_zero(server_sig_sk, sizeof(server_sig_sk));
+    secure_zero(server_kem_sk, sizeof(server_kem_sk));
+    secure_zero(client_ss, sizeof(client_ss));
+    secure_zero(server_ss, sizeof(server_ss));
+    secure_zero(mitm_ss, sizeof(mitm_ss));
+    secure_zero(decrypted, sizeof(decrypted));
     free(server_kem_pk);
     free(signed_ephem);
     free(verified_kem_pk);

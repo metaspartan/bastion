@@ -3477,3 +3477,75 @@ fn adv_sweep41_threshold_validation_ct_nibble_and_vss_manifest() {
     let ks_rt = threshold::KeyShare::from_bytes(&ks_bytes).unwrap();
     assert_eq!(ks_rt, vshares[0].share);
 }
+
+#[test]
+fn adv_sweep42_retraction_f3_blake3_boundary_and_lean_parity() {
+    use bastion_pq::{blake3, ct, threshold_mq};
+
+    let mut embedded = [false; 256];
+    for nib in 0u8..16 {
+        let img = threshold_mq::gf16_to_gf256_ct(nib);
+        embedded[img as usize] = true;
+        assert_eq!(threshold_mq::gf256_to_gf16_mask_for_audit(img), (nib, 0xFF));
+    }
+    let mut valid_count = 0usize;
+    for x in 0u16..256 {
+        let b = x as u8;
+        let (nib, mask) = threshold_mq::gf256_to_gf16_mask_for_audit(b);
+        if embedded[b as usize] {
+            assert_eq!(mask, 0xFF);
+            assert!(nib < 16);
+            assert_eq!(threshold_mq::gf16_to_gf256_ct(nib), b);
+            valid_count += 1;
+        } else {
+            assert_eq!(mask, 0x00);
+            assert_eq!(nib, 0x00);
+        }
+    }
+    assert_eq!(valid_count, 16);
+
+    #[cfg(feature = "plain-lwe")]
+    {
+        for raw in 0u16..256 {
+            let x = (raw as u8) as i8;
+            let ok = bastion_pq::prime_kem::check_f3_elem_ct_for_audit(x);
+            if x == -1 || x == 0 || x == 1 {
+                assert_eq!(ok, 1);
+            } else {
+                assert_eq!(ok, 0);
+            }
+        }
+    }
+
+    assert!(ct::ct_all_lt_usize(&[], 0));
+    assert!(ct::ct_all_lt_usize(&[0, 1, usize::MAX - 1], usize::MAX));
+    assert!(!ct::ct_all_lt_usize(&[0, usize::MAX, 1], usize::MAX));
+    assert!(!ct::ct_all_lt_usize(&[0], 0));
+    assert_eq!(ct::ct_all_lt_usize_step_for_audit(u64::MAX, 0, usize::MAX), u64::MAX);
+    assert_eq!(ct::ct_all_lt_usize_step_for_audit(u64::MAX, usize::MAX, usize::MAX), 0);
+    assert_eq!(ct::ct_all_lt_usize_step_for_audit(0, 0, usize::MAX), 0);
+
+    for &len in &[0usize, 1, 63, 64, 65, 1023, 1024, 1025, 2047, 2048, 2049, 5000] {
+        let data: Vec<u8> = (0..len).map(|i| ((i.wrapping_mul(131) + 17) & 0xFF) as u8).collect();
+        let mut h = blake3::Blake3Hasher::new();
+        for chunk in data.chunks(37) {
+            h.update(chunk);
+        }
+        let mut stream_out = [0u8; 192];
+        h.finalize_xof(&mut stream_out);
+
+        let split = len / 2;
+        let mut chunks_out = [0u8; 192];
+        blake3::blake3_xof_chunks(&[&data[..split], &data[split..]], &mut chunks_out);
+        assert_eq!(stream_out, chunks_out);
+
+        let mut xor_stream = [0x5Au8; 192];
+        h.finalize_xof_xor(&mut xor_stream);
+        let mut xor_chunks = [0x5Au8; 192];
+        blake3::blake3_xof_chunks_xor(&[&data[..split], &data[split..]], &mut xor_chunks);
+        assert_eq!(xor_stream, xor_chunks);
+        for i in 0..192 {
+            assert_eq!(xor_stream[i], stream_out[i] ^ 0x5A);
+        }
+    }
+}

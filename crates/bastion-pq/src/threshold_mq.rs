@@ -1713,3 +1713,36 @@ pub fn verify_block_batch_ultra(
     }
     ct_barrier_u8(all_ok) == 1
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn additive_committee_rejects_corrupted_secret_upper_nibbles() {
+        let (pk, sk, vals) = deal_additive_committee_from_seed(3, [0xA1u8; 64], [0xA2u8; 64]).unwrap();
+
+        let (pub1, mut t1) = preprocess_additive_slot_from_seed(&sk, 3, 17, [0xA3u8; 64]).unwrap();
+        let mut bad_o = vals.clone();
+        bad_o[0].o_share_gf16[0] |= 0x10;
+        assert!(additive_sign_committee(&bad_o, &mut t1, &pub1, b"nibble-o").is_err());
+
+        let (pub2, mut t2) = preprocess_additive_slot_from_seed(&sk, 3, 18, [0xA4u8; 64]).unwrap();
+        let r_last = t2[1].r_share_gf16.len() - 1;
+        t2[1].r_share_gf16[r_last] |= 0x20;
+        assert!(additive_sign_committee(&vals, &mut t2, &pub2, b"nibble-r").is_err());
+
+        let (pub3, mut t3) = preprocess_additive_slot_from_seed(&sk, 3, 19, [0xA5u8; 64]).unwrap();
+        t3[2].b0_share_gf16[0] |= 0x40;
+        assert!(additive_sign_committee(&vals, &mut t3, &pub3, b"nibble-b0").is_err());
+
+        let (pub4, mut t4) = preprocess_additive_slot_from_seed(&sk, 3, 20, [0xA6u8; 64]).unwrap();
+        let v_last = t4[0].v_share_gf16.len() - 1;
+        t4[0].v_share_gf16[v_last] |= 0x80;
+        assert!(additive_sign_committee(&vals, &mut t4, &pub4, b"nibble-v").is_err());
+
+        let (pub_ok, mut t_ok) = preprocess_additive_slot_from_seed(&sk, 3, 21, [0xA7u8; 64]).unwrap();
+        let sig = additive_sign_committee(&vals, &mut t_ok, &pub_ok, b"nibble-ok").unwrap();
+        assert!(mq_sig::verify(&pk, b"nibble-ok", &sig));
+    }
+}

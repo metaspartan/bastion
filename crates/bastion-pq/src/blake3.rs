@@ -257,16 +257,16 @@ impl ChunkState {
 }
 
 fn parent_output(
-    left_cv: [u32; 8],
-    right_cv: [u32; 8],
-    key_words: [u32; 8],
+    left_cv: &[u32; 8],
+    right_cv: &[u32; 8],
+    key_words: &[u32; 8],
     flags: u32,
 ) -> Output {
     let mut block_words = [0u32; 16];
-    block_words[..8].copy_from_slice(&left_cv);
-    block_words[8..].copy_from_slice(&right_cv);
+    block_words[..8].copy_from_slice(left_cv);
+    block_words[8..].copy_from_slice(right_cv);
     Output {
-        input_cv: key_words,
+        input_cv: *key_words,
         block_words,
         counter: 0,
         block_len: BLOCK_LEN as u32,
@@ -274,7 +274,7 @@ fn parent_output(
     }
 }
 
-fn parent_cv(left_cv: [u32; 8], right_cv: [u32; 8], key_words: [u32; 8], flags: u32) -> [u32; 8] {
+fn parent_cv(left_cv: &[u32; 8], right_cv: &[u32; 8], key_words: &[u32; 8], flags: u32) -> [u32; 8] {
     parent_output(left_cv, right_cv, key_words, flags).chaining_value()
 }
 
@@ -306,8 +306,8 @@ impl Blake3Hasher {
         }
     }
 
-    fn push_stack(&mut self, cv: [u32; 8]) {
-        self.cv_stack[self.cv_stack_len as usize] = cv;
+    fn push_stack(&mut self, cv: &[u32; 8]) {
+        self.cv_stack[self.cv_stack_len as usize] = *cv;
         self.cv_stack_len += 1;
     }
 
@@ -319,15 +319,17 @@ impl Blake3Hasher {
         cv
     }
 
-    fn add_chunk_cv(&mut self, mut new_cv: [u32; 8], mut total_chunks: u64) {
+    fn add_chunk_cv(&mut self, new_cv: &mut [u32; 8], mut total_chunks: u64) {
         while total_chunks & 1 == 0 {
             let mut left = self.pop_stack();
-            new_cv = parent_cv(left, new_cv, self.key_words, self.flags);
+            let mut merged = parent_cv(&left, new_cv, &self.key_words, self.flags);
+            *new_cv = merged;
+            zeroize_u32(&mut merged);
             zeroize_u32(&mut left);
             total_chunks >>= 1;
         }
         self.push_stack(new_cv);
-        zeroize_u32(&mut new_cv);
+        zeroize_u32(new_cv);
     }
 
     pub fn update(&mut self, mut input: &[u8]) {
@@ -335,7 +337,7 @@ impl Blake3Hasher {
             if self.chunk_state.len() == CHUNK_LEN {
                 let mut chunk_cv = self.chunk_state.output().chaining_value();
                 let total_chunks = self.chunk_state.chunk_counter + 1;
-                self.add_chunk_cv(chunk_cv, total_chunks);
+                self.add_chunk_cv(&mut chunk_cv, total_chunks);
                 zeroize_u32(&mut chunk_cv);
                 self.chunk_state = ChunkState::new(self.key_words, total_chunks, self.flags);
             }
@@ -351,12 +353,14 @@ impl Blake3Hasher {
         let mut parent_nodes_remaining = self.cv_stack_len as usize;
         while parent_nodes_remaining > 0 {
             parent_nodes_remaining -= 1;
+            let mut right_cv = output.chaining_value();
             output = parent_output(
-                self.cv_stack[parent_nodes_remaining],
-                output.chaining_value(),
-                self.key_words,
+                &self.cv_stack[parent_nodes_remaining],
+                &right_cv,
+                &self.key_words,
                 self.flags,
             );
+            zeroize_u32(&mut right_cv);
         }
         output.root_output_bytes(out);
     }
@@ -365,12 +369,14 @@ impl Blake3Hasher {
         let mut parent_nodes_remaining = self.cv_stack_len as usize;
         while parent_nodes_remaining > 0 {
             parent_nodes_remaining -= 1;
+            let mut right_cv = output.chaining_value();
             output = parent_output(
-                self.cv_stack[parent_nodes_remaining],
-                output.chaining_value(),
-                self.key_words,
+                &self.cv_stack[parent_nodes_remaining],
+                &right_cv,
+                &self.key_words,
                 self.flags,
             );
+            zeroize_u32(&mut right_cv);
         }
         output.root_output_bytes_xor(out);
     }

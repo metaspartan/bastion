@@ -568,6 +568,22 @@ theorem f16ToF256Spec_homomorphism_all_256 :
         gf256MulU8 (f16ToF256Spec a.val.toUInt8) (f16ToF256Spec b.val.toUInt8) := by
   decide
 
+def gf256ToGf16MaskSpec (x : UInt8) : UInt8 × UInt8 :=
+  let b2 := (x >>> 7) &&& 1
+  let b1 := (x >>> 1) &&& 1
+  let b3 := ((x >>> 6) ^^^ b1) &&& 1
+  let b0 := (x ^^^ b2) &&& 1
+  let nib := b0 ||| (b1 <<< 1) ||| (b2 <<< 2) ||| (b3 <<< 3)
+  let re := f16ToF256Spec nib
+  let found : UInt8 := if x == re then 0xFF else 0x00
+  (nib &&& found, found)
+
+def checkF3ElemSpec (x : UInt8) : UInt8 :=
+  let v : UInt8 := x + 1
+  let isThree : UInt8 := if v == 3 then 1 else 0
+  let outOfRange : UInt8 := (v &&& (~~~(3 : UInt8))) ||| isThree
+  if outOfRange == 0 then 1 else 0
+
 def compressCt9741Spec (x : UInt16) : UInt16 :=
   let c := (x.toNat * 9741 + 32768) >>> 16
   (if c == 9741 then 0 else c).toUInt16

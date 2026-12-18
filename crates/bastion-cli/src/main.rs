@@ -924,11 +924,33 @@ fn emit_lean_check_json() {
     let gf16_muls: Vec<u8> = gf16_pairs.iter().map(|&(a, b)| mq_sig::gf16_mul_ct(a, b)).collect();
     let gf16_invs: Vec<u8> = [1u8, 2, 5, 9, 13, 15].iter().map(|&a| mq_sig::gf16_inv_ct(a)).collect();
 
+    let retract_inputs: [u8; 16] = [
+        0x00, 0x01, 0x4E, 0x99, 0x44, 0xD7, 0x02, 0x03,
+        0x4F, 0x7F, 0x80, 0x98, 0xAA, 0xDD, 0xFE, 0xFF,
+    ];
+    let mut retract_out = Vec::with_capacity(32);
+    for &x in &retract_inputs {
+        let (nib, mask) = bastion_pq::threshold_mq::gf256_to_gf16_mask_for_audit(x);
+        retract_out.push(nib);
+        retract_out.push(mask);
+    }
+
+    let f3_inputs: [u8; 16] = [
+        0xFE, 0xFF, 0x00, 0x01, 0x02, 0x03, 0x04, 0x7F,
+        0x80, 0xFC, 0xFD, 0x81, 0x55, 0xAA, 0x0F, 0xF0,
+    ];
+    let f3_checks: Vec<u8> = f3_inputs
+        .iter()
+        .map(|&x| bastion_pq::prime_kem::check_f3_elem_ct_for_audit(x as i8))
+        .collect();
+
     println!("{{");
     println!("  \"suite_version\": \"{}\",", SUITE_VERSION);
     println!("  \"gf16_muls\": \"{}\",", to_hex(&gf16_muls));
     println!("  \"gf16_invs\": \"{}\",", to_hex(&gf16_invs));
     println!("  \"f16_to_f256_hex\": \"{}\",", to_hex(&f16_embed));
+    println!("  \"gf256_to_gf16_retract_hex\": \"{}\",", to_hex(&retract_out));
+    println!("  \"check_f3_elem_sample_hex\": \"{}\",", to_hex(&f3_checks));
     println!("  \"f4_to_f256_hex\": \"{}\",", to_hex(&f4_embed));
     println!("  \"gf256_muls\": \"{}\",", to_hex(&gf256_muls));
     println!("  \"gf256_invs\": \"{}\",", to_hex(&gf256_invs));

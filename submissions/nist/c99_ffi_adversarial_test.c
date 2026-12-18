@@ -223,11 +223,27 @@ int main(void) {
     CHECK(bastion_aead_siv_decrypt((unsigned char *)&pt_overlap_len, &pt_overlap_len, key, nonce, msg, sizeof(msg), bad_ct, sizeof(bad_ct)) == -1 && pt_overlap_len == 0x5566778899AABBCCULL, "siv bad tag with pt==ptlen preserves sentinel");
     CHECK(crypto_sign_open((unsigned char *)&pt_overlap_len, &pt_overlap_len, sm, smlen, sig_pk) == -1 && pt_overlap_len == 0x5566778899AABBCCULL, "sign_open bad hdr with m==mlen preserves sentinel");
 
+    unsigned long long huge_alloc_len = (1ULL << 60);
+    unsigned long long oom_len_out = 0xAABBCCDDEEFF0011ULL;
+    CHECK(bastion_aead_encrypt(ct_buf, &oom_len_out, key, nonce, NULL, 0, pt_buf, huge_alloc_len) == -1 && oom_len_out == 0xAABBCCDDEEFF0011ULL, "aead encrypt can_alloc rejects 2^60");
+    CHECK(bastion_aead_siv_encrypt(ct_buf, &oom_len_out, key, nonce, NULL, 0, pt_buf, huge_alloc_len) == -1 && oom_len_out == 0xAABBCCDDEEFF0011ULL, "siv encrypt can_alloc rejects 2^60");
+    oom_len_out = 0x123456789ABCDEF0ULL;
+    CHECK(bastion_aead_decrypt(pt_buf, &oom_len_out, key, nonce, NULL, 0, ct_buf, huge_alloc_len) == -1 && oom_len_out == 0, "aead decrypt can_alloc rejects 2^60");
+    oom_len_out = 0x123456789ABCDEF0ULL;
+    CHECK(bastion_aead_siv_decrypt(pt_buf, &oom_len_out, key, nonce, NULL, 0, ct_buf, huge_alloc_len) == -1 && oom_len_out == 0, "siv decrypt can_alloc rejects 2^60");
+
+    unsigned char saved_ct_head[64];
+    unsigned char saved_sk[64];
+    memcpy(saved_ct_head, kem_ct, 64);
+    memcpy(saved_sk, kem_sk, 64);
+    CHECK(crypto_kem_dec(kem_ct, kem_ct, kem_sk) == -1 && memcmp(kem_ct, saved_ct_head, 64) == 0, "kem malformed ct with ss==ct preserves ct");
+    CHECK(crypto_kem_dec(kem_sk, kem_ct, kem_sk) == -1 && memcmp(kem_sk, saved_sk, 64) == 0, "kem malformed ct with ss==sk preserves sk");
+
     free(kem_pk);
     free(kem_ct);
     free(mqt_pk);
     free(sm);
     free(opened);
-    printf("C99 ADVERSARIAL FFI TORTURE SUITE PASSED (89/89 checks)\n");
+    printf("C99 ADVERSARIAL FFI TORTURE SUITE PASSED (95/95 checks)\n");
     return 0;
 }

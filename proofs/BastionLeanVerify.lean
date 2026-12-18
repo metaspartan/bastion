@@ -89,11 +89,29 @@ def main : IO Unit := do
   let gf16Muls := gf16Pairs.map (fun (a, b) => gf16MulU8 a b)
   let gf16Invs := (#[1, 2, 5, 9, 13, 15] : Array UInt8).map gf16InvU8
 
+  let retractInputs : Array UInt8 := #[
+    0x00, 0x01, 0x4E, 0x99, 0x44, 0xD7, 0x02, 0x03,
+    0x4F, 0x7F, 0x80, 0x98, 0xAA, 0xDD, 0xFE, 0xFF
+  ]
+  let mut retractOut : Array UInt8 := #[]
+  for x in retractInputs do
+    let (nib, mask) := gf256ToGf16MaskSpec x
+    retractOut := retractOut.push nib
+    retractOut := retractOut.push mask
+
+  let f3Inputs : Array UInt8 := #[
+    0xFE, 0xFF, 0x00, 0x01, 0x02, 0x03, 0x04, 0x7F,
+    0x80, 0xFC, 0xFD, 0x81, 0x55, 0xAA, 0x0F, 0xF0
+  ]
+  let f3Checks := f3Inputs.map checkF3ElemSpec
+
   IO.println "{"
   IO.println "  \"suite_version\": \"18.0.0\","
   IO.println s!"  \"gf16_muls\": \"{bytesToHex gf16Muls}\","
   IO.println s!"  \"gf16_invs\": \"{bytesToHex gf16Invs}\","
   IO.println s!"  \"f16_to_f256_hex\": \"{bytesToHex f16Embed}\","
+  IO.println s!"  \"gf256_to_gf16_retract_hex\": \"{bytesToHex retractOut}\","
+  IO.println s!"  \"check_f3_elem_sample_hex\": \"{bytesToHex f3Checks}\","
   IO.println s!"  \"f4_to_f256_hex\": \"{bytesToHex f4Embed}\","
   IO.println s!"  \"gf256_muls\": \"{bytesToHex gf256Muls}\","
   IO.println s!"  \"gf256_invs\": \"{bytesToHex gf256Invs}\","
