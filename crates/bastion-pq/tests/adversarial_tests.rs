@@ -3246,3 +3246,95 @@ fn adv_sweep38_prime_ct_guard_mq_nibble_and_easy_consistency() {
     let out_oneshot = blake3::blake3_512_chunks(&[&big_input]);
     assert_eq!(out_stream, out_oneshot);
 }
+
+#[test]
+fn adv_sweep39_threshold_ct_retraction_dpa_and_vss_guards() {
+    use bastion_pq::{ct, mq_sig, threshold, threshold_mq};
+
+    let o_share: Vec<u8> = (0..(mq_sig::MQ_TINY_V * mq_sig::MQ_TINY_O))
+        .map(|i| ((i * 29 + 7) & 0xFF) as u8)
+        .collect();
+    let v_share: Vec<u8> = (0..(mq_sig::MQ_TINY_K * mq_sig::MQ_TINY_V))
+        .map(|i| ((i * 53 + 11) & 0xFF) as u8)
+        .collect();
+    let y_sol: Vec<u8> = (0..(mq_sig::MQ_TINY_K * mq_sig::MQ_TINY_O))
+        .map(|i| ((i * 7 + 3) & 0x0F) as u8)
+        .collect();
+    let lambda = 0x37u8;
+    let out1 = threshold_mq::round2_dpa_mul_for_audit(&o_share, &v_share, &y_sol, lambda);
+    let out2 = threshold_mq::round2_dpa_mul_for_audit(&o_share, &v_share, &y_sol, lambda);
+    assert_eq!(out1, out2);
+    for i in 0..mq_sig::MQ_TINY_K {
+        let base_u = i * mq_sig::MQ_TINY_V;
+        let base_y = i * mq_sig::MQ_TINY_O;
+        for r in 0..mq_sig::MQ_TINY_V {
+            let mut acc = v_share[base_u + r];
+            for b in 0..mq_sig::MQ_TINY_O {
+                let yb = threshold_mq::gf16_to_gf256_ct(y_sol[base_y + b]);
+                acc ^= ct::gf256_mul_ct(o_share[r * mq_sig::MQ_TINY_O + b], yb);
+            }
+            assert_eq!(out1[base_u + r], ct::gf256_mul_ct(acc, lambda));
+        }
+    }
+
+    let (pk, sk, vals) =
+        threshold_mq::deal_committee_from_seed(3, 5, [0xB1u8; 64], [0xB2u8; 64]).unwrap();
+    let (pub_tkt, mut shares) =
+        threshold_mq::preprocess_slot_from_seed(&sk, 3, 5, 77, [0xB3u8; 64]).unwrap();
+    let quorum = [1u8, 2u8, 3u8];
+    let msg = b"sweep39-threshold-test";
+    let r1_0 = threshold_mq::round1_partial_sign(&vals[0], &mut shares[0], &pub_tkt, &quorum, msg).unwrap();
+    let r1_1 = threshold_mq::round1_partial_sign(&vals[1], &mut shares[1], &pub_tkt, &quorum, msg).unwrap();
+    let r1_2 = threshold_mq::round1_partial_sign(&vals[2], &mut shares[2], &pub_tkt, &quorum, msg).unwrap();
+
+    let mut bad_r1_first = vec![r1_0.clone(), r1_1.clone(), r1_2.clone()];
+    bad_r1_first[0].z_share_gf256[0] ^= 0x02;
+    assert!(threshold_mq::aggregate_round1(&pub_tkt, &bad_r1_first).is_err());
+
+    let mut bad_r1_last = vec![r1_0.clone(), r1_1.clone(), r1_2.clone()];
+    bad_r1_last[0].z_share_gf256[mq_sig::MQ_TINY_M - 1] ^= 0x02;
+    assert!(threshold_mq::aggregate_round1(&pub_tkt, &bad_r1_last).is_err());
+
+    let r1_all = [r1_0, r1_1, r1_2];
+    let y_sol_real = threshold_mq::aggregate_round1(&pub_tkt, &r1_all).unwrap();
+    let r2_0 = threshold_mq::round2_partial_sign(&vals[0], &mut shares[0], &pub_tkt, &quorum, msg, &r1_all).unwrap();
+    let r2_1 = threshold_mq::round2_partial_sign(&vals[1], &mut shares[1], &pub_tkt, &quorum, msg, &r1_all).unwrap();
+    let r2_2 = threshold_mq::round2_partial_sign(&vals[2], &mut shares[2], &pub_tkt, &quorum, msg, &r1_all).unwrap();
+
+    let mut bad_r2_last = vec![r2_0.clone(), r2_1.clone(), r2_2.clone()];
+    let last_u = bad_r2_last[0].u_share_gf256.len() - 1;
+    bad_r2_last[0].u_share_gf256[last_u] ^= 0x02;
+    assert!(threshold_mq::aggregate_round2_to_signature(&pk, &pub_tkt, msg, &y_sol_real, &bad_r2_last).is_err());
+
+    let mut bad_pk = pk.clone();
+    bad_pk.p3_bytes.pop();
+    assert!(threshold_mq::aggregate_round2_to_signature(&bad_pk, &pub_tkt, msg, &y_sol_real, &[r2_0.clone(), r2_1.clone(), r2_2.clone()]).is_err());
+
+    let sig = threshold_mq::aggregate_round2_to_signature(&pk, &pub_tkt, msg, &y_sol_real, &[r2_0, r2_1, r2_2]).unwrap();
+    assert!(mq_sig::verify(&pk, msg, &sig));
+
+    let block_salt = [0xCCu8; 64];
+    let entry = threshold_mq::sign_block_batch_entry(&sk, &block_salt, msg).unwrap();
+    let batch = threshold_mq::BlockBatchSignature { block_salt, entries: vec![entry] };
+    assert!(threshold_mq::verify_block_batch(&[&pk], msg, &batch));
+    assert!(!threshold_mq::verify_block_batch(&[&bad_pk], msg, &batch));
+
+    let secret = [0xD5u8; 64];
+    let vshares = threshold::split_secret_64_verifiable_with_seed(&secret, 3, 5, [0xD6u8; 64]).unwrap();
+    assert_eq!(threshold::combine_secret_64_verifiable(&vshares).unwrap(), secret);
+    let mut bad_first_v = vshares.clone();
+    bad_first_v[0].share.data[0] ^= 0x01;
+    assert!(threshold::combine_secret_64_verifiable(&bad_first_v).is_err());
+    let mut bad_last_v = vshares.clone();
+    bad_last_v[4].share.data[63] ^= 0x80;
+    assert!(threshold::combine_secret_64_verifiable(&bad_last_v).is_err());
+
+    let raw_shares: Vec<threshold::KeyShare> = vshares.iter().map(|v| v.share.clone()).collect();
+    assert_eq!(threshold::combine_secret_64(&raw_shares).unwrap(), secret);
+    let mut bad_extra = raw_shares.clone();
+    bad_extra[3].data[17] ^= 0x40;
+    assert!(threshold::combine_secret_64(&bad_extra).is_err());
+    let mut bad_last_extra = raw_shares.clone();
+    bad_last_extra[4].data[63] ^= 0x01;
+    assert!(threshold::combine_secret_64(&bad_last_extra).is_err());
+}

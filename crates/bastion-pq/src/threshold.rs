@@ -185,6 +185,7 @@ pub fn combine_secret_64(shares: &[KeyShare]) -> Result<[u8; 64], &'static str> 
         }
     }
 
+    let mut extra_ok: u8 = 1;
     for extra in &shares[t..] {
         let x_eval = extra.index;
         let mut expected = [0u8; 64];
@@ -204,12 +205,12 @@ pub fn combine_secret_64(shares: &[KeyShare]) -> Result<[u8; 64], &'static str> 
                 expected[byte_pos] ^= gf256_mul_ct(active[i].data[byte_pos], lagrange);
             }
         }
-        let consistent = ct_eq(&expected, &extra.data);
+        extra_ok &= ct_eq(&expected, &extra.data) as u8;
         zeroize_bytes(&mut expected);
-        if !consistent {
-            zeroize_bytes(&mut secret);
-            return Err("Inconsistent share does not lie on threshold polynomial");
-        }
+    }
+    if crate::ct::ct_barrier_u8(extra_ok) != 1 {
+        zeroize_bytes(&mut secret);
+        return Err("Inconsistent share does not lie on threshold polynomial");
     }
     Ok(secret)
 }
@@ -274,17 +275,18 @@ pub fn combine_secret_64_verifiable(
     let ref_salt = &vshares[0].salt;
     let ref_sec_com = &vshares[0].secret_commitment;
     let mut raw_shares = Vec::with_capacity(vshares.len());
+    let mut all_shares_ok: u8 = 1;
     for vs in vshares {
         if !ct_eq(&vs.salt, ref_salt) || !ct_eq(&vs.secret_commitment, ref_sec_com) {
             return Err("Verifiable share commitment manifest mismatch");
         }
         let mut expected_share_com = commit_share(ref_salt, &vs.share);
-        let ok_share = ct_eq(&vs.share_commitment, &expected_share_com);
+        all_shares_ok &= ct_eq(&vs.share_commitment, &expected_share_com) as u8;
         zeroize_bytes(&mut expected_share_com);
-        if !ok_share {
-            return Err("Corrupted or tampered verifiable key share detected");
-        }
         raw_shares.push(vs.share.clone());
+    }
+    if crate::ct::ct_barrier_u8(all_shares_ok) != 1 {
+        return Err("Corrupted or tampered verifiable key share detected");
     }
     let mut secret = combine_secret_64(&raw_shares)?;
     let mut expected_sec_com = commit_secret(ref_salt, t as u8, &secret);

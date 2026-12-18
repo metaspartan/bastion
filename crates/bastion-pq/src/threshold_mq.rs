@@ -754,15 +754,16 @@ pub fn aggregate_round1(
     }
 
     let mut z_gf16 = vec![0u8; MQ_TINY_M];
+    let mut all_in_gf16 = 0xFFu8;
     for r in 0..MQ_TINY_M {
-        match gf256_to_gf16_ct(z_sum[r]) {
-            Some(v) => z_gf16[r] = v,
-            None => {
-                zeroize_bytes(&mut z_sum);
-                zeroize_bytes(&mut z_gf16);
-                return Err("Byzantine Round 1 share outside GF(16) subfield");
-            }
-        }
+        let (v, found) = gf256_to_gf16_mask_ct(z_sum[r]);
+        z_gf16[r] = v;
+        all_in_gf16 &= found;
+    }
+    if ct_barrier_u8(all_in_gf16) != 0xFF {
+        zeroize_bytes(&mut z_sum);
+        zeroize_bytes(&mut z_gf16);
+        return Err("Byzantine Round 1 share outside GF(16) subfield");
     }
     let res = mat_vec_gf16(MQ_TINY_M, &pub_ticket.w_inv_gf16, &z_gf16);
     zeroize_bytes(&mut z_sum);
@@ -897,15 +898,16 @@ pub fn round2_partial_sign(
     }
 
     let mut z_gf16 = vec![0u8; MQ_TINY_M];
+    let mut all_in_gf16 = 0xFFu8;
     for r in 0..MQ_TINY_M {
-        match gf256_to_gf16_ct(z_sum[r]) {
-            Some(v) => z_gf16[r] = v,
-            None => {
-                zeroize_bytes(&mut z_sum);
-                zeroize_bytes(&mut z_gf16);
-                return Err("Byzantine Round 1 share outside GF(16) subfield");
-            }
-        }
+        let (v, found) = gf256_to_gf16_mask_ct(z_sum[r]);
+        z_gf16[r] = v;
+        all_in_gf16 &= found;
+    }
+    if ct_barrier_u8(all_in_gf16) != 0xFF {
+        zeroize_bytes(&mut z_sum);
+        zeroize_bytes(&mut z_gf16);
+        return Err("Byzantine Round 1 share outside GF(16) subfield");
     }
     let mut y_sol_gf16 = mat_vec_gf16(MQ_TINY_M, &pub_ticket.w_inv_gf16, &z_gf16);
     zeroize_bytes(&mut z_sum);
@@ -999,6 +1001,8 @@ pub fn round2_dpa_mul_for_audit(
     let mut mask_seed = fresh_mask_seed(b"BASTION-THRMQ-DPA-AUDIT-v18", o_share_gf256, y_sol_gf16);
     let mut o_share1 = vec![0u8; MQ_TINY_V * MQ_TINY_O];
     bastion_xof_chunks(b"BASTION-THRMQ-DPA-OMASK-v18", &[&mask_seed], &mut o_share1);
+    let mut v_mask = vec![0u8; MQ_TINY_K * MQ_TINY_V];
+    bastion_xof_chunks(b"BASTION-THRMQ-DPA-VMASK-v18", &[&mask_seed], &mut v_mask);
     zeroize_bytes(&mut mask_seed);
     let mut o_share0 = vec![0u8; MQ_TINY_V * MQ_TINY_O];
     for idx in 0..(MQ_TINY_V * MQ_TINY_O) {
@@ -1009,8 +1013,9 @@ pub fn round2_dpa_mul_for_audit(
         let base_u = i * MQ_TINY_V;
         let base_y = i * MQ_TINY_O;
         for r in 0..MQ_TINY_V {
-            let mut acc0 = v_share_gf256[base_u + r];
-            let mut acc1 = 0u8;
+            let vm = v_mask[base_u + r];
+            let mut acc0 = v_share_gf256[base_u + r] ^ vm;
+            let mut acc1 = vm;
             let o0_row = &o_share0[r * MQ_TINY_O..(r + 1) * MQ_TINY_O];
             let o1_row = &o_share1[r * MQ_TINY_O..(r + 1) * MQ_TINY_O];
             for b in 0..MQ_TINY_O {
@@ -1023,6 +1028,7 @@ pub fn round2_dpa_mul_for_audit(
     }
     zeroize_bytes(&mut o_share0);
     zeroize_bytes(&mut o_share1);
+    zeroize_bytes(&mut v_mask);
     zeroize_bytes(&mut y_256);
     u_share
 }
@@ -1034,8 +1040,10 @@ pub fn aggregate_round2_to_signature(
     y_sol_gf16: &[u8],
     shares: &[ThresholdMqRound2Share],
 ) -> Result<Vec<u8>, &'static str> {
-    if committee_pk.variant != MqVariant::Tiny240 {
-        return Err("Committee public key must be BastionMQ-512-Tiny");
+    if committee_pk.variant != MqVariant::Tiny240
+        || MqPublicKey::from_bytes_variant(MqVariant::Tiny240, &committee_pk.to_bytes()).is_err()
+    {
+        return Err("Committee public key must be valid BastionMQ-512-Tiny");
     }
     if shares.len() != pub_ticket.threshold as usize
         || pub_ticket.threshold < 2
@@ -1071,15 +1079,16 @@ pub fn aggregate_round2_to_signature(
     }
 
     let mut u_gf16 = vec![0u8; u_len];
+    let mut all_in_gf16 = 0xFFu8;
     for idx in 0..u_len {
-        match gf256_to_gf16_ct(u_sum[idx]) {
-            Some(v) => u_gf16[idx] = v,
-            None => {
-                zeroize_bytes(&mut u_sum);
-                zeroize_bytes(&mut u_gf16);
-                return Err("Byzantine Round 2 share outside GF(16) subfield");
-            }
-        }
+        let (v, found) = gf256_to_gf16_mask_ct(u_sum[idx]);
+        u_gf16[idx] = v;
+        all_in_gf16 &= found;
+    }
+    if ct_barrier_u8(all_in_gf16) != 0xFF {
+        zeroize_bytes(&mut u_sum);
+        zeroize_bytes(&mut u_gf16);
+        return Err("Byzantine Round 2 share outside GF(16) subfield");
     }
 
     let mut s_nibs = vec![0u8; MQ_TINY_K * MQ_TINY_N];
@@ -1526,7 +1535,9 @@ pub fn verify_block_batch(
     }
     let mut commits: Vec<[u8; 64]> = Vec::with_capacity(pks.len());
     for pk in pks {
-        if pk.variant != MqVariant::Tiny240 {
+        if pk.variant != MqVariant::Tiny240
+            || MqPublicKey::from_bytes_variant(MqVariant::Tiny240, &pk.to_bytes()).is_err()
+        {
             return false;
         }
         commits.push(pk.compact_commitment());
@@ -1615,7 +1626,9 @@ pub fn verify_block_batch_ultra(
     }
     let mut commits: Vec<[u8; 64]> = Vec::with_capacity(pks.len());
     for pk in pks {
-        if pk.variant != MqVariant::Ultra368 {
+        if pk.variant != MqVariant::Ultra368
+            || MqPublicKey::from_bytes_variant(MqVariant::Ultra368, &pk.to_bytes()).is_err()
+        {
             return false;
         }
         commits.push(pk.compact_commitment());
